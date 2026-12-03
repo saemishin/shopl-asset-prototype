@@ -223,8 +223,8 @@
     const pick = x => ({ group: x.group, sub: x.sub, product: x.product, productId: x.productId, ...(x.count ? { count: x.count } : {}) });
     const original = tpl ? JSON.stringify({ name: tpl.name, base: pick(tpl.base), items: tpl.items.map(pick) }) : "";
     const draft = tpl ? JSON.parse(original) : { name: "", base: { group: "", sub: "", product: "" }, items: [{ group: "", sub: "", product: "", count: 1 }] };
-    const back = modal(`<h3>${tpl ? "자산 그룹 수정" : "자산 그룹 추가"}</h3><div class="body tpl-edit-body" data-ed></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide", 340);
-    const body = back.querySelector("[data-ed]"), save = back.querySelector("[data-save]");
+    const back = modal(`<h3>${tpl ? "자산 그룹 수정" : "자산 그룹 추가"}</h3><div class="body tpl-editor-body" data-ed><div class="field"><label>자산 그룹명</label><input type="text" maxlength="30" data-name placeholder="입력"><p class="field-err" data-name-err hidden>동일한 명칭이 존재합니다.</p></div><div class="tpl-editor-scroll"></div></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-editor", 340);
+    const body = back.querySelector(".tpl-editor-scroll"), save = back.querySelector("[data-save]");
     const itemCount = () => draft.items.reduce((n, x) => n + (+x.count || 0), 0);
     const errors = () => {
       const name = draft.name.trim(),
@@ -251,14 +251,13 @@
     const draw = () => {
       const e = errors();
       body.innerHTML = `
-        <div class="field"><label>자산 그룹명</label><input type="text" maxlength="30" data-name value="${esc(draft.name)}" placeholder="입력"><p class="field-err" data-name-err${e.dup ? "" : " hidden"}>동일한 명칭이 존재합니다.</p></div>
         <div class="tpl-section"><div class="tpl-section-head"><b>기준 자산</b><span>1</span><span class="muted">· 연결 자산 ${itemCount()}</span></div>${rowHtml(draft.base, -1)}</div>
         <div class="tpl-section"><div class="tpl-section-head"><b>연결 자산</b><span>${itemCount()}</span></div>
           ${draft.items.map(rowHtml).join("")}
           <p class="field-err" data-over-err${e.over ? "" : " hidden"}>기준 자산을 제외한 필요 개수는 최대 ${MAX_ITEMS}개입니다.</p>
           <button type="button" class="tpl-add-row" data-add${itemCount() >= MAX_ITEMS ? " disabled" : ""}>+ 연결 자산 추가</button></div>`;
       const at = i => i < 0 ? draft.base : draft.items[i];
-      body.querySelector("[data-name]").oninput = ev => { draft.name = ev.target.value, refresh(); };
+      back.querySelector("[data-name]").value = draft.name;
       body.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => pickCategory(at(+b.dataset.cat), draw));
       body.querySelectorAll("[data-prod]").forEach(inp => wireProductInput(inp, at(+inp.dataset.prod), draw, refresh));
       body.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { if (draft.items[+b.dataset.dec].count > 1) { draft.items[+b.dataset.dec].count--; draw(); } });
@@ -270,12 +269,13 @@
     const refresh = () => {
       save.disabled = !valid() || !changed();
       const e = errors();
-      body.querySelector("[data-name-err]").hidden = !e.dup;
+      back.querySelector("[data-name-err]").hidden = !e.dup;
       body.querySelector("[data-over-err]").hidden = !e.over;
       body.querySelector("[data-add]").disabled = itemCount() >= MAX_ITEMS;
       body.querySelectorAll("[data-inc]").forEach(b => b.disabled = itemCount() >= MAX_ITEMS);
       body.querySelectorAll("[data-row-err]").forEach(p => { const i = +p.dataset.rowErr, msg = rowErr(i < 0 ? draft.base : draft.items[i]); p.textContent = msg, p.hidden = !msg; });
     };
+    back.querySelector("[data-name]").oninput = ev => { draft.name = ev.target.value; refresh(); };
     back.querySelector("[data-cancel]").onclick = () => changed() ? (tpl ? confirmBox("수정을 취소하시겠습니까?", "취소할 경우 수정한 내용이 저장되지 않습니다.", () => back.remove()) : confirmBox("취소하시겠습니까?", "취소 시 편집한 내용이 저장되지 않습니다.", () => back.remove())) : back.remove();
     save.onclick = () => {
       if (!valid()) return;
