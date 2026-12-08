@@ -2021,7 +2021,13 @@ button.dthumb:hover { filter: brightness(0.94); }
 .mapp-plan-row.on { color: #333; }
 .mapp-plan-use-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #009dff; margin-left: 4px; vertical-align: super; }
 .mapp-plan-chevron { font-size: 25px; font-weight: 400; color: #999; }
-.mapp-plan-hero { background: #d9edf7; padding-bottom: 36px; }
+.mapp-phone:has(.mapp-plan-detail) { --mapp-plan-header-bg: #eaeaea; }
+.mapp-phone:has(.mapp-plan-detail [data-plan-toggle][aria-checked="true"]) {
+  --mapp-plan-header-bg: color-mix(in srgb, #3299fe 10%, #f6f6f6);
+}
+.mapp-phone:has(.mapp-plan-detail) > .mapp-statusbar,
+.mapp-plan-hero { background-color: var(--mapp-plan-header-bg); }
+.mapp-plan-hero { padding-bottom: 36px; }
 .mapp-plan-hero > svg { display: block; width: 265px; max-width: 90%; margin: 0 auto; }
 .mapp-plan-detail-body { padding: 0 18px; margin-top: -35px; position: relative; }
 .mapp-plan-info-card { border-radius: 22px; background: #fff; padding: 20px; margin-bottom: 10px; }
