@@ -175,10 +175,10 @@
     openStatusConfirmModal("분실 신고하시겠습니까?", "분실 신고 시 기존 배정은 유지된 채 상태만 분실로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 분실 신고", "lost"));
   }
   function handleRepairDone(a) {
-    openStatusConfirmModal("수리/점검을 완료하시겠습니까?", "수리/점검을 완료하면 현재 배정 여부에 따라 자산 상태가 배정 중 또는 배정 가능 상태로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 완료", deriveReturnStatus(a), "수리/점검이 완료되었습니다."));
+    openStatusConfirmModal("수리/점검을 완료하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 완료", deriveReturnStatus(a), "수리/점검이 완료되었습니다."));
   }
   function handleLostRecover(a) {
-    openStatusConfirmModal("분실 회수 처리하시겠습니까?", "분실 회수 시 배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 분실 회수", deriveReturnStatus(a)));
+    openStatusConfirmModal("분실 회수 처리하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 분실 회수", deriveReturnStatus(a)));
   }
   function openDisposeModal(a, after = render) {
     const cb = document.createElement("div");
@@ -1088,7 +1088,7 @@
     function moreMenu(anchor) {
       document.querySelectorAll(".dropdown-menu").forEach(m => m.remove());
       const list = [];
-      cur !== a._primary && list.push({
+      cur !== (a._primary || 0) && list.push({
         t: "대표 사진으로 지정",
         fn: () => confirmModal("자산 대표 사진으로 지정하시겠습니까?", () => {
           window.logAssetActivities(window.assetPhotoActivities(items, a._primary || 0, items, cur), e => logActivity(a, e)), a._primary = cur, toast("자산 대표 사진으로 지정되었습니다."), draw();
@@ -1162,19 +1162,20 @@
         disposed: window.canRestoreDisposedAsset(a) ? ["폐기 복구"] : []
       }[a.status].filter(label => label === "폐기 복구" ? window.canRestoreDisposedAsset(a) : label === "폐기 처리" ? canManageAssets() : window.AssetAccess.canState(a)),
       statusBadge = statusItems.length ? `<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-statuschange>${STATUS_LABEL[a.status][0]} <span class="bchev">▾</span></button>` : `<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`,
-      heldQty = 0,
-      subMeta = `<div>${statusBadge}</div>${a.assetNo ? `<div style="margin-top:5px">고유관리번호 <b>${a.assetNo}</b></div>` : ""}`,
       qrBtn = '<button class="btn sm icon-only" data-qr aria-label="QR 라벨" title="QR 라벨"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"/></svg></button>',
       mgrBtn = '<button class="btn sm icon-only corner" data-more aria-label="자산관리" title="자산관리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>',
       moreItems = [...(window.AssetAccess.canInfo(a)?["자산 수정"]:[]),...(canManageAssets()?["자산 삭제"]:[])],
-      hidden = ((window.DATA.categories || []).find(x => x.group === a.group && x.sub === a.sub) || {}).hiddenFields || [],
+      esc = window.AssetExtra.esc,
+      manage = canManageAssets(),
+      infoRow = (label, value) => `<div><div class="k">${label}</div><div class="v">${value}</div></div>`,
+      editMemo = window.AssetAccess.canField(a, 'memo') ? `<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>` : '',
       kv = [
- {k:'분류',v:`${a.group} › ${a.sub}`},
- {k:'태그',v:chips(a.labels)}
-].map(({k,v})=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,canManageAssets(),expiryBadge)+[
- {k:'자산 등록일',v:window.fmtDate(a.createdAt)}, {k:'QR 라벨',v:qrBtn},
- {k:'메모',v:`${memoHtml(a.note)}${window.AssetAccess.canField(a,'memo')?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`}
-].map(({k,v})=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+        infoRow('태그', chips(a.labels)),
+        window.AssetExtra.detailRows(a, manage, expiryBadge),
+        infoRow('자산 등록일', window.fmtDate(a.createdAt)),
+        infoRow('메모', memoHtml(a.note) + editMemo),
+        window.AssetExtra.detailRows(a, manage, expiryBadge, 'custom')
+      ].join('');
     activityLog(a);
     if (historyAssetId !== a.id) { historyAssetId=a.id; detailTab="current"; historyDir="desc"; }
     let holdCard;
@@ -1213,14 +1214,16 @@
             <div class="dhead-id">
               ${thumb}
               <div>
-                <h1>${a.product}</h1>
-                <div class="dhead-sub">${subMeta}</div>
+                <div class="muted">${esc(a.group)} › ${esc(a.sub)}</div>
+                <h1>${esc(a.product)}</h1>
+                <div class="dhead-sub">${statusBadge}</div>
+                <div class="dhead-sub">${qrBtn} 고유관리번호 <b>${esc(a.assetNo || '—')}</b></div>
               </div>
             </div>
           </div>
 
           <div class="dsection">
-            <div class="kv2">${kv}</div>${window.AssetExtra.detailHtml(a,canManageAssets(),expiryBadge)}
+            <div class="kv2">${kv}</div>
           </div>
         </section>
 
