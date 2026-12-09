@@ -14,6 +14,7 @@
   };
   const definitions=[
     ['[data-cp-search]','분류 선택','Web 공통06',1,2],
+    ['.assigned-asset-picker','배정된 자산 선택','Web11 · 5-2번','5-2','5-2'],
     ['[data-stock-search]','자산 선택','Web 공통14',2,3],
     ['[data-tm-input]','태그 관리','Web 공통07',1,2],
     ['[data-pm-input]','품목 관리','Web 공통17',2,3],

@@ -39,6 +39,7 @@
       본사: "HQ-01",
       역삼점: "YS-01"
     },
+    WS_PHOTO = { 본사: "images/worksite-hq.png" },
     WS_ADDRESS = {
       강남점: "서울특별시 강남구 테헤란로 129",
       판교점: "경기도 성남시 분당구 판교역로 235",
@@ -126,8 +127,12 @@
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
   }
   const AVATAR_WS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg>';
-  function assignIdentity(x, showWorksiteIcon = true) {
-    const worksiteIcon = showWorksiteIcon ? `<span class="acard-avatar ws">${AVATAR_WS_ICON}</span>` : "";
+  function assignIdentity(x, worksiteVisual = "icon") {
+    let worksiteIcon = "";
+    if (worksiteVisual === "icon") worksiteIcon = `<span class="acard-avatar ws">${AVATAR_WS_ICON}</span>`;
+    if (worksiteVisual === "photo" && Object.hasOwn(WS_PHOTO, x.worksite)) {
+      worksiteIcon = `<img class="acard-avatar" src="${window.AssetExtra.esc(WS_PHOTO[x.worksite])}" alt="">`;
+    }
     return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
         <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${worksiteIcon}
       <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
@@ -518,7 +523,7 @@
       idx
     }) => `
       <div class="acard" data-idx="${idx}">
-        <div class="acard-id">${assignIdentity(x, false)}</div>
+        <div class="acard-id">${assignIdentity(x, "none")}</div>
         <div class="acard-foot">
           <span class="acard-date">배정일 <b>${window.fmtDate(x.since)}</b><button class="icon-edit" data-dateedit aria-label="배정일 수정" title="배정일 수정">${IC_EDIT}</button></span>
           <div class="acard-actions">
@@ -631,12 +636,12 @@
     return !["retired", "resigned", "inactive"].includes(window.DATA.targetStatuses?.[type]?.[name]);
   }
   // 자산 연결·이동·반납에서 같은 읽기 전용 현재 자산/배정 카드를 사용한다.
-  function assetAssignmentSummaryHtml(a, r = a.assignments[0]) {
+  function assetAssignmentSummaryHtml(a, r = a.assignments[0], worksiteVisual = "icon") {
     const inactive = !assignmentTargetActive(r);
     return `<div class="asset-assignment-summary" data-current-asset-assignment>
       ${assetSummaryHtml(a)}
       <div class="asset-assignment-current">
-        <div class="acard-id">${assignIdentity(r)}${inactive ? `<span class="badge">${r.employee ? "퇴사" : "비활성"}</span>` : ""}</div>
+        <div class="acard-id">${assignIdentity(r, worksiteVisual)}${inactive ? `<span class="badge">${r.employee ? "퇴사" : "비활성"}</span>` : ""}</div>
         <span class="acard-date">배정일 <b>${window.fmtDate(r.since)}</b></span>
       </div>
     </div>`;
@@ -711,7 +716,7 @@
       <div class="modal link-add-modal">
         <h3>자산 연결</h3>
         <div class="body">
-          ${assetAssignmentSummaryHtml(a, r)}
+          ${assetAssignmentSummaryHtml(a, r, "photo")}
           <section class="link-add-sec" data-link-section="same">
             <h4>연결 가능 자산</h4>
             <p class="link-section-help" data-link-same-help></p>
@@ -754,6 +759,7 @@
         const same = kind === "same";
         const candidates = same ? new Set(links.candidates(a)) : null;
         window.AssetPicker.open({
+          assignedOnly: same,
           initial: selected[kind],
           candidateFilter: same ? b => candidates.has(b) : canAssign,
           maxSelection: Math.max(0, availableSlots() - selected[same ? "fresh" : "same"].length),

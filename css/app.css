@@ -2401,6 +2401,12 @@ fieldset.asset-fixed-inputs{border:0;padding:0;margin:0;min-width:0;}
 .modal.link-add-modal { width:480px; }
 .modal.link-select-modal { width:min(900px,calc(100vw - 48px)); }
 .link-select-modal .body { overflow:hidden; }
+.modal.assigned-asset-picker { width:min(500px,calc(100vw - 48px)); }
+.assigned-asset-picker .link-select-columns { grid-template-columns:minmax(0,1fr); }
+.link-add-modal img.acard-avatar { object-fit:cover; }
+@media (hover:hover) {
+  .link-add-modal .link-search-field:not(:hover):not(:focus-within) .tpl-field-clear { opacity:0; pointer-events:none; }
+}
 .link-select-columns { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:18px; }
 .link-select-pane { min-width:0; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .link-select-tools { display:flex; flex-wrap:wrap; gap:8px; padding:12px; border-bottom:1px solid var(--line); }
