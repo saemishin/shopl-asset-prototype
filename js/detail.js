@@ -21,7 +21,6 @@
   function canManageAssets() { return window.hasPrototypeAssetManagePermission(); }
   let historyDir = "desc", detailTab = "current", historyAssetId = null;
   const memoHtml = note => window.AssetMemo.render(note),
-    IC_EMP = '<svg class="hi" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5.5 20c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5"/></svg>',
     IC_WS = '<svg class="hi" viewBox="0 0 24 24"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg>',
     IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path d="M13.5 6.5l4 4"/></svg>',
     INFO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8v.01"/></svg>',
@@ -128,13 +127,13 @@
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
   }
   const AVATAR_WS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg>';
-  function assignIdentity(x) {
+  function assignIdentity(x, showWorksiteIcon = true) {
+    const worksiteIcon = showWorksiteIcon ? `<span class="acard-avatar ws">${AVATAR_WS_ICON}</span>` : "";
     return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
-        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `<span class="acard-avatar ws">${AVATAR_WS_ICON}</span>
+        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${worksiteIcon}
       <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
   }
-  const typeBadge = x => `<span class="acard-type" title="${x.employee ? "구성원" : "근무지"}">${x.employee ? IC_EMP : IC_WS}</span>`,
-    photosOf = window.assetPhotos;
+  const photosOf = window.assetPhotos;
   function tsNow() {
     const d = /* @__PURE__ */new Date(),
       p = n => String(n).padStart(2, "0");
@@ -512,8 +511,7 @@
       idx
     }) => `
       <div class="acard" data-idx="${idx}">
-        ${typeBadge(x)}
-        <div class="acard-id">${assignIdentity(x)}</div>
+        <div class="acard-id">${assignIdentity(x, false)}</div>
         <div class="acard-foot">
           <span class="acard-date">배정일 <b>${window.fmtDate(x.since)}</b><button class="icon-edit" data-dateedit aria-label="배정일 수정" title="배정일 수정">${IC_EDIT}</button></span>
           <div class="acard-actions">
