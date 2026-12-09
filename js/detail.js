@@ -20,8 +20,7 @@
   // 대시보드는 진입 위치와 관계없이 같은 자산 상세를 제공한다.
   function canManageAssets() { return window.hasPrototypeAssetManagePermission(); }
   let historyDir = "desc", detailTab = "current", historyAssetId = null;
-  const memoHtml = note => window.AssetMemo.render(note),
-    IC_WS = '<svg class="hi" viewBox="0 0 24 24"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg>',
+  const IC_WS = '<svg class="hi" viewBox="0 0 24 24"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg>',
     IC_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/><path d="M13.5 6.5l4 4"/></svg>',
     INFO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8v.01"/></svg>',
     EMP_GROUP = {
@@ -279,7 +278,7 @@
     const cb = document.createElement("div");
     cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
       <div class="modal" style="width:380px">
-        <h3>삭제하시겠습니까?</h3>
+        <h3>자산을 삭제하시겠습니까?</h3>
         <div class="body">
           <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.${window.AssetLinks.count(a.id) ? ` 연결된 자산 ${window.AssetLinks.count(a.id)}건과의 연결이 해제됩니다.` : ""}</span></div>
           <div class="field" style="margin-top:14px;margin-bottom:0">
@@ -348,15 +347,27 @@
         </div>
       </div>`;
   }
+  function downloadQrLabel(a) {
+    const date = new Date();
+    const pad = n => String(n).padStart(2, "0");
+    const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+    const name = window.assetDownloadFileName(`QR_${a.assetNo || a.id}_${stamp}.png`);
+    toast(`"${name}" 다운로드 (프로토타입 — 반영 없음)`);
+  }
   function openLabelPreview(a) {
     const back = document.createElement("div");
     back.className = "modal-back qr-preview-back", back.style.zIndex = 350, back.innerHTML = `
-      <div class="label-pop">
+      <div class="label-pop" role="dialog" aria-label="라벨 미리보기">
+        <h3>라벨 미리보기</h3>
         <button class="label-pop-close" data-close aria-label="닫기">✕</button>
         ${labelSheetHtml(a)}
+        <button class="btn sm" data-dl>다운로드</button>
       </div>`, back.addEventListener("click", e => {
       e.target === back && back.remove();
-    }), back.querySelector("[data-close]").onclick = () => back.remove(), document.body.appendChild(back);
+    });
+    back.querySelector("[data-close]").onclick = () => back.remove();
+    back.querySelector("[data-dl]").onclick = () => downloadQrLabel(a);
+    document.body.appendChild(back);
   }
   function openQrPopover(a, anchor) {
     document.querySelectorAll(".qty-popover, .qr-popover").forEach(m => m.remove());
@@ -365,7 +376,7 @@
       <div class="qr-popover-body">
         <button class="qr-thumb" data-preview aria-label="라벨 미리보기">
           ${qrSampleSvg()}
-          <span class="qr-thumb-hover">라벨 미리보기</span>
+          <span class="qr-thumb-hover" role="tooltip">클릭하면 라벨을 크게 볼 수 있어요</span>
         </button>
         <div>
           <p style="font-size:13px;font-weight:600">${a.product}${a.assetNo ? ` / ${a.assetNo}` : ""}</p>
@@ -373,17 +384,13 @@
         </div>
       </div>
       <div class="qr-popover-acts">
-        <button class="btn primary" data-dl>라벨 다운로드</button>
+        <button class="btn primary" data-dl>다운로드</button>
         <button class="btn" data-close>닫기</button>
       </div>`;
     const r = anchor.getBoundingClientRect();
     pop.style.cssText = `position:fixed;top:${r.bottom + 8}px;left:${Math.max(8, r.right - 320)}px`, document.body.appendChild(pop), pop.querySelector("[data-close]").onclick = () => pop.remove(), pop.querySelector("[data-preview]").onclick = () => openLabelPreview(a), pop.querySelector("[data-dl]").onclick = () => {
-      const d = /* @__PURE__ */new Date(),
-        p2 = n => String(n).padStart(2, "0"),
-        ts = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`,
-        label = a.assetNo || a.id,
-        fileName = window.assetDownloadFileName(`QR_${label}_${ts}.png`);
-      toast(`"${fileName}" 다운로드 (프로토타입 — 반영 없음)`), pop.remove();
+      downloadQrLabel(a);
+      pop.remove();
     }, setTimeout(() => {
       const close = e => {
         !e.target.closest(".qr-preview-back") && !pop.contains(e.target) && e.target !== anchor && (pop.remove(), document.removeEventListener("click", close));
@@ -1167,11 +1174,14 @@
       manage = canManageAssets(),
       infoRow = (label, value) => `<div><div class="k">${label}</div><div class="v">${value}</div></div>`,
       editMemo = window.AssetAccess.canField(a, 'memo') ? `<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>` : '',
+      memoValue = window.AssetMemo.has(a.note)
+        ? window.AssetMemo.render(a.note) + editMemo
+        : editMemo || '<span class="muted">-</span>',
       kv = [
         infoRow('태그', chips(a.labels)),
         window.AssetExtra.detailRows(a, manage, expiryBadge),
         infoRow('자산 등록일', window.fmtDate(a.createdAt)),
-        infoRow('메모', memoHtml(a.note) + editMemo),
+        infoRow('메모', memoValue),
         window.AssetExtra.detailRows(a, manage, expiryBadge, 'custom')
       ].join('');
     activityLog(a);

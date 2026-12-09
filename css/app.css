@@ -1017,23 +1017,28 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 }
 .qr-popover-body { display: flex; gap: 16px; align-items: center; }
 .qr-popover-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-/* QR 썸네일 — 호버 시 "라벨 미리보기" 오버레이, 클릭하면 실제 라벨 구성 확대(openLabelPreview) */
+/* QR 코드에 포인터나 키보드 포커스를 올리면 미리보기 안내를 표시한다. */
 .qr-thumb {
   position: relative; width: 96px; height: 96px; flex-shrink: 0; padding: 0;
-  border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--line); background: #fff; border-radius: 8px; cursor: pointer;
 }
 .qr-thumb-hover {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(17,19,21,.6); color: #fff; font-size: 11.5px; font-weight: 600;
-  opacity: 0; transition: opacity .15s;
+  position: absolute; bottom: calc(100% + 6px); left: 0; width: max-content;
+  padding: 4px 8px; background: var(--text); color: #fff; border-radius: 4px;
+  font-size: 12px; pointer-events: none; opacity: 0;
 }
-.qr-thumb:hover .qr-thumb-hover { opacity: 1; }
-/* 실제 라벨(다운로드 이미지) 구성 미리보기 — 타이틀/푸터 없는 가벼운 라이트박스(openLabelPreview) */
-.label-pop { position: relative; background: var(--panel); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.qr-thumb:hover .qr-thumb-hover, .qr-thumb:focus-visible .qr-thumb-hover { opacity: 1; }
+.label-pop {
+  position: relative; width: min(400px, calc(100vw - 32px)); padding: 20px 24px 24px;
+  background: var(--panel); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.label-pop h3 { align-self: flex-start; margin: 0; }
+.label-pop .label-sheet { width: 100%; border: 0; padding: 12px 0 0; }
+.label-pop .label-qr svg { width: min(220px, 52vw); height: auto; }
 .label-pop-close {
-  position: absolute; top: -12px; right: -12px; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.15);
-  display: flex; align-items: center; justify-content: center; color: var(--text-sub); font-size: 12px;
+  position: absolute; top: 12px; right: 12px; width: 32px; height: 32px;
+  background: var(--panel); border: 0; border-radius: 6px; cursor: pointer;
 }
 .label-pop-close:hover { background: #f0f1f3; color: var(--text); }
 .label-sheet {

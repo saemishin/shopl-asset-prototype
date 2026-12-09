@@ -34,6 +34,7 @@
     const known=definitions.find(([sel])=>root.matches(sel)||root.querySelector(sel));
     if(known){let ref=known[2];if(known[0]==='#areg-name')ref=title==='자산 수정'?'Web09':'Web06';return {title:title||known[1],reference:ref,search:known[3],list:known[4]};}
     const refs={
+      '자산을 삭제하시겠습니까?':'Web08 · 5-1번','라벨 미리보기':'Web08 · 8-2번',
       '자산 연결':'Web11 · 5번','연결을 해제하시겠습니까?':'Web11 · 6번','반납':'Web 공통12 · 1번','반납하시겠습니까?':'Web 공통12 · 2번',
       '이동':'Web 공통13 · 1번','이동하시겠습니까?':'Web 공통13 · 2번','배정':'Web 공통15 · 1번','자산 배정':'Web 공통15 · 1번','배정하시겠습니까?':'Web 공통15 · 2번',
       '분류 관리':'Web20','소분류 추가':'Web21','소분류 수정':'Web22','구성원 선택':'Web 공통09','근무지 선택':'Web 공통10',
