@@ -38,7 +38,7 @@
       item('pro-off','Pro 이상 · 사용 OFF',shared(10)+' · 2번',()=>{api.plan='Pro';api.featureUse=false;redraw();}),
       item('lite','하위 요금제 · 업그레이드 안내',shared(10)+' · 1·2번',()=>{api.plan='Lite';api.featureUse=false;redraw();})]);
     const permissionCases=()=>group('권한',[
-      ['manage','자산 관리 권한'],['info','조회·정보 수정만'],['state','조회·상태 관리만'],['both','조회·정보 수정·상태 관리'],['view','조회만']
+      ['manage','자산 관리 권한'],['info','조회·정보 수정만'],['state','조회·배정 및 상태 관리만'],['both','조회·정보 수정·배정 및 상태 관리'],['view','조회만']
     ].map(([id,label])=>item(id,label,shared(2)+' · 2번 / '+shared(5)+' · 2번',()=>permissions(id))));
     function detailCases(){
       const a=asset();if(!a)return[];
@@ -102,6 +102,7 @@
     api.formCases=formCases;
     function registration(a){return clone((a._activityLog||[]).find(e=>e.script==='자산 등록')||{d:(a.createdAt||'2026-09-01')+' 09:00',who:me,script:'자산 등록'});}
     function historyCases(){return[group('이력 목록',[
+      item('history-memo','메모 변경 전후 · 본문과 링크',shared(7)+' · Case 2-1-5',()=>{asset()._activityLog=[{d:'2026-08-28 14:10',who:'dana',script:'자산 정보 수정: 메모 수정',before:'<p><strong>금요일 반납</strong></p>',after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}];redraw();}),
       item('history-registration','자산 등록 이력만',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a);a.status='stock';a.assignments=[];a._assignmentHistory=[];D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));state.detailTarget=null;a._activityLog=[event];redraw();}),
       item('history-long','이력 다수 · 스크롤',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a),logs=(a._activityLog||[]).filter(e=>e.script!=='자산 등록');a._activityLog=[...Array.from({length:20},(_,i)=>clone(logs.length?logs[i%logs.length]:{d:event.d,who:me,script:'자산 정보 수정: 메모 수정',before:'',after:'검토용 메모'})),event];redraw();})])];}
     // Each data scenario starts from a stable seed, including after an empty/permission scenario.

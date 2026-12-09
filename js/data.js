@@ -975,7 +975,7 @@ window.logAssetActivities = function (entries, log) {
     const i = window.ASSET_ACTIVITY_ORDER.indexOf(e.script);
     return i < 0 ? window.ASSET_ACTIVITY_ORDER.length : i;
   };
-  entries.map((e, i) => ({
+  entries.filter(e => e.script !== "자산 정보 수정: 메모 수정" || window.MemoHistory.includesChange(e)).map((e, i) => ({
     e,
     i
   })).sort((x, y) => rank(x.e) - rank(y.e) || x.i - y.i).reverse().forEach(x => log(x.e));
@@ -1178,6 +1178,7 @@ window.formatAssetCount = value => Number(value || 0).toLocaleString("en-US");
     return rows ? `<section class="extra-info-section asset-custom-info"><h4>추가 정보</h4><div class="kv2">${rows}</div></section>` : '';
   }
   function historyVisible(asset,entry,manage=window.hasPrototypeAssetManagePermission()) {
+    if(entry.script === "자산 정보 수정: 메모 수정" && !window.MemoHistory.includesChange(entry)) return false;
     if(manage) return true;
     const id=entry.fieldId || ((entry.script||'').includes('메모 수정')?'memo':(entry.script||'').includes('태그 수정')?'tags':fixed.find(f=>(entry.script||'').startsWith(`자산 정보 수정: ${f.name} `))?.id);
     return !id || ['tags','memo'].includes(normalizeField(id)) || !(category(asset)?.privateFields||[]).includes(id);

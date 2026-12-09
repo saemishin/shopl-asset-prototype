@@ -694,6 +694,7 @@
     return `${todayStr()} ${p(real.getHours())}:${p(real.getMinutes())}`;
   }
   function logActivity(a, entry) {
+    if (!window.MemoHistory.includesChange(entry)) return;
     activityLog(a).unshift({
       d: nowStr(),
       who: ME,
@@ -704,7 +705,7 @@
     const val = v => v || "없음",
       targetName = e.target ? e.target.employee || e.target.worksite : null,
       targetMark = e.target ? e.target.employee ? `<span class="hval-avatar" style="background:${avatarColor(e.target.employee)}">${e.target.employee[0]}</span>` : IC_WS : "",
-      withTarget = v => e.photoValue ? window.assetPhotoThumbsHtml(v) : e.script === "자산 정보 수정: 메모 수정" ? v ? window.AssetMemo.render(v) : "없음" : targetName && v ? `${targetMark}${targetName} · ${val(v)}` : val(v);
+      withTarget = v => e.photoValue ? window.assetPhotoThumbsHtml(v) : e.script === "자산 정보 수정: 메모 수정" ? window.MemoHistory.render(v) : targetName && v ? `${targetMark}${targetName} · ${val(v)}` : val(v);
     return `
       <div class="hcard">
         <div class="hcard-head">

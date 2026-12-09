@@ -444,6 +444,7 @@
     return `${todayStr()} ${p(real.getHours())}:${p(real.getMinutes())}`;
   }
   function logActivity(a, entry) {
+    if (!window.MemoHistory.includesChange(entry)) return;
     activityLog(a).unshift({
       d: nowStr(),
       who: "dana",
@@ -466,7 +467,7 @@
       hiddenRelated = isLink && (e.relatedAssetId ? !related || !window.AssetAccess.canView(related) : related && !window.AssetAccess.canView(related));
     const valueHtml = (value, side) => {
       if (e.photoValue) return window.assetPhotoThumbsHtml(value);
-      if (e.script === "자산 정보 수정: 메모 수정") return value ? window.AssetMemo.render(value) : "없음";
+      if (e.script === "자산 정보 수정: 메모 수정") return window.MemoHistory.render(value);
       if (isLink && value && hiddenRelated) return "조회 불가 자산";
       if (e.assignmentMove) {
         const target = side === "before" ? e.previousTarget : e.nextTarget;
@@ -1298,17 +1299,18 @@
         if(key==='retired')D.targetStatuses.employee['김민수']='retired';
         if(key==='inactive')D.targetStatuses.worksite['강남점']='inactive';
       }
+      if(key==='history-memo')a._activityLog=[{d:'2026-08-28 14:10',who:'dana',script:'자산 정보 수정: 메모 수정',before:'<p><strong>금요일 반납</strong></p>',after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}];
       if(key==='history-empty')a._activityLog=[];
       if(key==='history-many')a._activityLog=Array.from({length:25},(_,i)=>({d:`2026-08-${String(28-i).padStart(2,'0')} 09:00`,who:i%2?'dana':'퇴사 구성원',script:i%3?'자산 정보 수정: 품목명 수정':'자산 연결: 연결',before:'이전 품목명',after:'변경된 품목명',...(i%3?{}:{relatedAssetId:assets.find(b=>b.id!==a.id)?.id})}));
       }
       render();
     };
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>true,summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'상태 관리만',both:'정보 수정·상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-empty','history-many']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>true,summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-empty','history-many','history-memo']]],reset:()=>apply('default'),cases:[
       make('default','현재 자산 기본 상태','Web08 · 도입부'),...Object.entries(STATUS_LABEL).map(([s,l])=>make('status:'+s,l[0]+' 상태','Web08 · 4번')),
-      ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','상태 관리만'],['both','정보 수정·상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
+      ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
-      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-mixed','연결 자산 조회·상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-empty','이력 없음','Web12 · 2번'),make('history-many','여러 활동·연결 이력','Web12 · 2번')
+      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-empty','이력 없음','Web12 · 2번'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','여러 활동·연결 이력','Web12 · 2번')
     ]});
   }
   window.DetailScreen = {
