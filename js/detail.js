@@ -280,7 +280,7 @@
       <div class="modal" style="width:380px">
         <h3>자산을 삭제하시겠습니까?</h3>
         <div class="body">
-          <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.${window.AssetLinks.count(a.id) ? ` 연결된 자산 ${window.AssetLinks.count(a.id)}건과의 연결이 해제됩니다.` : ""}</span></div>
+          <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.</span></div>
           <div class="field" style="margin-top:14px;margin-bottom:0">
             <input type="text" data-del-input placeholder="입력">
           </div>
