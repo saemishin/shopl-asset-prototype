@@ -148,7 +148,7 @@
     if(root.querySelector('#mf-groups,#wf-groups'))p.summary='기존 프로토타입의 필터 UI 샘플입니다. 검색·적용 결과 연동은 아직 구현되어 있지 않습니다. 체크 상태와 목록 모양만 확인할 수 있습니다.';
     return p;
   }
-  const baseline=clone({assets:D.assets,categories:D.categories,links:D.links,products:D.products,extraFields:D.extraFields,tags:D.tags,templates:D.templates,emptyGroups:D.emptyGroups,targetStatuses:D.targetStatuses}),manage=window.hasPrototypeAssetManagePermission;
+  const baseline=clone({assets:D.assets,categories:D.categories,links:D.links,products:D.products,extraFields:D.extraFields,tags:D.tags,templates:D.templates,emptyGroups:D.emptyGroups,targetStatuses:D.targetStatuses,historyProfiles:D.historyProfiles}),manage=window.hasPrototypeAssetManagePermission;
   function restore(){
     for(const [k,v] of Object.entries(baseline))if(Array.isArray(v)){if(!Array.isArray(D[k]))D[k]=[];D[k].splice(0,D[k].length,...clone(v));}else if(v&&typeof v==='object')D[k]=clone(v);
     window.hasPrototypeAssetManagePermission=manage;

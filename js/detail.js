@@ -463,19 +463,38 @@
     });
   }
   function historyPerson(name) {
+    const profile = window.DATA.historyProfiles?.[name] || {};
     const retired = ["retired", "resigned"].includes(window.DATA.targetStatuses?.employee?.[name]);
-    return {label:retired ? `[퇴사] ${Array.from(name || "").map(() => "*").join("")}` : name || "—", initial:retired ? "" : (name || "")[0] || ""};
+    const masked = retired && profile.masked !== false;
+    const displayName = masked ? Array.from(name, () => "*").join("") : name || "—";
+    return {
+      label: retired ? `[퇴사] ${displayName}` : displayName,
+      photo: !masked && profile.canViewPhoto !== false ? profile.photo : null
+    };
+  }
+  function historyAvatar(person, className) {
+    const photo = person.photo ? `<img src="${window.AssetExtra.esc(person.photo)}" alt="" onerror="this.remove()">` : "";
+    return `<span class="${className} history-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M3 23a9 9 0 0 1 18 0Z"/></svg>${photo}</span>`;
   }
   function historyTargetHtml(target, value) {
     if (!target || !value) return window.AssetExtra.esc(value || "없음");
     const person = target.employee && historyPerson(target.employee), inactive = target.worksite && window.DATA.targetStatuses?.worksite?.[target.worksite] === "inactive";
-    const icon = person ? `<span class="hval-avatar" style="background:${avatarColor(target.employee)}">${person.initial}</span>` : IC_WS;
+    const icon = person ? historyAvatar(person, "hval-avatar") : IC_WS;
     return `${icon}${window.AssetExtra.esc(person ? person.label : `${inactive ? "[비활성] " : ""}${target.worksite}`)} · ${window.AssetExtra.esc(value)}`;
   }
+  function canViewHistoryAsset(id, snapshot) {
+    if (id) return window.AssetAccess.canView(assets.find(a => a.id === id));
+    // Older activities saved only the asset label. Reveal it only when it identifies one visible asset.
+    const matches = assets.filter(a => `${a.product} · ${a.assetNo}` === snapshot);
+    return matches.length === 1 && window.AssetAccess.canView(matches[0]);
+  }
   function historyCardHtml(e) {
-    const esc = window.AssetExtra.esc, who = historyPerson(e.who), isLink = (e.script || "").startsWith("자산 연결:"),
-      related = isLink ? assets.find(a => a.id === e.relatedAssetId || (!e.relatedAssetId && `${a.product} · ${a.assetNo}` === (e.before || e.after))) : null,
-      hiddenRelated = isLink && (e.relatedAssetId ? !related || !window.AssetAccess.canView(related) : related && !window.AssetAccess.canView(related));
+    const esc = window.AssetExtra.esc, who = historyPerson(e.who);
+    const isLink = (e.script || "").startsWith("자산 연결:");
+    const hiddenRelated = isLink && !canViewHistoryAsset(e.relatedAssetId, e.before || e.after);
+    const joint = /^(배정 관리: (?:반납|이동)) \((.+?)(?:과|와) 함께\)$/.exec(e.script);
+    const title = joint && !canViewHistoryAsset(e.originAssetId, joint[2])
+      ? `${joint[1]} (조회 불가 자산과 함께)` : e.script;
     const valueHtml = (value, side) => {
       if (e.photoValue) return window.assetPhotoThumbsHtml(value);
       if (e.script === "자산 정보 수정: 메모 수정") return window.MemoHistory.render(value);
@@ -488,28 +507,49 @@
     };
     return `
       <div class="hcard" data-history-time="${esc(e.d)}">
-        <div class="hcard-head">
-          <span class="hcard-time">${window.fmtDateTime(e.d)}</span>
-          <span class="hcard-avatar" style="background:${avatarColor(e.who || "")}">${esc(who.initial)}</span>
-          <span class="hcard-who">${esc(who.label)}</span>
-        </div>
-        <div class="hcard-script">${esc(e.script)}</div>
+        <div class="hcard-script">${esc(title)}</div>
         ${"before" in e ? `
           <div class="hcard-diff">
             <div class="hcard-row"><span class="hcard-tag old">기존</span><span class="hcard-val">${valueHtml(e.before,"before")}</span></div>
             <div class="hcard-row"><span class="hcard-tag new">변경</span><span class="hcard-val">${valueHtml(e.after,"after")}</span></div>
           </div>` : ""}
+        <div class="hcard-head">
+          <span class="hcard-time">${window.fmtDateTime(e.d)}</span>
+          ${historyAvatar(who, "hcard-avatar")}
+          <span class="hcard-who">${esc(who.label)}</span>
+        </div>
       </div>`;
   }
-  function timelineHtml(a) {
-    // Never reverse the stored log: equal-time activities keep the save/field order in both directions.
-    const entries = activityLog(a).map((e,index) => ({e,index}))
-      .filter(({e}) => window.AssetExtra.historyVisible(a,e))
-      .sort((x,y) => (historyDir === "asc" ? 1 : -1) * String(x.e.d).localeCompare(String(y.e.d)) || x.index-y.index);
-    return entries.length ? `<div class="dtimeline">${entries.map(({e}) => historyCardHtml(e)).join("")}</div>` : '<p class="muted" style="padding:6px 0">표시할 이력이 없습니다.</p>';
+  let historyObserver;
+  function drawHistory(body, a) {
+    // Equal timestamps retain the field order of the original save in either direction.
+    const entries = activityLog(a).filter(e => window.AssetExtra.historyVisible(a, e))
+      .slice().sort((x, y) => (historyDir === "asc" ? 1 : -1) * String(x.d).localeCompare(String(y.d)));
+    body.innerHTML = '<div class="dtimeline"></div><div class="history-more" aria-hidden="true"></div>';
+    const list = body.firstElementChild, sentinel = body.lastElementChild;
+    let offset = 0, lastDay;
+    function appendPage() {
+      const page = entries.slice(offset, offset + 20);
+      list.insertAdjacentHTML("beforeend", page.map(e => {
+        const day = e.d.slice(0, 10);
+        const heading = day === lastDay ? "" : `<h3 class="history-day">${window.fmtDate(day + "T00:00:00")}</h3>`;
+        lastDay = day;
+        return heading + historyCardHtml(e);
+      }).join(""));
+      offset += page.length;
+      if (offset >= entries.length) {
+        historyObserver?.disconnect();
+        sentinel.remove();
+      }
+    }
+    appendPage();
+    if (sentinel.isConnected) {
+      historyObserver = new IntersectionObserver(changes => {
+        if (sentinel.isConnected && changes.some(change => change.isIntersecting)) appendPage();
+      });
+      historyObserver.observe(sentinel);
+    }
   }
-  const HISTORY_ASC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6M5 6l-3 3M5 6l3 3"/><path d="M11 7h4M11 12h7M11 17h10"/></svg>',
-    HISTORY_DESC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6v12M5 18l-3-3M5 18l3-3"/><path d="M11 7h10M11 12h7M11 17h4"/></svg>';
   const STOCK_PAGE_SIZE = 20;
   let stockPage = 1;
   function assignCurrentHtml(a) {
@@ -839,7 +879,7 @@
       const returnOne = (x, note) => {
         const rec = x.assignments[0];
         x.assignments = []; x.status === "assigned" && (x.status = "stock");
-        logActivity(x, { script: "배정 관리: 반납" + (note || ""), target: rec, before: window.fmtDate(rec.since), after: "" });
+        logActivity(x, { script: "배정 관리: 반납" + (note || ""), ...(x !== a ? {originAssetId:a.id} : {}), target: rec, before: window.fmtDate(rec.since), after: "" });
       };
       (choice.mode === "all" ? choice.plan.move : [a]).forEach(x => returnOne(x, x === a ? "" : ` (${a.product} · ${a.assetNo}과 함께)`));
       back.remove(); pruneLinks("반납"); toast("반납되었습니다."); after();
@@ -1203,10 +1243,10 @@
             </div>
             <div class="hactions" id="assign-actions"></div>
             <div class="history-actions" data-history-actions hidden>
-              <div class="sort-dir-group" role="group" aria-label="이력 정렬 방향">
-                <button type="button" class="sort-dir-btn" data-history-dir="asc" aria-label="오래된순" aria-pressed="false">${HISTORY_ASC_ICON}</button>
-                <button type="button" class="sort-dir-btn" data-history-dir="desc" aria-label="최신순" aria-pressed="true">${HISTORY_DESC_ICON}</button>
-              </div>
+              <select data-history-dir aria-label="이력 정렬 방향">
+                <option value="desc">최신순</option>
+                <option value="asc">오래된 순</option>
+              </select>
             </div>
           </div>
           <div id="assign-body">${assignCurrentHtml(a)}</div>
@@ -1259,19 +1299,21 @@
       const drawTab = () => {
         const isCurrent = detailTab === "current";
         card.querySelectorAll("[data-atab]").forEach(x => x.classList.toggle("active", x.dataset.atab === detailTab));
-        body.innerHTML = isCurrent ? assignCurrentHtml(a) : timelineHtml(a);
-        actions.hidden = !isCurrent; historyActions.hidden = isCurrent;
-        historyActions.querySelectorAll("[data-history-dir]").forEach(button => {
-          const active = button.dataset.historyDir === historyDir;
-          button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active));
-        });
+        historyObserver?.disconnect();
+        if (isCurrent) body.innerHTML = assignCurrentHtml(a);
+        else drawHistory(body, a);
+        actions.hidden = !isCurrent;
+        historyActions.hidden = isCurrent;
+        historyActions.querySelector("select").value = historyDir;
         bindActs(body); if (isCurrent) wireAssignCards(body,a); applyDetailPermissions(c,a);
       };
       card.querySelectorAll("[data-atab]").forEach(t => t.onclick = () => { detailTab=t.dataset.atab; drawTab(); });
-      historyActions.querySelectorAll("[data-history-dir]").forEach(button => button.onclick = () => {
-        if (historyDir === button.dataset.historyDir) return;
-        historyDir=button.dataset.historyDir; drawTab(); card.scrollTop=0;
-      });
+      historyActions.querySelector("select").onchange = event => {
+        if (historyDir === event.target.value) return;
+        historyDir = event.target.value;
+        card.scrollTop = 0;
+        drawTab();
+      };
       drawTab();
     }
     const scard = c.querySelector("#stock-card");
@@ -1293,8 +1335,9 @@
     const axes={permission:null,status:null,links:null,photos:null,memo:null,extra:null,history:null};
     const apply=next=>{
       if(next==='default')Object.keys(axes).forEach(k=>axes[k]=null);
-      else{const axis=next.startsWith('status:')?'status':['manage','view','info','state','both','private'].includes(next)?'permission':next.startsWith('links-')||['retired','inactive'].includes(next)?'links':next.startsWith('photos-')?'photos':next.startsWith('history-')?'history':next.startsWith('extra-')?'extra':'memo';axes[axis]=next;if(next==='links-mixed')axes.permission='state';if(['retired','inactive','links-mixed','links-many'].includes(next))axes.status='status:assigned';if(['status:stock','status:disposed'].includes(next))axes.links='links-none';}
+      else{const axis=next.startsWith('status:')?'status':['manage','view','info','state','both','private'].includes(next)?'permission':next.startsWith('links-')||['retired','inactive'].includes(next)?'links':next.startsWith('photos-')?'photos':next.startsWith('history-')?'history':next.startsWith('extra-')?'extra':'memo';axes[axis]=next;if(['links-mixed','history-counterpart'].includes(next))axes.permission='state';if(['retired','inactive','links-mixed','links-many'].includes(next))axes.status='status:assigned';if(['status:stock','status:disposed'].includes(next))axes.links='links-none';}
       C.restore();const a=current();if(!a)return;
+      if(next.startsWith('history-'))detailTab='history';
       for(const key of Object.values(axes).filter(Boolean)){
       if(['manage','view','info','state','both','private'].includes(key))C.access(key);
       if(key.startsWith('status:')){a.status=key.split(':')[1];if(['stock','disposed'].includes(a.status)){a.assignments=[];D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));}else if(!a.assignments?.length)a.assignments=[{employee:'김민수',worksite:null,since:'2026-09-01'}];}
@@ -1316,18 +1359,47 @@
         if(key==='retired')D.targetStatuses.employee['김민수']='retired';
         if(key==='inactive')D.targetStatuses.worksite['강남점']='inactive';
       }
-      if(key==='history-memo')a._activityLog=[{d:'2026-08-28 14:10',who:'dana',script:'자산 정보 수정: 메모 수정',before:'<p><strong>금요일 반납</strong></p>',after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}];
-      if(key==='history-empty')a._activityLog=[];
-      if(key==='history-many')a._activityLog=Array.from({length:25},(_,i)=>({d:`2026-08-${String(28-i).padStart(2,'0')} 09:00`,who:i%2?'dana':'퇴사 구성원',script:i%3?'자산 정보 수정: 품목명 수정':'자산 연결: 연결',before:'이전 품목명',after:'변경된 품목명',...(i%3?{}:{relatedAssetId:assets.find(b=>b.id!==a.id)?.id})}));
+      if (!key.startsWith("history-")) continue;
+      const registration = {d:(a.createdAt || "2024-01-01") + " 09:00", who:"dana", script:"자산 등록"};
+      if (key === "history-memo") a._activityLog = [{d:"2026-08-28 14:10", who:"dana", script:"자산 정보 수정: 메모 수정",
+        before:"<p><strong>금요일 반납</strong></p>", after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}, registration];
+      if (key === "history-registration") a._activityLog = [registration];
+      if (key === "history-many") {
+        const events = Array.from({length:24}, (_, i) => ({
+          d:"2026-08-28 09:" + String(i).padStart(2,"0"), who:"dana",
+          script:"자산 정보 수정: 품목명 수정", before:"검수용 품목 " + i, after:"검수용 품목 " + (i+1)
+        }));
+        a._activityLog = [...events, registration];
+      }
+      if (key === "history-retired") {
+        D.targetStatuses.employee["김민수"] = "retired";
+        a._activityLog = [{d:"2026-09-02 17:00", who:"김민수", script:"배정 관리: 반납",
+          target:{employee:"김민수"}, before:window.fmtDate("2026-08-20"), after:""}, registration];
+      }
+      if (key === "history-counterpart") {
+        const other = {...C.clone(a), id:"HISTORY-ORIGIN", sub:"이력 조회 제한", product:"사무용 마우스", assetNo:"IT-2024-0016"};
+        D.categories.push({...C.clone(window.AssetExtra.category(a)), sub:other.sub, view:"관리자만"});
+        assets.push(other);
+        const label = linkLabel(other), date = window.fmtDate("2026-08-20");
+        const previousTarget = {worksite:"본사", since:"2026-08-20"}, nextTarget = {employee:"김민수", since:"2026-09-01"};
+        a._activityLog = [
+          {d:"2026-09-04 11:00", who:"dana", script:"자산 연결: 연결 해제(반납)", relatedAssetId:other.id, before:label, after:""},
+          {d:"2026-09-04 11:00", who:"dana", script:`배정 관리: 반납 (${label}과 함께)`, originAssetId:other.id, target:nextTarget, before:window.fmtDate(nextTarget.since), after:""},
+          {d:"2026-09-01 13:00", who:"dana", script:`배정 관리: 이동 (${label}과 함께)`, originAssetId:other.id, assignmentMove:true, previousTarget, nextTarget, before:date, after:window.fmtDate(nextTarget.since)},
+          {d:"2026-08-29 15:00", who:"dana", script:"자산 연결: 연결", relatedAssetId:other.id, before:"", after:label},
+          registration
+        ];
+      }
       }
       render();
     };
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>true,summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-empty','history-many','history-memo']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>true,summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
       make('default','현재 자산 기본 상태','Web08 · 도입부'),...Object.entries(STATUS_LABEL).map(([s,l])=>make('status:'+s,l[0]+' 상태','Web08 · 4번')),
       ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
-      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-empty','이력 없음','Web12 · 2번'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','여러 활동·연결 이력','Web12 · 2번')
+      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
+      make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 함께 이동·반납 및 연결·해제','Web12 · Case 2-1-2·2-1-6')
     ]});
   }
   window.DetailScreen = {

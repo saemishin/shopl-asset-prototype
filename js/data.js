@@ -794,6 +794,7 @@ window.DATA = function () {
     deletedAssets,
     emptyGroups,
     tags,
+    historyProfiles: { "김민수": {photo:"images/member-profile-sample.png"} },
     targetStatuses: {
       employee: {},
       worksite: {}
@@ -1401,6 +1402,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
         a._assignmentHistory = [...(a._assignmentHistory || []), closed];
         a.assignments = [next];
         log(a, {script:'배정 관리: 이동' + (origin && a !== origin ? ` (${origin.product} · ${origin.assetNo}과 함께)` : ''),
+          ...(origin && a !== origin ? {originAssetId:origin.id} : {}),
           assignmentMove:true, operationId, previousTarget:previous, nextTarget:{...next},
           before:`${previous.employee || previous.worksite} · ${window.fmtDate(previous.since)}`,
           after:`${next.employee || next.worksite} · ${window.fmtDate(next.since)}`});

@@ -307,7 +307,7 @@
   function runReturn(a, mode, plan, log, nextStatus) {
     const one = (x, note) => {
       const rec = x.assignments[0];
-      x.assignments = [], x.status = nextStatus(x), log(x, { script: "배정 관리: 반납" + (note || ""), target: rec, before: window.fmtDate(rec.since), after: "" });
+      x.assignments = [], x.status = nextStatus(x), log(x, { script: "배정 관리: 반납" + (note || ""), ...(x !== a ? {originAssetId:a.id} : {}), target: rec, before: window.fmtDate(rec.since), after: "" });
     };
     mode === "all" ? plan.move.forEach(x => one(x, x === a ? "" : ` (${a.product} · ${a.assetNo}과 함께)`)) : one(a);
     prune(log, "반납");

@@ -2500,6 +2500,14 @@ table.tbl-target-full .tf-sub .tf-group-name { font-size:11px; font-weight:400; 
 .prototype-qa-current{font-size:11px;color:#345b82;margin:8px 0 0;}
 
 /* Dashboard history: icon-only direction controls, plus long history values. */
+.history-actions select { font: inherit; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+#assign-card .history-day { margin: 10px 0 0; color: var(--text-sub); font-size: 13px; }
+#assign-card .history-more { height: 1px; }
+#assign-card .hcard-script { margin-top: 0; }
+#assign-card .hcard-head { margin-top: 10px; }
+#assign-card .history-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: #eef0f2; color: #9ba3ab; }
+#assign-card .history-avatar svg { width: 100%; height: 100%; }
+#assign-card .history-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dsection-head .history-actions[hidden] { display: none; }
 #assign-card .hcard-row { align-items: flex-start; }
 #assign-card .hcard-val { min-width: 0; overflow-wrap: anywhere; flex-wrap: wrap; }
