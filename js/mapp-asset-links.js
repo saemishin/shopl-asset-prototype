@@ -481,6 +481,29 @@
     mode === "all" ? plan.move.forEach(x => one(x, x === a ? "" : ` (${a.product} · ${a.assetNo}과 함께)`)) : one(a);
     prune(log, "반납");
   }
-  const unlinkNote = a => L().count(a.id) ? ` 연결된 자산 ${L().count(a.id)}건과의 연결이 해제됩니다.` : "";
-  window.MappLinks = { openLinkedDetail, currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, unlinkNote };
+  // 이력 계산과 원인 작업이 성공해야 실제 연결 및 상대 자산의 이력을 변경한다.
+  function detachAll(asset, log, cause, complete) {
+    const copyWithLog = item => ({ ...item, _activityLog: item._activityLog?.slice() });
+    const source = copyWithLog(asset);
+    const script = '자산 연결: 연결 해제(' + cause + ')';
+    const peers = L().partners(asset.id).map(peer => {
+      const updated = copyWithLog(peer);
+      log(source, { script, before: label(peer), after: '' });
+      log(updated, { script, before: label(asset), after: '' });
+      return { peer, history: updated._activityLog };
+    });
+    const original = asset._activityLog;
+    asset._activityLog = source._activityLog;
+    try {
+      complete();
+    } catch (error) {
+      asset._activityLog = original;
+      throw error;
+    }
+    for (const { peer, history } of peers) {
+      L().remove(asset, peer);
+      peer._activityLog = history;
+    }
+  }
+  window.MappLinks = { openLinkedDetail, currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, detachAll };
 })();

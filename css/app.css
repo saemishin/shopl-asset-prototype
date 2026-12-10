@@ -1010,6 +1010,13 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 .modal h3 { padding: 18px 20px; font-size: 15px; border-bottom: 1px solid var(--line); }
 .modal .body { padding: 18px 20px; }
 .modal .foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
+.mapp-status-back { z-index: 340; }
+.mapp-status-dialog { width: min(360px, calc(100vw - 32px)); }
+.mapp-status-dialog .field { margin: 14px 0 6px; }
+.mapp-status-dialog .foot .btn { min-height: 44px; border: 0; background: transparent; color: #333; font-size: 15px; }
+.mapp-status-dialog .foot .btn.status-delete { color: #ff7979; }
+.mapp-status-dialog .foot .btn:disabled { opacity: .3; }
+
 /* QR 라벨 — 공용 QR 팝오버 컴포넌트와 동일하게 dim 없는 앵커형 팝오버(openQrPopover) */
 .qr-popover {
   position: fixed; width: 320px; background: var(--panel); border: 1px solid var(--line-strong);

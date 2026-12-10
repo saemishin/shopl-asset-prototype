@@ -26,7 +26,7 @@
     }
     preview(text);
   }
-  function showAccessError(enabled) {
+  function showAccessError(enabled, onConfirm) {
     const message = enabled ? '자산을 조회할 수 없습니다.' : '자산 관리 기능을 사용할 수 없습니다.';
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-back';
@@ -37,7 +37,10 @@
     </div>`;
     document.body.append(backdrop);
     const ok = backdrop.querySelector('[data-qr-ok]');
-    ok.onclick = () => backdrop.remove();
+    ok.onclick = () => {
+      backdrop.remove();
+      onConfirm?.();
+    };
     ok.focus();
   }
   function enter(mode, state, assets, enabled, canView) {

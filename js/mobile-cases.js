@@ -321,6 +321,7 @@
           () => root.querySelector('[name="form-kind"][value="' + input.value + '"]').click());
       }
     }
+    if (root.dataset.statusSection) reference = shared(5) + ' · ' + root.dataset.statusSection + '번';
     if (root.dataset.linkPage === 'all') {
       reference = shared(4) + ' · 4-1번';
       summary = '행을 열고 상세에서 뒤로가면 전체 목록의 스크롤 위치로 돌아갑니다.';
@@ -356,8 +357,8 @@
     const radio=root.querySelectorAll('input[type="radio"]');
     for(const r of radio){if(!/mode/.test(r.name)||r.disabled)continue;const label=r.closest('label')?.textContent.trim();if(label)add('radio-'+r.value,label,shared(4)+' · 8번',()=>r.click());}
     if(root.querySelector('[data-del-input]')){
-      add('delete-empty','확인 문구 미입력',shared(5)+' · 9번',()=>setInput(root,'[data-del-input]',''));
-      add('delete-ready','확인 문구 일치',shared(5)+' · 9번',()=>setInput(root,'[data-del-input]','DELETE'));
+      add('delete-empty','확인 문구 미입력',reference,()=>setInput(root,'[data-del-input]',''));
+      add('delete-ready','확인 문구 일치',reference,()=>setInput(root,'[data-del-input]','DELETE'));
     }
     return{get active(){return activeByRoot.get(root);},set active(value){activeByRoot.set(root,value);},id:'mobile-modal-'+title,root,title,reference,summary,sections:cases.length?[group('표현 케이스',cases)]:[]};
   };

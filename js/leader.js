@@ -1303,45 +1303,6 @@
       cb.remove(), onOk();
     }, document.body.appendChild(cb);
   }
-  function openStatusChangeConfirm(a, title, body, apply, onDone, danger, successMessage) {
-    confirmModal(title, body, () => {
-      apply(), toast(successMessage || "상태가 변경되었습니다."), onDone();
-    }, danger);
-  }
-  const WARN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 9v4M12 16.5h.01M10.3 3.9 2.5 17.5a1.7 1.7 0 0 0 1.47 2.55h16.06a1.7 1.7 0 0 0 1.47-2.55L13.7 3.9a1.7 1.7 0 0 0-2.94 0z"/></svg>';
-  function openDisposeConfirmModal(a, onDone) {
-    const cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
-      <div class="modal" style="width:380px">
-        <h3>폐기 처리하시겠습니까?</h3>
-        <div class="body">
-          <div class="danger-note">${WARN_ICON}<span>기존 배정은 자동으로 종료되며, 이후 배정·자산 수정이 제한됩니다. 자산 관리 권한자는 배정이 없는 배정 가능 상태로 복구할 수 있습니다.${window.MappLinks.unlinkNote(a)}</span></div>
-          <div class="field" style="margin-top:14px;margin-bottom:0">
-            <input type="text" data-del-input placeholder="입력">
-          </div>
-          <p class="muted" style="margin-top:6px">박스에 DELETE를 입력하면 [확인] 버튼이 활성화됩니다.</p>
-        </div>
-        <div class="foot">
-          <button class="btn" data-cclose>취소</button>
-          <button class="btn danger" data-cok disabled>확인</button>
-        </div>
-      </div>`, cb.querySelector("[data-cclose]").onclick = () => cb.remove();
-    const input = cb.querySelector("[data-del-input]"),
-      okBtn = cb.querySelector("[data-cok]"),
-      confirmed = () => input.value.trim().toUpperCase() === "DELETE";
-    input.addEventListener("input", () => {
-      okBtn.disabled = !confirmed();
-    }), okBtn.onclick = () => {
-      if (!confirmed()) return;
-      if(!window.hasPrototypeAssetManagePermission()){cb.remove();toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");return;}
-      const before = STATUS_LABEL[a.status][0];
-      a.status = "disposed", a.assignments = [], logActivity(a, {
-        script: "상태 변경: 폐기 처리",
-        before,
-        after: STATUS_LABEL[a.status][0]
-      }), window.MappLinks.prune(logActivity, "폐기"), cb.remove(), toast("폐기 처리되었습니다."), onDone();
-    }, document.body.appendChild(cb), input.focus();
-  }
   function activityOf(a) {
     const ev = [{
       d: `${a.createdAt || a.purchaseDate || "2024-01-01"} 09:00`,
@@ -2115,32 +2076,6 @@
       toast("사진을 저장하였습니다.");
     };
   }
-  function openDeleteAssetModal(a, onDone) {
-    const cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
-      <div class="modal" style="width:380px">
-        <h3>삭제하시겠습니까?</h3>
-        <div class="body">
-          <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.${window.MappLinks.unlinkNote(a)}</span></div>
-          <div class="field" style="margin-top:14px;margin-bottom:0">
-            <input type="text" data-del-input placeholder="입력">
-          </div>
-          <p class="muted" style="margin-top:6px">박스에 DELETE를 입력하면 [삭제] 버튼이 활성화됩니다.</p>
-        </div>
-        <div class="foot">
-          <button class="btn" data-cclose>취소</button>
-          <button class="btn danger" data-cok disabled>삭제</button>
-        </div>
-      </div>`, cb.querySelector("[data-cclose]").onclick = () => cb.remove();
-    const input = cb.querySelector("[data-del-input]"),
-      okBtn = cb.querySelector("[data-cok]"),
-      confirmed = () => input.value.trim().toUpperCase() === "DELETE";
-    input.addEventListener("input", () => {
-      okBtn.disabled = !confirmed();
-    }), okBtn.onclick = () => {
-      confirmed() && (window.archiveDeletedAsset(a, ME), window.MappLinks.prune(logActivity, "삭제"), cb.remove(), onDone(), toast("삭제되었습니다."));
-    }, document.body.appendChild(cb), input.focus();
-  }
   function render() {
     const root = document.getElementById("app"),
       state = {
@@ -2327,19 +2262,10 @@
               state.addOrigin = "asset-detail", state.addDraft = editDraftFor(a), state.screen = "asset-add", draw();
               return;
             }
-            if (key === "delete") {
-              if (target || !hasAssetManagePermission()) return;
-              openDeleteAssetModal(a, () => {
-                state.detailAssetId = null, state.screen = state.directoryDetailFrom || "sub-detail", delete state.directoryDetailFrom, state.detailTarget = null, draw();
-              });
-              return;
-            }
-            if (key === "dispose-restore") {
-              window.openAssetRestoreConfirm(a, message => {
-                afterMutate(), toast(message);
-              }, ME);
-              return;
-            }
+            if (window.MappAssetStatus.open(key, a.id, {
+              root, state, me: ME, statusActions, labels: STATUS_LABEL, activeStatus: derivedActiveStatus,
+              activityLog, log: logActivity, toast, after: afterMutate
+            })) return;
             if (!canManage(a)) return;
             if (key === "assign-add") {
               (a.assignments || []).length || openFormPage(a, null, "assign-add", afterMutate);
@@ -2374,26 +2300,6 @@
                 return;
               }
             }
-            if (!statusActions(a).some(action => action.key === key)) return;
-            if (key === "dispose") {
-              openDisposeConfirmModal(a, afterMutate);
-              return;
-            }
-            const transitions = {
-                "lost-report": ["분실 신고하시겠습니까?", "분실 신고 시 기존 배정은 유지된 채 상태만 분실로 변경됩니다.", "분실 신고", () => "lost", "분실 신고되었습니다."],
-                "lost-recover": ["분실 회수 처리하시겠습니까?", "분실 회수 시 배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", "분실 회수", () => derivedActiveStatus(a), "분실 회수되었습니다."],
-                "repair-start": ["수리/점검을 접수하시겠습니까?", "수리/점검을 접수하면 기존 배정은 유지되고 자산 상태가 수리/점검 중으로 변경됩니다.", "수리/점검 접수", () => "repair", "수리/점검이 접수되었습니다."],
-                "repair-done": ["수리/점검을 완료하시겠습니까?", "수리/점검을 완료하면 현재 배정 여부에 따라 자산 상태가 배정 중 또는 배정 가능 상태로 변경됩니다.", "수리/점검 완료", () => derivedActiveStatus(a), "수리/점검이 완료되었습니다."]
-              },
-              [title, body, script, next, successMessage] = transitions[key];
-            openStatusChangeConfirm(a, title, body, () => {
-              const before = STATUS_LABEL[a.status][0];
-              a.status = next(), logActivity(a, {
-                script: `상태 변경: ${script}`,
-                before,
-                after: STATUS_LABEL[a.status][0]
-              });
-            }, afterMutate, !1, successMessage);
           },
           drawHolders2 = function () {
             const list = root.querySelector("[data-holder-list]");
@@ -2454,7 +2360,7 @@
         const a = assets.find(x => x.id === state.detailAssetId),
           target = state.detailTarget,
           afterMutate = () => {
-            target && findRecord(a, target).idx < 0 ? (state.screen = state.directoryDetailFrom, delete state.directoryDetailFrom, state.detailTarget = null) : state.screen = "asset-detail", draw(), (state.screen === "member-profile" || state.screen === "directory-worksite-assets") && (root.querySelector(".mapp-screen").scrollTop = state.listScroll || 0);
+            target && findRecord(assets.find(item => item.id === state.detailAssetId), target).idx < 0 ? (state.screen = state.directoryDetailFrom || state.detailFrom?.screen || "menu", delete state.directoryDetailFrom, state.detailTarget = null) : state.screen = "asset-detail", draw(), (state.screen === "member-profile" || state.screen === "directory-worksite-assets") && (root.querySelector(".mapp-screen").scrollTop = state.listScroll || 0);
           },
           status = root.querySelector("[data-status-open]");
         status && (status.onclick = () => openDropdownMenu(status, statusActions(a), dispatchAction2));
