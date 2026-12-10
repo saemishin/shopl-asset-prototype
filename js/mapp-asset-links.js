@@ -417,7 +417,7 @@
       const rows = list => list.map(b => `<div class="mlink-row mlink-row-plain"><div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</div>`).join("");
       const others = plan.move.filter(b => b.id !== a.id);
       const cutCount = plan.cutVisible.length + plan.cutHidden;
-      const excluded = cutCount ? `<div class="mlink-group warn"><div class="mlink-group-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">상태 관리 권한이 없습니다.</p><div class="mlink-list">${rows(plan.cutVisible)}${maskedRows(plan.cutHidden)}</div></div>` : "";
+      const excluded = cutCount ? `<div class="mlink-group warn"><div class="mlink-group-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="mlink-list">${rows(plan.cutVisible)}${maskedRows(plan.cutHidden)}</div></div>` : "";
       const note = '<p class="mlink-note">반납 시 연결은 모두 해제됩니다.</p>';
       const draw = () => {
         const body = area.querySelector("[data-linked-body]");

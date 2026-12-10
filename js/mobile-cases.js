@@ -79,14 +79,14 @@
         for(let i=0;i<count;i++){
           const c=clone(window.AssetExtra.category(a));c.sub=`연결 검토 ${i+1}`;c.view=mixed&&i===0?'관리자만':'회사의 모든 구성원';c.assign=mixed&&i<2?'관리자만':'회사의 모든 구성원';
           D.categories.push(c);
-          const b={...clone(a),id:sampleId(i),assetNo:'CASE-'+String(i+1).padStart(3,'0'),sub:c.sub,product:['보안 단말','상태 관리 제한 디스플레이','연결 자산'][mixed?Math.min(i,2):2]+` ${i+1}`,_activityLog:[]};
+          const b={...clone(a),id:sampleId(i),assetNo:'CASE-'+String(i+1).padStart(3,'0'),sub:c.sub,product:['보안 단말','배정 및 상태 관리 제한 디스플레이','연결 자산'][mixed?Math.min(i,2):2]+` ${i+1}`,_activityLog:[]};
           D.assets.push(b);D.links.push([center.id,b.id]);
         }redraw();
       }
       return [status,permissionCases(),group('연결된 자산',[
         item('links-none','연결 없음',shared(4)+' · 3번',()=>links(0,false)),
         item('links-many','6건 · 전체 보기',shared(4)+' · 3·4·4-1번',()=>links(6,false)),
-        item('links-mixed','조회 불가·상태 관리 불가 혼합',shared(4)+' · 5·8번',()=>links(3,true)),
+        item('links-mixed','조회 불가·배정 및 상태 관리 불가 혼합',shared(4)+' · 5·8번',()=>links(3,true)),
         item('links-excluded-only','함께 처리 0건 · 제외 자산 2건',shared(4)+' · 8-3번',()=>links(2,true)),
         item('links-limit','50건 · 연결 상한',shared(4)+' · 2번',()=>links(50,false)),
         item('links-peer-limit','상대 자산 50건 · 일괄 저장 실패',shared(4)+' · Case 6-6-2',()=>links(50,false,'peer-limit')),
