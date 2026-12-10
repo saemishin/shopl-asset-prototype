@@ -1564,6 +1564,7 @@ function openLeaderQr(a) {
     }
     AssetShare.enter('employee', state, assets, assetMgmtEnabled(), a => hasViewPermission(a) || (a.assignments || []).some(r => r.employee === ME));
     function draw() {
+      if (state.linkedDetailBack && !state.screen.startsWith("asset-")) delete state.linkedDetailBack;
       MappAssetDetail.syncHistory(state);
       if (state.screen === "asset-plan-guide" && planAllows("Pro")) state.screen = "asset-feature";
       ["plan-features", "asset-feature", "asset-plan-guide"].includes(state.screen) && !canConfigureFeatures() && (state.screen = "menu");
@@ -1590,6 +1591,7 @@ function openLeaderQr(a) {
       });
       const back = root.querySelector("[data-mapp-back]");
       back && (back.onclick = () => {
+        if (state.screen === "asset-detail" && state.linkedDetailBack) return state.linkedDetailBack();
         if (state.screen === "directory-member-assets") {state.screen="member-profile";draw();return;}
         if (state.screen === "directory-worksite-assets") {
           state.screen = "worksite-profile", draw(), root.querySelector(".mapp-screen").scrollTop = state.directoryScroll || 0;
@@ -1700,7 +1702,7 @@ function openLeaderQr(a) {
         root.querySelector("[data-assign-open]")?.addEventListener("click", () => dispatchAction2("assign-add"));
         root.querySelector("[data-asset-share]").onclick = () => AssetShare.share(a);
         const qr=root.querySelector("[data-qr-open]");if(qr)qr.onclick=()=>openLeaderQr(a);
-        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: id => { state.detailAssetId = id, draw(); } });
+        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
         const heroBtn = root.querySelector("[data-hero-viewer]");
         heroBtn && (heroBtn.onclick = () => openPhotoViewer(a, draw));
         wireHistorySort(root, a, target);

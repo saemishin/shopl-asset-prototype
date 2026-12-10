@@ -85,8 +85,9 @@
       }
       return [status,permissionCases(),group('연결된 자산',[
         item('links-none','연결 없음',shared(4)+' · 3번',()=>links(0,false)),
-        item('links-many','6건 · 전체 보기',shared(4)+' · 3·4번',()=>links(6,false)),
+        item('links-many','6건 · 전체 보기',shared(4)+' · 3·4·4-1번',()=>links(6,false)),
         item('links-mixed','조회 불가·상태 관리 불가 혼합',shared(4)+' · 5·8번',()=>links(3,true)),
+        item('links-excluded-only','함께 처리 0건 · 제외 자산 2건',shared(4)+' · 8-3번',()=>links(2,true)),
         item('links-limit','50건 · 연결 상한',shared(4)+' · 2번',()=>links(50,false)),
         item('links-peer-limit','상대 자산 50건 · 일괄 저장 실패',shared(4)+' · Case 6-6-2',()=>links(50,false,'peer-limit')),
         item('links-unassigned','분실·수리/점검 중 · 신규 배정과 연결',shared(4)+' · 6-3번 / Case 6-6-1',()=>links(0,false,'unassigned'))]),
@@ -319,6 +320,16 @@
         add('target-' + input.value, label + ' 대상 선택', reference,
           () => root.querySelector('[name="form-kind"][value="' + input.value + '"]').click());
       }
+    }
+    if (root.dataset.linkPage === 'all') {
+      reference = shared(4) + ' · 4-1번';
+      summary = '행을 열고 상세에서 뒤로가면 전체 목록의 스크롤 위치로 돌아갑니다.';
+    } else if (root.dataset.linkPage === 'assigned') {
+      reference = shared(4) + ' · 6-2번';
+      summary = '선택은 적용할 때만 반영됩니다. 취소와 뒤로가기는 이전 적용값을 유지합니다.';
+    } else if (root.dataset.linkPage === 'process') {
+      reference = shared(4) + ' · 8-2·8-3번';
+      summary = '함께 처리할 자산과 연결이 끊어질 자산을 확인하는 읽기 전용 목록입니다.';
     }
     if (root.dataset.returnView) {
       reference = shared(3) + ' · 5-1번';

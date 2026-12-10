@@ -26,15 +26,11 @@
     t.textContent = msg, t.style.cssText = `position:fixed;${r ? `left:${r.left + r.width / 2}px;bottom:${window.innerHeight - r.bottom + 32}px;` : "left:50%;bottom:32px;"}transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:400;max-width:280px;text-align:center`;
     document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
-  // 휴대폰 화면 안에 붙는 하단 시트
-  function sheet(title, bodyHtml, footHtml, z = 120) {
-    const screen = document.querySelector(".mapp-screen"), r = screen ? screen.getBoundingClientRect() : { top: 0, left: 0, width: 390, height: 844 };
-    const back = document.createElement("div");
-    back.className = "mapp-sheet-back mlink-sheet-back";
-    back.style.cssText = `position:absolute;top:${r.top + window.scrollY}px;left:${r.left + window.scrollX}px;width:${r.width}px;height:${r.height}px;z-index:${z};`;
-    back.innerHTML = `<div class="mapp-sheet mlink-sheet"><div class="mapp-sheet-head">${title}</div><div class="mapp-sheet-body mlink-sheet-body">${bodyHtml}</div>${footHtml ? `<div class="mapp-sheet-foot">${footHtml}</div>` : ""}</div>`;
-    document.body.appendChild(back);
-    return back;
+  function linkPage(title, z) {
+    const page = overlay("mapp-fullpage-back", z);
+    page.innerHTML = `<div class="mapp-fullpage-head"><button type="button" class="mapp-back" data-link-back aria-label="뒤로">←</button><span class="mapp-fullpage-head-title">${esc(title)}</span></div><div class="mapp-fullpage-body"></div>`;
+    page.querySelector("[data-link-back]").onclick = () => page.remove();
+    return page;
   }
   function confirm(title, body, onOk, z = 340) {
     const cb = document.createElement("div");
@@ -53,7 +49,7 @@
     if (!(a.assignments || []).length || a.status === "disposed") return "";
     const v = L().view(a, me), full = L().count(a.id) >= L().MAX;
     return `<div class="dsection mlink-sec">
-      <div class="mlink-head"><h2>연결된 자산 <span>${v.visible.length}</span></h2>${canState(a, me) ? `<button type="button" class="btn sm" data-mlink-add${full ? " disabled" : ""}>자산 연결</button>` : ""}</div>
+      <div class="mlink-head"><h2>연결된 자산 <span>${v.visible.length}</span></h2>${canState(a, me) ? `<button type="button" class="btn sm icon-only" aria-label="자산 연결" data-mlink-add${full ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ""}</div>
       ${v.visible.length ? `<div class="mlink-list">${v.visible.slice(0, 5).map(b => rowHtml(a, b, me)).join("")}</div>` : v.hidden ? "" : '<p class="mlink-empty">연결된 자산이 없습니다.</p>'}
       ${v.visible.length > 5 ? `<button type="button" class="mlink-all" data-mlink-all>전체 보기</button>` : ""}
       ${v.hidden ? `<p class="mlink-hidden">조회 불가 자산 ${v.hidden}건</p><div class="mlink-list link-unavailable-list">${maskedRows(v.hidden)}</div>` : ""}
@@ -73,26 +69,63 @@
       toast("연결이 해제되었습니다."), after();
     }, 380);
   }
-  function wireRows(scope, a, ctx, after) {
+  function wireRows(scope, a, ctx, after, open = ctx.open) {
     scope.querySelectorAll("[data-mlink-open]").forEach(row => row.onclick = e => {
       if (e.target.closest("[data-mlink-cut]")) return;
-      document.querySelectorAll(".mlink-sheet-back").forEach(s => s.remove());
-      ctx.open(row.dataset.mlinkOpen);
+      const peer = window.DATA.assets.find(b => b.id === row.dataset.mlinkOpen);
+      if (!window.AssetAccess.canView(peer, ctx.me)) {
+        after();
+        window.AssetShare.showAccessError(true);
+        return;
+      }
+      open(peer.id);
     });
     scope.querySelectorAll("[data-mlink-cut]").forEach(btn => btn.onclick = e => {
       e.stopPropagation();
       cutConfirm(a, window.DATA.assets.find(x => x.id === btn.dataset.mlinkCut), ctx.log, after);
     });
   }
-  function openAll(a, ctx) {
-    const s = sheet("연결된 자산", '<div class="mlink-list" data-list></div>', '<button type="button" class="btn" data-close>닫기</button>');
-    const draw = () => {
-      const v = L().view(a, ctx.me), list = s.querySelector("[data-list]");
-      list.innerHTML = v.visible.map(b => rowHtml(a, b, ctx.me)).join("") || '<p class="mlink-empty">연결된 자산이 없습니다.</p>';
-      wireRows(list, a, ctx, () => { draw(), ctx.after(); });
-    };
-    s.querySelector("[data-close]").onclick = () => s.remove();
-    s.onclick = e => { e.target === s && s.remove(); };
+  function openAll(a, ctx, scrollTop = 0) {
+    const page = linkPage("연결된 자산", 110);
+    page.dataset.linkPage = "all";
+    const body = page.querySelector(".mapp-fullpage-body");
+    function draw() {
+      const visible = L().view(a, ctx.me).visible;
+      body.innerHTML = `<h3>전체 (${visible.length})</h3><div class="mlink-list">${visible.map(b => rowHtml(a, b, ctx.me)).join("")}</div>`;
+      wireRows(body, a, ctx, () => { draw(); ctx.after(); }, id => {
+        const offset = body.scrollTop;
+        page.remove();
+        ctx.open(id, () => openAll(a, ctx, offset));
+      });
+    }
+    draw();
+    body.scrollTop = scrollTop;
+  }
+  function openLinkedDetail(state, id, draw, restoreList, me) {
+    if (restoreList || state.linkedDetailBack) {
+      const previous = {
+        detailAssetId: state.detailAssetId,
+        detailTarget: state.detailTarget,
+        linkedDetailBack: state.linkedDetailBack
+      };
+      if ("holderPage" in state) previous.holderPage = state.holderPage;
+      const offset = document.querySelector("#app .mapp-screen").scrollTop;
+      state.linkedDetailBack = () => {
+        Object.assign(state, previous);
+        const origin = window.DATA.assets.find(asset => asset.id === previous.detailAssetId);
+        if (!window.AssetAccess.canView(origin, me)) {
+          document.querySelector("#app [data-mapp-back]")?.click();
+          window.AssetShare.showAccessError(true);
+          return;
+        }
+        draw();
+        document.querySelector("#app .mapp-screen").scrollTop = offset;
+        restoreList?.();
+      };
+      state.detailTarget = null;
+    }
+    state.detailAssetId = id;
+    if ("holderPage" in state) state.holderPage = 1;
     draw();
   }
   // 휴대폰 화면을 덮는 전체 화면·팝업
@@ -191,6 +224,37 @@
     draw();
   }
   const byName = (x, y) => String(x.product).localeCompare(String(y.product), "ko") || String(x.assetNo || "").localeCompare(String(y.assetNo || ""));
+  function selectionLabel(assets) {
+    if (!assets.length) return "";
+    return assets.length === 1 ? assets[0].product : `${assets[0].product} +${assets.length - 1}`;
+  }
+  function pickAssigned(a, ctx, applied, limit, onApply) {
+    const page = linkPage("배정된 자산 연결", 145);
+    page.dataset.linkPage = "assigned";
+    const body = page.querySelector(".mapp-fullpage-body");
+    body.innerHTML = `<div class="acard-id">${ctx.identityInner(a.assignments[0])}</div><div class="mlink-list" data-candidates></div>`;
+    page.insertAdjacentHTML("beforeend", '<div class="mapp-fullpage-foot mapp-return-actions"><button type="button" class="btn" data-cancel>취소</button><button type="button" class="btn primary" data-apply>적용</button></div>');
+    const list = body.querySelector("[data-candidates]");
+    const candidates = L().candidates(a, ctx.me);
+    const draft = new Set(applied);
+    const apply = page.querySelector("[data-apply]");
+    function draw() {
+      list.innerHTML = candidates.map(b => {
+        const checked = draft.has(b.id);
+        return `<label class="mlink-row mlink-cand"><input type="checkbox" data-pick="${esc(b.id)}"${checked ? " checked" : ""}${!checked && draft.size >= limit ? " disabled" : ""}><div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</label>`;
+      }).join("") || '<p class="mlink-empty">연결할 수 있는 자산이 없습니다.</p>';
+      apply.disabled = draft.size > limit || (draft.size === applied.size && [...draft].every(id => applied.has(id)));
+    }
+    list.onchange = e => {
+      const box = e.target.closest("[data-pick]");
+      if (!box) return;
+      if (box.checked) draft.add(box.dataset.pick); else draft.delete(box.dataset.pick);
+      draw();
+    };
+    page.querySelector("[data-cancel]").onclick = () => page.remove();
+    apply.onclick = () => { onApply(draft); page.remove(); };
+    draw();
+  }
   function commitLinkBatch(origin, existing, fresh, record, log) {
     const targets = [...existing, ...fresh];
     const snapshots = [origin, ...targets].map(asset => ({
@@ -237,7 +301,7 @@
       <div class="mapp-fullpage-body" data-la-body></div>
       <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-la-save disabled>저장</button></div>`;
     const body = p.querySelector("[data-la-body]"), save = p.querySelector("[data-la-save]");
-    const chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected" ${openKey}><span class="perm-chip">${esc(val)}</span><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
+    const chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected"><button type="button" class="perm-chip" ${openKey}>${esc(val)}</button><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
     const canAssignAndLink = asset => asset && asset.id !== a.id && !asset.assignments?.length &&
       ["stock", "lost", "repair"].includes(asset.status) && canState(asset, ctx.me) &&
       window.AssetAccess.canView(asset, ctx.me) && !L().linked(a.id, asset.id);
@@ -247,24 +311,31 @@
     };
     const draw = () => {
       const canLink = !!L().targetKey(a) && canState(a, ctx.me);
-      const cands = canLink ? L().candidates(a, ctx.me) : [], full = same.size + f.newIds.length >= room(),
-        picked = f.newIds.map(id => window.DATA.assets.find(x => x.id === id)).filter(Boolean),
-        assetLabel = picked.length ? `${picked[0].product}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
+      const byId = id => window.DATA.assets.find(asset => asset.id === id);
+      const assetLabel = selectionLabel(f.newIds.map(byId).filter(Boolean));
+      const assignedLabel = selectionLabel([...same].map(byId).filter(Boolean));
       body.innerHTML = `
         ${r ? currentCardHtml(a, r, ctx.identityInner(r)) : assetSummaryHtml(a)}
-        <section class="mlink-add-sec"><h3>연결 가능 자산</h3><p class="link-section-help">현재 배정 대상에게 배정되어 있는 자산입니다.</p><div class="mlink-list">${cands.length ? cands.map(b => {
-          const on = same.has(b.id);
-          return `<label class="mlink-row mlink-cand${on ? " on" : ""}"><input type="checkbox" data-pick="${b.id}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}>${thumb(b)}<div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</label>`;
-        }).join("") : '<p class="mlink-empty">연결할 수 있는 자산이 없습니다.</p>'}</div></section>
+        <section class="mlink-add-sec"><h3>배정된 자산 연결</h3>
+          ${canLink ? chip(assignedLabel, "data-la-assigned", "data-la-assigned-clear") : '<p class="mlink-empty">연결할 수 있는 자산이 없습니다.</p>'}
+          <p class="link-section-help">현재 배정 대상에게 배정되어 있는 자산입니다.</p></section>
         ${canLink && targetActive(r) ? `<section class="mlink-add-sec"><h3>자산 추가 연결</h3><p class="link-section-help">현재 배정 대상에게 새로 배정하며 자산을 연결합니다.</p>
           <div class="field"><label>자산</label>${chip(assetLabel, "data-la-asset", "data-la-asset-clear")}</div>
-          <div class="field"><label>배정일</label><div class="mapp-date-wrap">${chip(f.dateIso ? window.fmtDate(f.dateIso) : "", "data-la-date", "data-la-date-clear")}</div></div></section>` : ""}`;
-      body.querySelectorAll("[data-pick]").forEach(c => c.onchange = () => { c.checked ? same.add(c.dataset.pick) : same.delete(c.dataset.pick), draw(); });
+          <div class="field"><label for="mlink-assignment-date">배정일</label><div class="mapp-date-wrap">
+            <button type="button" id="mlink-assignment-date" class="perm-target-btn" data-la-date aria-label="배정일 ${f.dateIso ? window.fmtDate(f.dateIso) : "선택"}">
+              ${f.dateIso ? window.fmtDate(f.dateIso) : '<span class="muted">선택</span>'}<span class="chev" aria-hidden="true">⌄</span>
+            </button></div></div></section>` : ""}`;
+      const assignedButton = body.querySelector("[data-la-assigned]");
+      if (assignedButton) assignedButton.onclick = () => pickAssigned(a, ctx, same, Math.max(0, room() - f.newIds.length), draft => {
+        same.clear();
+        draft.forEach(id => same.add(id));
+        draw();
+      });
       const assetBtn = body.querySelector("[data-la-asset]");
       assetBtn && (assetBtn.onclick = () => openAssetPick({ me: ctx.me, candidates: newAssignmentCandidates, initialIds: f.newIds, limit: Math.max(0, room() - same.size), onApply: ids => { f.newIds = ids, draw(); } }));
       const dateBtn = body.querySelector("[data-la-date]");
       dateBtn && (dateBtn.onclick = () => ctx.pickDate(f.dateIso, v => { f.dateIso = v, draw(); }));
-      [["[data-la-asset-clear]", () => { f.newIds = []; }], ["[data-la-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
+      [["[data-la-assigned-clear]", () => same.clear()], ["[data-la-asset-clear]", () => { f.newIds = []; }]].forEach(([q, fn]) => {
         const x = body.querySelector(q);
         x && (x.onclick = e => { e.stopPropagation(), fn(), draw(); });
       });
@@ -344,11 +415,27 @@
       const area = root.querySelector("[data-mlink-choice]");
       if (!area) return;
       const rows = list => list.map(b => `<div class="mlink-row mlink-row-plain"><div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</div>`).join("");
+      const others = plan.move.filter(b => b.id !== a.id);
+      const cutCount = plan.cutVisible.length + plan.cutHidden;
+      const excluded = cutCount ? `<div class="mlink-group warn"><div class="mlink-group-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">상태 관리 권한이 없습니다.</p><div class="mlink-list">${rows(plan.cutVisible)}${maskedRows(plan.cutHidden)}</div></div>` : "";
+      const note = '<p class="mlink-note">반납 시 연결은 모두 해제됩니다.</p>';
       const draw = () => {
-        const cutCount = plan.cutVisible.length + plan.cutHidden, others = plan.move.filter(b => b.id !== a.id);
-        area.querySelector("[data-linked-body]").innerHTML = mode === "all" ? `
-          ${others.length ? `<div class="mlink-group"><div class="mlink-group-head">함께 ${verb}될 자산 <b>${others.length}</b>건</div><div class="mlink-list">${rows(others)}</div></div>` : ""}${kind === "return" ? '<p class="mlink-note">반납 시 연결은 모두 해제됩니다.</p>' : ""}
-          ${cutCount ? `<div class="mlink-group warn"><div class="mlink-group-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">상태 관리 권한이 없습니다.</p><div class="mlink-list">${rows(plan.cutVisible)}${maskedRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="mlink-note">${kind === "return" ? "반납 시 연결은 모두 해제됩니다." : "이 자산에 연결된 자산들은 해제됩니다."}</p>`;
+        const body = area.querySelector("[data-linked-body]");
+        if (mode === "one") {
+          body.innerHTML = kind === "return" ? note : '<p class="mlink-note">이 자산에 연결된 자산들은 해제됩니다.</p>';
+          return;
+        }
+        const summaryLabel = others.length ? selectionLabel(others) : `연결이 끊어질 자산(${cutCount})`;
+        const summary = others.length || cutCount ? `<button type="button" class="perm-target-btn" data-process-list><span>${esc(summaryLabel)}</span><span aria-hidden="true">›</span></button>` : "";
+        body.innerHTML = summary + (kind === "return" ? note : "");
+        const detail = body.querySelector("[data-process-list]");
+        if (detail) detail.onclick = () => {
+          const page = linkPage("연결 자산 처리", 155);
+          page.dataset.linkPage = "process";
+          const title = kind === "return" ? "함께 반납할 자산" : "함께 이동할 자산";
+          const together = others.length ? `<div class="mlink-group"><div class="mlink-group-head">${title} <b>${others.length}</b>건</div><div class="mlink-list">${rows(others)}</div></div>` : "";
+          page.querySelector(".mapp-fullpage-body").innerHTML = together + excluded;
+        };
       };
       area.querySelectorAll('[name="mlink-mode"]').forEach(r => r.onchange = () => { mode = r.value; draw(); });
       draw();
@@ -395,5 +482,5 @@
     prune(log, "반납");
   }
   const unlinkNote = a => L().count(a.id) ? ` 연결된 자산 ${L().count(a.id)}건과의 연결이 해제됩니다.` : "";
-  window.MappLinks = { currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, unlinkNote };
+  window.MappLinks = { openLinkedDetail, currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, unlinkNote };
 })();

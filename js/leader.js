@@ -2171,6 +2171,7 @@
     }
     AssetShare.enter('leader', state, assets, assetMgmtEnabled(), a => hasViewPermission(a) || (a.assignments || []).some(r => r.employee === ME));
     function draw() {
+      if (state.linkedDetailBack && !state.screen.startsWith("asset-")) delete state.linkedDetailBack;
       MappAssetDetail.syncHistory(state);
       if (state.screen === "asset-plan-guide" && planAllows("Pro")) state.screen = "asset-feature";
       ["plan-features", "asset-feature", "asset-plan-guide"].includes(state.screen) && !canConfigureFeatures() && (state.screen = "menu");
@@ -2195,6 +2196,7 @@
       });
       const back = root.querySelector("[data-mapp-back]");
       back && (back.onclick = () => {
+        if (state.screen === "asset-detail" && state.linkedDetailBack) return state.linkedDetailBack();
         if (state.screen === "directory-member-assets") {state.screen="member-profile";draw();return;}
         if (state.screen === "directory-worksite-assets") {
           state.screen = "worksite-profile", draw(), root.querySelector(".mapp-screen").scrollTop = state.directoryScroll || 0;
@@ -2482,7 +2484,7 @@
         const holderQuery = root.querySelector("[data-holder-query]"),
           holderCategory = root.querySelector("[data-holder-category]");
         drawHolders2();
-        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: id => { state.detailAssetId = id, state.holderPage = 1, draw(); } });
+        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
       }
       if (state.screen === "asset-history") {
         const a = assets.find(x => x.id === state.detailAssetId),
