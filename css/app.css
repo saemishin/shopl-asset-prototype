@@ -1759,6 +1759,12 @@ button.dthumb:hover { filter: brightness(0.94); }
 .mapp-body .kv2 { grid-template-columns: 1fr; row-gap: 3px; }
 .mapp-body .kv2 > div:not(:first-child) .k { margin-top: 16px; }
 .mapp-body .kv2 .v { margin-top: 1px; }
+.mapp-asset-share { margin-left:auto; width:32px; height:32px; display:grid; place-items:center; color:var(--text); }
+.mapp-asset-share svg { width:24px; height:24px; }
+.mapp-asset-share + .mapp-more { margin-left:0; }
+.asset-share-preview { width:min(320px,90vw); border:0; border-radius:12px; padding:20px; }
+.asset-share-preview p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.asset-share-preview::backdrop { background:#0006; }
 .mapp-more { margin-left: auto; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--text); }
 .mapp-more svg { width: 20px; height: 20px; }
 /* 자산 상세 대표 이미지 — 카드 목록 썸네일(44px)보다 키워서 편집 아이콘이 모서리에 겹칠 공간을 줌.
@@ -2686,3 +2692,30 @@ body.history-capture #prototype-qa { display: none; }
 .member-asset-path span, .member-asset-number { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .member-asset-row strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; }
 .member-view-all { width: 100%; }
+
+/* App asset detail: pin the navigation, compact summary and tab row together. */
+.mapp-screen:has(> .mapp-detail-header) { overflow-anchor: none; }
+.mapp-detail-header { position: sticky; top: 0; z-index: 3; flex: none; background: white; }
+.mapp-detail-header.is-compact + .mapp-body { padding-bottom: calc(20px + var(--summary-difference, 0px)); }
+.mapp-detail-header .asset-detail-tabs { position: static; margin: 0; gap: 0; }
+.mapp-detail-header .asset-detail-tabs button { flex: 1; }
+.mapp-asset-summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "photo badge" "photo name" "photo number";
+  align-content: center; align-items: center; column-gap: 12px; row-gap: 4px; padding: 12px 16px;
+}
+.mapp-asset-summary .mapp-hero-wrap { grid-area: photo; }
+.mapp-summary-badge { grid-area: badge; }
+.mapp-asset-summary h1 { grid-area: name; font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.mapp-summary-number { grid-area: number; font-size: 13px; color: var(--text-mut); overflow-wrap: anywhere; }
+.mapp-detail-header.is-compact .mapp-asset-summary {
+  grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "photo name badge" "photo number badge";
+  padding-block: 8px; gap: 2px 8px;
+}
+.mapp-detail-header.is-compact :is(.mapp-hero-wrap, .mapp-hero-img, .mapp-thumb) { width: 32px; height: 32px; }
+.mapp-detail-header.is-compact .mapp-thumb { border-radius: 5px; }
+.mapp-detail-header.is-compact .mapp-hero-count { display: none; }
+.mapp-detail-header.is-compact :is(h1, .mapp-summary-number) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mapp-detail-header.is-compact h1 { font-size: 14px; }
+.mapp-detail-header .mapp-summary-badge .badge { white-space: nowrap; }
+.mapp-history-sort { margin: 10px 0; font: inherit; font-size: 14px; color: var(--text); background: transparent; border: 0; }

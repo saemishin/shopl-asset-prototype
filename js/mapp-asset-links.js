@@ -55,7 +55,7 @@
     return `<div class="dsection mlink-sec">
       <div class="mlink-head"><h2>연결된 자산 <span>${v.visible.length}</span></h2>${canState(a, me) ? `<button type="button" class="btn sm" data-mlink-add${full ? " disabled" : ""}>자산 연결</button>` : ""}</div>
       ${v.visible.length ? `<div class="mlink-list">${v.visible.slice(0, 5).map(b => rowHtml(a, b, me)).join("")}</div>` : v.hidden ? "" : '<p class="mlink-empty">연결된 자산이 없습니다.</p>'}
-      ${v.visible.length > 5 ? `<button type="button" class="mlink-all" data-mlink-all>전체 보기 (${v.visible.length})</button>` : ""}
+      ${v.visible.length > 5 ? `<button type="button" class="mlink-all" data-mlink-all>전체 보기</button>` : ""}
       ${v.hidden ? `<p class="mlink-hidden">조회 불가 자산 ${v.hidden}건</p><div class="mlink-list link-unavailable-list">${maskedRows(v.hidden)}</div>` : ""}
     </div>`;
   }

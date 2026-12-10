@@ -19,6 +19,7 @@
   const shared=n=>`App(E,L)${String(n).padStart(2,'0')}`;
   api.bind=({mode,state,draw,me,setDirectory,directoryTarget,worksites,worksitePhotos})=>{
     const defaultWorksitePhotos = {...worksitePhotos};
+    let originalHistoryTarget;
     const asset=()=>D.assets.find(a=>a.id===state.detailAssetId);
     const tab=()=>state.screen==='asset-detail'?(document.querySelector('#app [data-detail-tab].active')?.dataset.detailTab||'assignment'):null;
     function redraw(){const selectedTab=tab();draw();if(selectedTab)document.querySelector('#app [data-detail-tab="'+selectedTab+'"]')?.click();window.PrototypeCases.refresh();}
@@ -27,6 +28,8 @@
         for (const site of Object.keys(worksitePhotos)) delete worksitePhotos[site];
         Object.assign(worksitePhotos, defaultWorksitePhotos);
       }
+      if (originalHistoryTarget && originalHistoryTarget.id === state.detailAssetId) state.detailTarget = originalHistoryTarget.target;
+      originalHistoryTarget = null;
       restore();setDirectory?.(null);if(state.popupFilters)state.popupFilters=MappAssetFilter.empty();if(state.wsFilters)state.wsFilters=MappAssetFilter.empty();state.statusFilter='all';state.subSearch=state.wsSearch='';redraw();}
     function permissions(kind){
       api.managed=kind==='manage';
@@ -101,7 +104,30 @@
     }
     api.formCases=formCases;
     function registration(a){return clone((a._activityLog||[]).find(e=>e.script==='자산 등록')||{d:(a.createdAt||'2026-09-01')+' 09:00',who:me,script:'자산 등록'});}
+    function showMoveHistory(side) {
+      const a = asset();
+      if (!originalHistoryTarget || originalHistoryTarget.id !== a.id) {
+        originalHistoryTarget = {id: a.id, target: state.detailTarget};
+      }
+      const previous = {employee: '박지훈', since: '2026-05-02'};
+      const next = {worksite: '본사', since: '2026-08-20'};
+      const event = {
+        d: '2026-08-20 14:30', who: '김하나', script: '배정 관리: 이동', assignmentMove: true,
+        previousTarget: previous, nextTarget: next,
+        before: previous.employee + ' · ' + window.fmtDate(previous.since),
+        after: next.worksite + ' · ' + window.fmtDate(next.since)
+      };
+      a.status = 'assigned';
+      a.assignments = [next];
+      a._assignmentHistory = [{...previous, endedAt: '2026-08-20'}];
+      a._activityLog = [event, {d: '2026-05-01 09:00', who: '김하나', script: '자산 등록'}];
+      state.detailTarget = side === 'previous' ? {type: 'employee', value: previous.employee}
+                                              : {type: 'worksite', value: next.worksite};
+      redraw();
+    }
     function historyCases(){return[group('이력 목록',[
+      item('move-previous','이전 대상 · 반납 (이동)',shared(7)+' · Case 2-1-3',()=>showMoveHistory('previous')),
+      item('move-next','새 대상 · 신규 배정 (이동)',shared(7)+' · Case 2-1-3',()=>showMoveHistory('next')),
       item('history-memo','메모 변경 전후 · 본문과 링크',shared(7)+' · Case 2-1-5',()=>{asset()._activityLog=[{d:'2026-08-28 14:10',who:'dana',script:'자산 정보 수정: 메모 수정',before:'<p><strong>금요일 반납</strong></p>',after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}];redraw();}),
       item('history-registration','자산 등록 이력만',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a);a.status='stock';a.assignments=[];a._assignmentHistory=[];D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));state.detailTarget=null;a._activityLog=[event];redraw();}),
       item('history-long','이력 다수 · 스크롤',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a),logs=(a._activityLog||[]).filter(e=>e.script!=='자산 등록');a._activityLog=[...Array.from({length:20},(_,i)=>clone(logs.length?logs[i%logs.length]:{d:event.d,who:me,script:'자산 정보 수정: 메모 수정',before:'',after:'검토용 메모'})),event];redraw();})])];}
@@ -159,9 +185,17 @@
       sections:()=>{
         const s=state.screen;
         if(s==='menu'||s==='plan-features'||s==='asset-feature'||s==='asset-plan-guide')return[featureCases()];
-        if(s==='asset-detail'&&tab()==='history')return historyCases();
-        if(s==='asset-detail'&&tab()==='info')return detailCases().filter(g=>g.title!=='연결된 자산');
-        if(s==='asset-detail'||s==='asset-parties')return detailCases();
+        if(s==='asset-detail'){
+          const groups=tab()==='history'?historyCases():tab()==='info'?detailCases().filter(g=>g.title!=='연결된 자산'):detailCases();
+          return [...groups,group('상단 헤더',[
+            item('share-asset','자산 링크 공유',shared(2)+' · 1-2번',()=>document.querySelector('#app [data-asset-share]')?.click()),
+            item('summary-long','긴 품목명·고유관리번호',shared(2)+' · 3번',()=>{
+              const a=asset();a.product='LG 그램 16 울트라슬림 노트북 (2024년형 화이트 에디션)';
+              a.assetNo='IT-2024-0012-SEOUL-HQ-EXTRA-LONG-0001-A2B3';redraw();
+            })
+          ])];
+        }
+        if(s==='asset-parties')return detailCases();
         if(s==='asset-history')return historyCases();
         if(s?.startsWith('asset-add'))return formCases();
         // App(L)_dc_03 9·10번: 소분류 선택 버튼 노출과 같은 대분류 소분류 선택 시트 후보.

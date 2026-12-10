@@ -1428,23 +1428,16 @@
     const q = (query || "").trim().toLowerCase(),
       entries = activityLog(a).map(e => window.AssetMoves.forTarget(e,context)).filter(e => window.AssetExtra.historyVisible(a,e)).filter(e => q ? (e.target && (e.target.employee || e.target.worksite) || "").toLowerCase().includes(q) : !0);
     // 오래된순: 발생 일시 묶음 단위로만 뒤집어 같은 일시의 표시 순서를 유지한다(App(E,L)_dc_07 1번).
-    const ordered = historyOrderFor(a) === "asc" ? (() => { const groups = []; entries.forEach(e => { const g = groups[groups.length - 1]; g && g[0].d === e.d ? g.push(e) : groups.push([e]); }); return groups.reverse().flat(); })() : entries;
+    const ordered = MappAssetDetail.order === "asc" ? (() => { const groups = []; entries.forEach(e => { const g = groups[groups.length - 1]; g && g[0].d === e.d ? g.push(e) : groups.push([e]); }); return groups.reverse().flat(); })() : entries;
     return ordered.length ? `<div class="dtimeline">${ordered.map(historyCardHtml).join("")}</div>` : '<p class="muted" style="padding:6px 0">일치하는 이력이 없습니다</p>';
   }
-  let historyOrderState = { id: null, order: "desc" };
-  function historyOrderFor(a) { return historyOrderState.id === a.id ? historyOrderState.order : "desc"; }
   function historyPanelHtml(a, context) {
-    const asc = historyOrderFor(a) === "asc";
-    return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="btn sm" data-history-sort aria-label="${asc ? "오래된순" : "최신순"}">${asc ? "↑ 오래된순" : "↓ 최신순"}</button></div><div data-history-list>${timelineHtml(a, "", context)}</div>`;
+    return MappAssetDetail.sortHtml() + '<div data-history-list>' + timelineHtml(a, "", context) + '</div>';
   }
   function wireHistorySort(root, a, context) {
-    const btn = root.querySelector("[data-history-sort]");
-    btn && (btn.onclick = () => {
-      historyOrderState = { id: a.id, order: historyOrderFor(a) === "asc" ? "desc" : "asc" };
-      const panel = root.querySelector('[data-detail-panel="history"]');
-      panel.innerHTML = historyPanelHtml(a, context), panel.scrollTop = 0, wireHistorySort(root, a, context);
-    });
+    MappAssetDetail.bindSort(root, () => timelineHtml(a, "", context));
   }
+
   function historyScreenHtml(a, context = null) {
     return `
       <div class="mapp-topbar">
@@ -2082,7 +2075,8 @@
  const badge=statusActions(a).length?`<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-status-open>${STATUS_LABEL[a.status][0]} ▾</button>`:`<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`;
  const info=[['분류',categoryPath(a)],['태그',(a.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')||'—']].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,manage,expiryBadge)+[['자산 등록일',window.fmtDate(a.createdAt)],['QR 라벨',`<button type="button" class="btn sm icon-only" data-qr-open aria-label="QR 라벨">${QR_ICON}</button>`],['메모',`${window.AssetMemo.render(a.note)}${editable?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
  const assignments=target?scopedPartySectionHtml(a,target):`<div class="dsection"><div class="mapp-leader-holders-head"><h2>배정 현황</h2></div><div data-holder-list></div></div>`;
- return `<div class="mapp-topbar"><button class="mapp-back" data-mapp-back aria-label="뒤로">←</button>${editable||manage&&!target?`<button class="mapp-more" data-more-open aria-label="더보기">${MORE_ICON}</button>`:''}</div><div class="mapp-body mapp-leader-detail-body"><div class="dhead-id"><div class="mapp-hero-wrap"><button class="mapp-hero-img" data-hero-viewer aria-label="사진 보기"${photos.length?'':' disabled'}>${cardThumb(a)}</button>${photos.length>1?`<span class="mapp-hero-count">+${photos.length-1}</span>`:''}</div><div><h1>${esc(a.product)}</h1><div class="dhead-sub">${badge}<div>고유관리번호 <b>${esc(a.assetNo)}</b></div></div></div></div>${window.AssetExtra.tabs()}<div data-detail-panel="assignment">${assignments}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${historyPanelHtml(a,target)}</div></div>`;
+ const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, editable || (manage && !target));
+ return `${header}<div class="mapp-body mapp-leader-detail-body"><div data-detail-panel="assignment">${assignments}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${historyPanelHtml(a,target)}</div></div>`;
 }
   function leaderHolderList(a, query, kind, requestedPage) {
     const q = (query || "").trim().toLowerCase(),
@@ -2173,7 +2167,9 @@
       const sample=assets.find(a=>a.id===(new URLSearchParams(location.search).get('id')||'A001'))||assets[0];
       Object.assign(state,{screen:'asset-detail',detailAssetId:sample.id,detailTarget:new URLSearchParams(location.search).get('scenario')==='target'?(()=>{const r=(sample.assignments||[])[0];return r?{type:r.employee?'employee':'worksite',value:r.employee||r.worksite}:null;})():null,detailFrom:{screen:'menu'}});
     }
+    AssetShare.enter('leader', state, assets, assetMgmtEnabled(), a => hasViewPermission(a) || (a.assignments || []).some(r => r.employee === ME));
     function draw() {
+      MappAssetDetail.syncHistory(state);
       if (state.screen === "asset-plan-guide" && planAllows("Pro")) state.screen = "asset-feature";
       ["plan-features", "asset-feature", "asset-plan-guide"].includes(state.screen) && !canConfigureFeatures() && (state.screen = "menu");
       const showTabBar = state.screen === "menu",
@@ -2185,7 +2181,7 @@
             <div class="mapp-screen">${screenHtml}</div>
             ${showTabBar ? tabBarHtml("menu") : ""}
           </div>
-        </div>`, window.AssetExtra.bindDetailTabs(root), wireDirectoryMenu(root, state, draw), wireDirectoryProfile(root, state, draw), wirePlanFeatures(root, state, draw);
+        </div>`, window.AssetExtra.bindDetailTabs(root), MappAssetDetail.bindHeader(root), wireDirectoryMenu(root, state, draw), wireDirectoryProfile(root, state, draw), wirePlanFeatures(root, state, draw);
       root.querySelectorAll("[data-worksite-thumb]").forEach(button => {
         button.onclick = event => {
           const asset = assets.find(item => item.id === button.dataset.worksiteThumb);
@@ -2480,6 +2476,7 @@
         memoEdit && (memoEdit.onclick = () => {
           window.AssetAccess.canField(a,'memo',ME) && openMemoEditModal(a, afterMutate);
         }), root.querySelector("[data-qr-open]").onclick = () => openLeaderQr(a);
+        root.querySelector("[data-asset-share]").onclick = () => AssetShare.share(a);
         let holderObserver = null;
         const holderQuery = root.querySelector("[data-holder-query]"),
           holderCategory = root.querySelector("[data-holder-category]");
@@ -2818,12 +2815,7 @@
   (() => {
     const kind = new URLSearchParams(location.search).get("qa");
     if (!["qr-unavailable", "qr-feature-off"].includes(kind)) return;
-    setTimeout(() => {
-      const msg = kind === "qr-unavailable" ? "자산을 조회할 수 없습니다." : "자산 관리 기능을 사용할 수 없습니다.";
-      const cb = document.createElement("div");
-      cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:300px" role="alertdialog" aria-modal="true" aria-label="${msg}"><div class="body" style="padding-top:22px;font-size:14px;text-align:center">${msg}</div><div class="foot"><button type="button" class="btn primary" data-qr-ok style="flex:1;justify-content:center;text-align:center">확인</button></div></div>`, document.body.appendChild(cb);
-      cb.querySelector("[data-qr-ok]").onclick = () => cb.remove();
-    }, 300);
+    setTimeout(() => AssetShare.showAccessError(kind === 'qr-unavailable'), 300);
   })();
   window.LeaderScreen = {
     render
