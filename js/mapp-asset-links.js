@@ -191,10 +191,43 @@
     draw();
   }
   const byName = (x, y) => String(x.product).localeCompare(String(y.product), "ko") || String(x.assetNo || "").localeCompare(String(y.assetNo || ""));
+  function commitLinkBatch(origin, existing, fresh, record, log) {
+    const targets = [...existing, ...fresh];
+    const snapshots = [origin, ...targets].map(asset => ({
+      asset, assignments: asset.assignments, status: asset.status, history: asset._activityLog?.slice()
+    }));
+    const added = [];
+    try {
+      for (const asset of fresh) {
+        // Seed existing history from the pre-assignment state.
+        log(asset, { script: "배정 관리: 신규 배정", target: { ...record }, before: "", after: window.fmtDate(record.since) });
+        asset.assignments = [{ ...record }];
+        if (asset.status === "stock") asset.status = "assigned";
+      }
+      for (const asset of targets) {
+        if (!L().add(origin, asset)) throw new Error("ASSET_LINK_CHANGED");
+        added.push(asset);
+      }
+      for (const asset of targets) {
+        log(origin, { script: "자산 연결: 연결", relatedAssetId: asset.id, before: "", after: label(asset) });
+        log(asset, { script: "자산 연결: 연결", relatedAssetId: origin.id, before: "", after: label(origin) });
+      }
+    } catch (error) {
+      for (const asset of added) L().remove(origin, asset);
+      for (const { asset, assignments, status, history } of snapshots) {
+        asset.assignments = assignments;
+        asset.status = status;
+        if (history === undefined) delete asset._activityLog;
+        else asset._activityLog = history;
+      }
+      throw error;
+    }
+  }
   // 자산 연결 전체 화면: 배정 대상 → 연결되지 않은 자산 → 새로 배정할 자산 선택 → 배정일
   function openAdd(a, ctx) {
-    const room = L().MAX - L().count(a.id), r = a.assignments[0], active = targetActive(r),
-      same = new Set(), f = { newIds: [], dateIso: "" };
+    const room = () => Math.max(0, L().MAX - L().count(a.id));
+    const same = new Set(), f = { newIds: [], dateIso: "" };
+    let r = a.assignments[0], originalTarget = L().targetKey(a);
     const p = overlay("mapp-fullpage-back", 100);
     p.innerHTML = `
       <div class="mapp-fullpage-head">
@@ -205,33 +238,38 @@
       <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-la-save disabled>저장</button></div>`;
     const body = p.querySelector("[data-la-body]"), save = p.querySelector("[data-la-save]");
     const chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected" ${openKey}><span class="perm-chip">${esc(val)}</span><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
-    const stockCandidates = (subs, q) => {
+    const canAssignAndLink = asset => asset && asset.id !== a.id && !asset.assignments?.length &&
+      ["stock", "lost", "repair"].includes(asset.status) && canState(asset, ctx.me) &&
+      window.AssetAccess.canView(asset, ctx.me) && !L().linked(a.id, asset.id);
+    const newAssignmentCandidates = (subs, q) => {
       q = (q || "").trim().toLowerCase();
-      return window.DATA.assets.filter(b => b.id !== a.id && !b.deleted_at && b.status !== "disposed" && !(b.assignments || []).length && canState(b, ctx.me) && (!subs.length || subs.includes(b.sub)) && (!q || `${b.product} ${b.assetNo || ""}`.toLowerCase().includes(q))).sort(byName);
+      return window.DATA.assets.filter(b => canAssignAndLink(b) && (!subs.length || subs.includes(b.sub)) && (!q || `${b.product} ${b.assetNo || ""}`.toLowerCase().includes(q))).sort(byName);
     };
     const draw = () => {
-      const cands = L().candidates(a, ctx.me), full = same.size + f.newIds.length >= room,
+      const canLink = !!L().targetKey(a) && canState(a, ctx.me);
+      const cands = canLink ? L().candidates(a, ctx.me) : [], full = same.size + f.newIds.length >= room(),
         picked = f.newIds.map(id => window.DATA.assets.find(x => x.id === id)).filter(Boolean),
         assetLabel = picked.length ? `${picked[0].product}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
       body.innerHTML = `
-        ${currentCardHtml(a, r, ctx.identityInner(r))}
+        ${r ? currentCardHtml(a, r, ctx.identityInner(r)) : assetSummaryHtml(a)}
         <section class="mlink-add-sec"><h3>연결 가능 자산</h3><p class="link-section-help">현재 배정 대상에게 배정되어 있는 자산입니다.</p><div class="mlink-list">${cands.length ? cands.map(b => {
           const on = same.has(b.id);
           return `<label class="mlink-row mlink-cand${on ? " on" : ""}"><input type="checkbox" data-pick="${b.id}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}>${thumb(b)}<div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</label>`;
         }).join("") : '<p class="mlink-empty">연결할 수 있는 자산이 없습니다.</p>'}</div></section>
-        ${active ? `<section class="mlink-add-sec"><h3>자산 추가 연결</h3><p class="link-section-help">현재 배정 대상에게 새로 배정하며 자산을 연결합니다.</p>
+        ${canLink && targetActive(r) ? `<section class="mlink-add-sec"><h3>자산 추가 연결</h3><p class="link-section-help">현재 배정 대상에게 새로 배정하며 자산을 연결합니다.</p>
           <div class="field"><label>자산</label>${chip(assetLabel, "data-la-asset", "data-la-asset-clear")}</div>
           <div class="field"><label>배정일</label><div class="mapp-date-wrap">${chip(f.dateIso ? window.fmtDate(f.dateIso) : "", "data-la-date", "data-la-date-clear")}</div></div></section>` : ""}`;
       body.querySelectorAll("[data-pick]").forEach(c => c.onchange = () => { c.checked ? same.add(c.dataset.pick) : same.delete(c.dataset.pick), draw(); });
       const assetBtn = body.querySelector("[data-la-asset]");
-      assetBtn && (assetBtn.onclick = () => openAssetPick({ me: ctx.me, candidates: stockCandidates, initialIds: f.newIds, limit: room - same.size, onApply: ids => { f.newIds = ids, draw(); } }));
+      assetBtn && (assetBtn.onclick = () => openAssetPick({ me: ctx.me, candidates: newAssignmentCandidates, initialIds: f.newIds, limit: Math.max(0, room() - same.size), onApply: ids => { f.newIds = ids, draw(); } }));
       const dateBtn = body.querySelector("[data-la-date]");
       dateBtn && (dateBtn.onclick = () => ctx.pickDate(f.dateIso, v => { f.dateIso = v, draw(); }));
       [["[data-la-asset-clear]", () => { f.newIds = []; }], ["[data-la-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
         const x = body.querySelector(q);
         x && (x.onclick = e => { e.stopPropagation(), fn(), draw(); });
       });
-      save.disabled = !(same.size + f.newIds.length) || f.newIds.length && !f.dateIso;
+      const count = same.size + f.newIds.length;
+      save.disabled = !canLink || !count || count > room() || (f.newIds.length > 0 && !f.dateIso);
     };
     p.querySelector("[data-la-back]").onclick = () => {
       if (!(same.size || f.newIds.length || f.dateIso)) return p.remove();
@@ -242,19 +280,50 @@
     };
     save.onclick = () => {
       if (save.disabled) return;
-      const key = L().targetKey(a), sameAssets = [...same].map(id => window.DATA.assets.find(x => x.id === id)), newAssets = f.newIds.map(id => window.DATA.assets.find(x => x.id === id));
-      const staleSame = sameAssets.filter(b => !b || L().targetKey(b) !== key || L().linked(a.id, b.id)), staleNew = newAssets.filter(b => !b || !active || b.status !== "stock" || b.deleted_at || (b.assignments || []).length);
-      if (staleSame.length || staleNew.length) {
-        staleSame.forEach(b => b && same.delete(b.id)), f.newIds = f.newIds.filter(id => !staleNew.some(b => b && b.id === id));
-        return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), draw();
+      const source = window.DATA.assets.find(asset => asset.id === a.id);
+      if (!source || source.deleted_at || !window.AssetAccess.canView(source, ctx.me)) {
+        p.remove();
+        document.querySelector("#app [data-mapp-back]")?.click();
+        window.AssetShare.showAccessError(true);
+        return;
       }
-      const record = r.employee ? { employee: r.employee, worksite: null, since: f.dateIso } : { employee: null, worksite: r.worksite, since: f.dateIso };
-      newAssets.forEach(b => { b.assignments = [{ ...record }], b.status = "assigned", ctx.log(b, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(f.dateIso) }); });
-      sameAssets.concat(newAssets).forEach(b => {
-        L().add(a, b);
-        ctx.log(a, { script: "자산 연결: 연결", before: "", after: label(b) });
-        ctx.log(b, { script: "자산 연결: 연결", before: "", after: label(a) });
-      });
+      const changed = "설정이 변경되었습니다. 잠시 후 다시 시도해주세요.";
+      const target = L().targetKey(source);
+      a = source;
+      r = target ? a.assignments[0] : null;
+      if (!canState(a, ctx.me) || !target || target !== originalTarget) {
+        originalTarget = target;
+        same.clear();
+        f.newIds = [];
+        toast(changed);
+        ctx.after();
+        draw();
+        return;
+      }
+
+      const count = same.size + f.newIds.length;
+      const candidates = L().candidates(a, ctx.me);
+      const existing = candidates.filter(asset => same.has(asset.id) && L().count(asset.id) < L().MAX);
+      const byId = new Map(window.DATA.assets.map(asset => [asset.id, asset]));
+      const fresh = f.newIds.map(id => byId.get(id)).filter(asset =>
+        targetActive(r) && canAssignAndLink(asset) && L().count(asset.id) < L().MAX);
+      if (existing.length + fresh.length !== count || count > room()) {
+        same.clear();
+        existing.forEach(asset => same.add(asset.id));
+        f.newIds = fresh.map(asset => asset.id);
+        toast(changed);
+        draw();
+        return;
+      }
+
+      const record = { employee: r.employee || null, worksite: r.worksite || null, since: f.dateIso };
+      try {
+        commitLinkBatch(a, existing, fresh, record, ctx.log);
+      } catch (error) {
+        toast(error.message === "ASSET_LINK_CHANGED" ? changed : "에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+        draw();
+        return;
+      }
       p.remove(), toast("저장되었습니다."), ctx.after();
     };
     draw();
