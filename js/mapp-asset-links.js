@@ -288,11 +288,22 @@
   }
   function returnReview(a, me, currentHtml, onRun, onStale) {
     const choice = createChoice(a, "return", me);
-    const s = sheet("반납", `${currentHtml}<div class="ra-current"><div class="perm-info-note">${INFO_ICON}<span>현재 배정을 종료합니다.</span></div></div>${choice.html()}`, '<button type="button" class="btn" data-close>취소</button><button type="button" class="btn primary" data-save>저장</button>', 120);
+    const hasLinks = L().count(a.id) > 0;
+    const s = overlay(hasLinks ? "mapp-fullpage-back" : "modal-back mapp-return-back", 120);
+    const buttons = '<button type="button" class="btn" data-close>취소</button><button type="button" class="btn primary" data-save>저장</button>';
+    const content = `<p class="mapp-return-note">현재 배정을 종료합니다.</p>${currentHtml}`;
+    s.dataset.returnView = hasLinks ? "page" : "popup";
+    s.innerHTML = hasLinks
+      ? `<div class="mapp-fullpage-head"><span class="mapp-fullpage-head-title">반납</span></div>
+         <div class="mapp-fullpage-body"><h3>기존 배정</h3>${content}${choice.html()}</div>
+         <div class="mapp-fullpage-foot mapp-return-actions">${buttons}</div>`
+      : `<div class="modal" role="dialog" aria-modal="true" aria-label="반납">
+           <h3>반납</h3><div class="body">${content}</div><div class="foot">${buttons}</div>
+         </div>`;
     choice.wire(s);
     s.querySelector("[data-close]").onclick = () => s.remove();
-    s.querySelector("[data-save]").onclick = () => confirm("반납하시겠습니까?", "", () => {
-      if (!choice.valid()) { s.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); onStale?.(); return; }
+    s.querySelector("[data-save]").onclick = () => confirm("반납하시겠습니까?", "현재 배정을 종료합니다.", () => {
+      if (!canState(a, me) || !a.assignments?.length || hasLinks !== (L().count(a.id) > 0) || !choice.valid()) { s.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); onStale?.(); return; }
       s.remove(); onRun(choice.mode, choice.plan);
     });
   }
@@ -307,7 +318,9 @@
   function runReturn(a, mode, plan, log, nextStatus) {
     const one = (x, note) => {
       const rec = x.assignments[0];
-      x.assignments = [], x.status = nextStatus(x), log(x, { script: "배정 관리: 반납" + (note || ""), ...(x !== a ? {originAssetId:a.id} : {}), target: rec, before: window.fmtDate(rec.since), after: "" });
+      x.assignments = [];
+      if (x.status === "assigned") x.status = nextStatus(x);
+      log(x, { script: "배정 관리: 반납" + (note || ""), ...(x !== a ? {originAssetId:a.id} : {}), target: rec, before: window.fmtDate(rec.since), after: "" });
     };
     mode === "all" ? plan.move.forEach(x => one(x, x === a ? "" : ` (${a.product} · ${a.assetNo}과 함께)`)) : one(a);
     prune(log, "반납");

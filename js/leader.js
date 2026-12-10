@@ -1275,9 +1275,9 @@
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
   }
-  function assignIdentity(x) {
+  function assignIdentity(x, showWorksiteIcon = true) {
     return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
-        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${MEMBER_TEAM[x.employee] || '<span class="muted">—</span>'}</div></div>` : `<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>
+        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${MEMBER_TEAM[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${showWorksiteIcon ? '<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>' : ''}
       <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
   }
   const typeBadge = x => `<span class="acard-type" title="${x.employee ? "구성원" : "근무지"}">${x.employee ? IC_EMP : IC_WS}</span>`;
@@ -1623,7 +1623,7 @@
   }
   const FORM_CFG = {
     "assign-add": {
-      title: "배정",
+      title: "자산 배정",
       targetLabel: "배정 대상",
       confirm: "배정하시겠습니까?"
     },
@@ -1636,13 +1636,12 @@
   function openFormPage(a, target, kind, afterMutate) {
     const cfg = FORM_CFG[kind],
       f = {
-        picked: null,
+        picked: "employee",
         draft: {
           employee: null,
           worksite: null
         },
-        dateIso: "",
-        qtyText: ""
+        dateIso: ""
       },
       old = kind === "reassign" ? a.assignments[target.index] : null,
       back = mappOverlay("mapp-fullpage-back", 95);
@@ -1679,14 +1678,12 @@
       body.innerHTML = `
         ${old ? `${window.MappLinks.currentCardHtml(a, old, assignIdentity(old))}
           <div class="ra-current">
-            <div class="perm-info-note">${INFO_ICON}<span>기존 배정을 반납하고 새 대상에게 배정합니다.</span></div>
+            <div class="perm-info-note">${INFO_ICON}<span>기존 배정을 종료하고 새 대상에게 새로 배정합니다.</span></div>
           </div>` : window.MappLinks.assetSummaryHtml(a)}
         <div class="field">
           <label>${cfg.targetLabel}</label>
-          <label class="radio-row"><input type="radio" name="form-kind" value="employee"${f.picked === "employee" ? " checked" : ""}><span>구성원</span></label>
-          ${f.picked === "employee" ? `<div class="perm-target-wrap">${targetSummaryHtml("employee")}</div>` : ""}
-          <label class="radio-row"><input type="radio" name="form-kind" value="worksite"${f.picked === "worksite" ? " checked" : ""}><span>근무지</span></label>
-          ${f.picked === "worksite" ? `<div class="perm-target-wrap">${targetSummaryHtml("worksite")}</div>` : ""}
+          ${MappAssetDetail.targetSegments(f.picked)}
+          <div class="mapp-date-wrap">${targetSummaryHtml(f.picked)}</div>
         </div>
         ${`
           <div class="field">
@@ -1713,11 +1710,16 @@
         f.dateIso = v, drawBody();
       }));
       const dateClearBtn = body.querySelector("[data-date-clear]");
+      if (dateClearBtn) dateClearBtn.onclick = e => {
+        e.stopPropagation();
+        f.dateIso = "";
+        drawBody();
+      };
       updateSaveState();
     }
     drawBody();
     const requestClose = () => {
-      f.picked || Object.values(f.draft).some(Boolean) || f.dateIso || f.qtyText || choice?.mode === "one" ? confirmAddExit(() => back.remove()) : back.remove();
+      f.picked !== "employee" || Object.values(f.draft).some(Boolean) || f.dateIso || choice?.mode === "one" ? confirmAddExit(() => back.remove()) : back.remove();
     };
     back.querySelector("[data-form-back]").onclick = requestClose, saveBtn.onclick = () => {
       if (saveBtn.disabled) return;
@@ -2057,7 +2059,7 @@
   // 자산 한 건은 한 대상에게만 배정하므로 대상 기준 상세의 배정 탭에는 이 대상의 기록 하나만 보여준다(D-20261030-14·15).
   function scopedPartySectionHtml(a, target) {
     const record = findRecord(a, target), current = record.idx >= 0 ? record.list[record.idx] : null;
-    return `<div class="dsection"><h2 class="mapp-party-head">배정 현황</h2>${current ? `<div class="acard${scopedManageActions(a, target).length ? " has-actions" : ""}">${typeBadge(current)}${scopedManageActions(a, target).length ? `<button type="button" class="mapp-holder-more" data-card-more aria-label="배정 관리" aria-haspopup="menu">${MORE_ICON}</button>` : ""}<div class="acard-id">${assignIdentity(current)}</div><div class="acard-foot"><span class="acard-date">배정일 <b>${window.fmtDate(current.since)}</b></span>${canManage(a) ? `<button type="button" class="icon-edit acard-date-edit" data-date-edit aria-label="배정일 수정">${IC_EDIT}</button>` : ""}</div></div>` : `<div class="assign-empty"><p class="mapp-party-empty">배정 대상이 없습니다.</p>${canManage(a) && !(a.assignments || []).length ? '<button type="button" class="btn sm" data-assign-open>배정</button>' : ""}</div>`}</div>`;
+    return `<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}${current ? `<div class="acard${scopedManageActions(a, target).length ? " has-actions" : ""}">${scopedManageActions(a, target).length ? `<button type="button" class="mapp-holder-more" data-card-more aria-label="배정 관리" aria-haspopup="menu">${MORE_ICON}</button>` : ""}<div class="acard-id">${assignIdentity(current, false)}</div><div class="acard-foot"><span class="acard-date">배정일 <b>${window.fmtDate(current.since)}</b></span>${canManage(a) ? `<button type="button" class="icon-edit acard-date-edit" data-date-edit aria-label="배정일 수정">${IC_EDIT}</button>` : ""}</div></div>` : `<div class="assign-empty"><p class="mapp-party-empty">배정 대상이 없습니다.</p></div>`}</div>`;
   }
   function scopedManageActions(a, target) {
     return !target || !canManage(a) || findRecord(a, target).idx < 0 ? [] : [{
@@ -2074,7 +2076,7 @@
  const editable=canEditInfo(a), stateEditable=canManage(a), manage=hasAssetManagePermission(), photos=window.assetPhotos(a), record=target?findRecord(a,target):null, current=record&&record.idx>=0?record.list[record.idx]:null;
  const badge=statusActions(a).length?`<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-status-open>${STATUS_LABEL[a.status][0]} ▾</button>`:`<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`;
  const info=[['분류',categoryPath(a)],['태그',(a.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')||'—']].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,manage,expiryBadge)+[['자산 등록일',window.fmtDate(a.createdAt)],['QR 라벨',`<button type="button" class="btn sm icon-only" data-qr-open aria-label="QR 라벨">${QR_ICON}</button>`],['메모',`${window.AssetMemo.render(a.note)}${editable?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
- const assignments=target?scopedPartySectionHtml(a,target):`<div class="dsection"><div class="mapp-leader-holders-head"><h2>배정 현황</h2></div><div data-holder-list></div></div>`;
+ const assignments=target?scopedPartySectionHtml(a,target):`<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}<div data-holder-list></div></div>`;
  const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, editable || (manage && !target));
  return `${header}<div class="mapp-body mapp-leader-detail-body"><div data-detail-panel="assignment">${assignments}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${historyPanelHtml(a,target)}</div></div>`;
 }
@@ -2098,7 +2100,7 @@
       html: rows.length ? `<div class="acard-list">${rows.slice(0, page * 20).map(({
         x,
         idx
-      }) => `<div class="acard${canManage(a) ? " has-actions" : ""}">${typeBadge(x)}${canManage(a) ? `<button type="button" class="mapp-holder-more" data-holder-more data-index="${idx}" aria-label="${esc(x.employee || x.worksite)} 배정 관리" aria-haspopup="menu" aria-expanded="false">${MORE_ICON}</button>` : ""}<div class="acard-id">${assignIdentity(x)}</div><div class="acard-foot"><span class="acard-date">${`배정일 <b>${window.fmtDate(x.since)}</b>`}</span>${canManage(a) ? `<button type="button" class="icon-edit acard-date-edit" data-holder-date data-index="${idx}" aria-label="배정일 수정">${IC_EDIT}</button>` : ""}</div></div>`).join("")}</div>${page < pages ? '<div data-holder-sentinel style="height:1px"></div>' : ""}` : `<div class="assign-empty"><p class="muted">배정 대상이 없습니다.</p>${canManage(a) && a.status !== "disposed" ? '<button type="button" class="btn sm" data-holder-add>배정</button>' : ""}</div>`
+      }) => `<div class="acard${canManage(a) ? " has-actions" : ""}">${canManage(a) ? `<button type="button" class="mapp-holder-more" data-holder-more data-index="${idx}" aria-label="${esc(x.employee || x.worksite)} 배정 관리" aria-haspopup="menu" aria-expanded="false">${MORE_ICON}</button>` : ""}<div class="acard-id">${assignIdentity(x, false)}</div><div class="acard-foot"><span class="acard-date">${`배정일 <b>${window.fmtDate(x.since)}</b>`}</span>${canManage(a) ? `<button type="button" class="icon-edit acard-date-edit" data-holder-date data-index="${idx}" aria-label="배정일 수정">${IC_EDIT}</button>` : ""}</div></div>`).join("")}</div>${page < pages ? '<div data-holder-sentinel style="height:1px"></div>' : ""}` : `<div class="assign-empty"><p class="muted">배정 대상이 없습니다.</p></div>`
     };
   }
   function openLeaderQr(a) {
@@ -2337,6 +2339,10 @@
               return;
             }
             if (!canManage(a)) return;
+            if (key === "assign-add") {
+              (a.assignments || []).length || openFormPage(a, null, "assign-add", afterMutate);
+              return;
+            }
             if (target) {
               const idx = findRecord(a, target).idx;
               if (idx < 0) return;
@@ -2366,10 +2372,6 @@
                 return;
               }
             }
-            if (key === "assign-add") {
-              (a.assignments || []).length || openFormPage(a, null, "assign-add", afterMutate);
-              return;
-            }
             if (!statusActions(a).some(action => action.key === key)) return;
             if (key === "dispose") {
               openDisposeConfirmModal(a, afterMutate);
@@ -2396,7 +2398,6 @@
             if (!list) return;
             const rendered = leaderHolderList(a, state.holderQuery, state.holderCategory, state.holderPage);
             state.holderPage = rendered.page, list.innerHTML = rendered.html, holderObserver?.disconnect();
-            list.querySelector("[data-holder-add]")?.addEventListener("click", () => dispatchAction2("assign-add"));
             list.querySelectorAll("[data-holder-date]").forEach(btn => btn.addEventListener("click", () => {
               if (!canManage(a)) return;
               const record = a.assignments[Number(btn.dataset.index)];

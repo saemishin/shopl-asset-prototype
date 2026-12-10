@@ -2156,6 +2156,17 @@ button.dthumb:hover { filter: brightness(0.94); }
 /* 공동 대상 섹션은 0건에도 유지하며 추가는 제목 옆에서 제공한다. */
 .mapp-party-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .mapp-party-header .mapp-party-head { margin:0; min-width:0; }
+.mapp-party-add { width:28px; height:28px; border:0; border-radius:8px; background:#f6f6f6; color:#555; font-size:20px; line-height:1; cursor:pointer; }
+.mapp-target-segments { display:flex; gap:2px; padding:3px; margin-bottom:8px; border-radius:8px; background:#f6f6f6; }
+.mapp-target-segments label { flex:1; position:relative; margin:0; cursor:pointer; }
+.mapp-target-segments input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.mapp-target-segments span { display:block; padding:6px; border-radius:6px; text-align:center; color:#777; }
+.mapp-target-segments input:checked + span { background:#fff; color:#333; box-shadow:0 1px 3px #0001; }
+.mapp-target-segments input:focus-visible + span { outline:2px solid var(--primary, #3299fe); }
+.mapp-return-back .modal { width:calc(100% - 40px); max-width:360px; max-height:90%; overflow:auto; }
+.mapp-return-note { margin:0 0 12px; }
+.mapp-return-actions { display:flex; gap:8px; }
+.mapp-return-actions .btn { flex:1; }
 .mapp-party-header > button { flex-shrink:0; }
 .mapp-party-empty { margin:0; padding:12px 0; color:var(--text-mut); font-size:13px; }
 

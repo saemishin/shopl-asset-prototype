@@ -51,6 +51,20 @@
     }, {passive: true});
   }
 
+  function assignmentHeading(canAssign) {
+    return `<div class="mapp-party-header">
+      <h2 class="mapp-party-head">배정 현황</h2>
+      ${canAssign ? '<button type="button" class="mapp-party-add" data-assign-open aria-label="배정">+</button>' : ''}
+    </div>`;
+  }
+
+  function targetSegments(picked) {
+    return `<div class="mapp-target-segments" role="radiogroup" aria-label="대상 종류">
+      <label><input type="radio" name="form-kind" value="employee"${picked === 'employee' ? ' checked' : ''}><span>구성원</span></label>
+      <label><input type="radio" name="form-kind" value="worksite"${picked === 'worksite' ? ' checked' : ''}><span>근무지</span></label>
+    </div>`;
+  }
+
   function sortHtml() {
     return `<select data-history-sort class="mapp-history-sort" aria-label="이력 정렬">
       <option value="desc"${historyOrder === 'desc' ? ' selected' : ''}>최신순</option>
@@ -69,5 +83,5 @@
     };
   }
 
-  window.MappAssetDetail = {header, bindHeader, syncHistory, sortHtml, bindSort, get order() { return historyOrder; }};
+  window.MappAssetDetail = {header, bindHeader, syncHistory, assignmentHeading, targetSegments, sortHtml, bindSort, get order() { return historyOrder; }};
 })();

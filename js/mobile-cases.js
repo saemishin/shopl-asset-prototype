@@ -290,6 +290,18 @@
     else if(/배정|이동|반납/.test(title))reference=shared(3);
     else if(/사진|QR/.test(title)||root.matches('.mapp-viewer-back'))reference=shared(6);
     else if(root.matches('.mapp-plan-dialog-back'))reference=shared(10);
+    if (root.querySelector('[name="form-kind"]')) {
+      reference = shared(3) + (title === '이동' ? ' · 5-2번' : ' · 3-1번');
+      for (const input of root.querySelectorAll('[name="form-kind"]')) {
+        const label = input.value === 'employee' ? '구성원' : '근무지';
+        add('target-' + input.value, label + ' 대상 선택', reference,
+          () => root.querySelector('[name="form-kind"][value="' + input.value + '"]').click());
+      }
+    }
+    if (root.dataset.returnView) {
+      reference = shared(3) + ' · 5-1번';
+      summary = root.dataset.returnView === 'page' ? '연결 자산이 있어 반납 전체 화면을 표시합니다.' : '연결 자산이 없어 중앙 반납 팝업을 표시합니다.';
+    }
     const search=root.querySelector('input[type="search"],.picker-search');
     if(search){
       add('search-none','검색 결과 없음',reference+' · 검색',()=>setInput(root,'input[type="search"],.picker-search','검색결과없는조건'));
