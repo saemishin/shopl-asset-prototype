@@ -989,18 +989,28 @@
       renderInitial(), analyzeBtn.onclick = renderLoading, aiBack.querySelector("[data-ai-cancel]").onclick = requestAiClose;
     }
 
+    let registrationReview;
     if(window.DashboardCases){
       const samplePhoto=i=>({id:'design-photo-'+i,color:['#d8e7ff','#ffe6d5','#def4e5'][i%3],at:'2026-09-01 10:00',by:'dana'});
       const fill=()=>{const product=window.AssetProducts.search('',findCat(catValue))[0];if(product)pickProduct(product);};
       const ref=opts.asset?'Web09':'Web06';
-      window.DashboardCases.attach(back,{reference:ref,cases:[
+      const cases = [
         ['product-no-result','품목 검색 결과 없음',opts.asset?'2번':'3번',()=>{nameInput.focus();nameInput.value='검색 결과 없음 999';nameInput.dispatchEvent(new Event('input',{bubbles:true}));}],
         ['form-minimum','분류·품목 선택 완료',opts.asset?'1·2번':'2·3번',fill],
         ['photos-none','사진 미첨부',opts.asset?'3번':'4번',()=>{photos.splice(0);primaryIdx=0;renderPhotos();}],
         ['photos-full','사진 10장·추가 비활성',opts.asset?'3번':'4번',()=>{photos.splice(0,photos.length,...Array.from({length:10},(_,i)=>samplePhoto(i)));primaryIdx=0;renderPhotos();}],
         ['tags-full','태그 10개 선택',opts.asset?'5번':'6번',()=>{tags.splice(0,tags.length,...(window.DATA.tags||[]).slice(0,10));renderChips();checkValid();}],
         ['duplicate-on-save','기존 고유관리번호 입력·저장 검증 대기',opts.asset?'13번':'14번',()=>{fill();assetNoInput.value=window.DATA.assets.find(a=>a!==opts.asset&&!a.deleted_at)?.assetNo||'';checkValid();}]
-      ]});
+      ];
+      if (!opts.asset) {
+        cases.push(['save-response-lost','고유관리번호 미입력 · 저장 시 응답 유실','Case 14-6',() => {
+          fill();
+          assetNoInput.value = '';
+          checkValid();
+        }]);
+      }
+      window.DashboardCases.attach(back,{reference:ref,cases});
+      registrationReview = window.DashboardCases.modal(back);
     }
     const aiInputBtn = back.querySelector("[data-ai-input]");
     return aiInputBtn && (aiInputBtn.onclick = openAiInputModal), renderChips(), checkValid(), opts.asset ? prefillFromAsset(opts.asset) : preselectValue && selectCat(preselectValue), opts.asset && (initialEditValues = editValues()), checkValid(), opts.asset && window.AssetAccess.protectForm(back,opts.asset), back.addEventListener("input", checkValid), back.addEventListener("change", checkValid), back.querySelector("#areg-tag-manage").onclick = () => {
@@ -1088,13 +1098,17 @@
             photo: photos[primaryIdx]?.color,
             photoCount: photos.length
           };
+        const simulateLostResponse = registrationReview?.active === 'save-response-lost' && !draft.assetNo;
         try {
           window.AssetRegistration.registerBatch([draft]);
         } catch (error) {
           error.code === "DUPLICATE_ASSET_NO" && (savedNumberError = assetNoInput.value.trim()), error.code === "DUPLICATE_PRODUCT" && (savedNameError = `${catValue}|${nameInput.value.trim()}`), checkValid(), toast(error.code === "CATEGORY_CHANGED" ? "설정이 변경되었습니다. 잠시 후 다시 시도해주세요." : "입력 내용을 확인해주세요.");
           return;
         }
-        back.remove(), window.dispatchEvent(new Event("asset-registered")), opts.onSaved && opts.onSaved(), toast("자산이 추가되었습니다.");
+        back.remove();
+        window.dispatchEvent(new Event("asset-registered"));
+        opts.onSaved?.();
+        toast(simulateLostResponse ? "저장 결과를 확인할 수 없습니다. 입력한 내용이 반영되었는지 확인해 주세요." : "자산이 추가되었습니다.");
       }
     }), back;
   };
