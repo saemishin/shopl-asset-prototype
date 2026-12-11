@@ -12,7 +12,7 @@
  *   앱 풀스크린은 기존 X를 유지하고 같은 취소 기준 사용. 폼은 기존 이탈 확인 사용.
  * - 지원 서식 붙여넣기 및 HTML 저장/조회 유지. 이력 비교·표시는 memo-history.js에서 처리, 목록 툴팁은 본문 텍스트.
  * - 링크: 기본 URI 검증·자동 인식, 편집 중 이동 없음, 조회 시 새 탭.
- *   공통 운영 웹과 같은 브라우저 기본 prompt(취소 유지, 빈 URL은 링크 해제). 미지원 내장 미리보기만 URL 모달로 대체.
+ *   앱은 키보드 위 URL 입력줄, 대시보드는 브라우저 기본 prompt(취소 유지, 빈 URL은 링크 해제). 미지원 내장 미리보기만 URL 모달로 대체.
  * - 저장 콜백 성공 후에만 팝업을 닫음. 예외/Promise 거부/false는 실패로 보고 내용·서식을 보존해 재시도.
  *   저장 중 중복 실행·닫기·추가 편집 방지. 실제 동시 저장은 마지막 성공값 우선(API 구현 계약).
  * - 정적 인메모리 프로토타입. 실제 API/DB·네이티브 키보드·엑셀 생성 구현을 뜻하지 않음.
@@ -94,6 +94,30 @@ function openLinkInput(editor) {
   const chain=editor.chain().focus().extendMarkRange('link');
   if(value==='')chain.unsetLink().run();else chain.setLink({href:value}).run();
 }
+function mobileLinkInput(editor, shell) {
+  const existing=shell.querySelector('.asset-memo-link-row');
+  if(existing){existing.querySelector('input').focus();return;}
+  const selection={from:editor.state.selection.from,to:editor.state.selection.to};
+  const previous=editor.getAttributes('link').href || '';
+  const row=document.createElement('div');
+  row.className='asset-memo-link-row';
+  row.innerHTML='<label>URL 입력<input type="url" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" data-link-apply aria-label="링크 적용">✓</button><button type="button" data-link-cancel aria-label="링크 입력 취소">×</button>';
+  shell.querySelector('.asset-memo-toolbar').before(row);
+  const input=row.querySelector('input'),apply=row.querySelector('[data-link-apply]');
+  const close=()=>{row.remove();editor.chain().focus().setTextSelection(selection).run();};
+  function submit(){
+    if(apply.disabled)return;
+    const href=input.value.trim();
+    const command=editor.chain().setTextSelection(selection).extendMarkRange('link');
+    if(!(href?command.setLink({href}):command.unsetLink()).run()){input.focus();return;}
+    row.remove();editor.commands.focus();
+  }
+  input.value=previous;apply.disabled=!previous;
+  input.oninput=()=>{apply.disabled=!input.value.trim()&&!previous;};
+  apply.onclick=submit;row.querySelector('[data-link-cancel]').onclick=close;
+  row.onkeydown=event=>{if(event.key==='Escape'||event.key==='Enter'){event.preventDefault();event.stopPropagation();if(event.key==='Escape')close();else submit();}};
+  input.focus();input.select();
+}
 function openPreviewLinkInput(editor) {
   if (document.querySelector('.asset-memo-link-back')) return;
   const back=document.createElement('div');
@@ -125,8 +149,42 @@ function mountTextarea(input) {
   input.hidden = true;
   const shell = document.createElement('div');
   shell.className = 'asset-memo-editor';
+  const mobile=!!input.closest('.asset-memo-mobile,.mapp-screen,.mapp-asset-edit');
+  if(mobile)shell.classList.add('asset-memo-app-editor');
   shell.innerHTML = `<div class="asset-memo-toolbar" role="toolbar" aria-label="메모 서식">${groups.map(group => `<div class="asset-memo-tools">${group.map(([key,label]) => `<button type="button" data-memo-tool="${key}" title="${label}" aria-label="${label}"${['undo','redo'].includes(key) ? '' : ' aria-pressed="false"'}>${icons[key] || key.toUpperCase()}</button>`).join('')}</div>`).join('')}</div><div class="asset-memo-body"></div><div class="asset-memo-count" aria-live="polite"><span data-memo-count>0</span><span>/ 500</span></div>`;
   input.after(shell);
+  let releaseViewport=()=>{};
+  if(mobile){
+    const toolbar=shell.querySelector('.asset-memo-toolbar');
+    shell.append(toolbar);
+    const screen=shell.closest('.asset-memo-mobile,.mapp-screen') || shell;
+    const viewport=window.visualViewport;
+    let hadKeyboard=false;
+    const position=()=>{
+      if(!shell.classList.contains('is-editing'))return;
+      const rect=screen.getBoundingClientRect();
+      const bottom=Math.min(rect.bottom,viewport?viewport.offsetTop+viewport.height:innerHeight);
+      const panel=screen.querySelector('.asset-memo-panel');
+      const footer=panel?.querySelector('footer');
+      const keyboard=viewport && innerHeight-viewport.height>100;
+      if(hadKeyboard&&!keyboard&&!shell.querySelector('.asset-memo-link-row')&&shell.contains(document.activeElement)){
+        hadKeyboard=false;document.activeElement.blur();return;
+      }
+      hadKeyboard=!!keyboard;
+      if(footer)footer.hidden=!!keyboard;
+      const space=footer && !footer.hidden?footer.offsetHeight:0;
+      shell.style.setProperty('--memo-left',rect.left+'px');
+      shell.style.setProperty('--memo-width',rect.width+'px');
+      shell.style.setProperty('--memo-bottom',Math.max(0,innerHeight-bottom+space)+'px');
+    };
+    const stop=()=>{screen.querySelector('.asset-memo-panel footer')?.removeAttribute('hidden');viewport?.removeEventListener('resize',position);viewport?.removeEventListener('scroll',position);window.removeEventListener('resize',position);};
+    releaseViewport=stop;
+    shell.addEventListener('focusin',()=>{shell.classList.add('is-editing');position();viewport?.addEventListener('resize',position);viewport?.addEventListener('scroll',position);window.addEventListener('resize',position);});
+    shell.addEventListener('focusout',event=>{
+      if(shell.contains(event.relatedTarget))return;
+      requestAnimationFrame(()=>{if(!shell.contains(document.activeElement)&&!shell.querySelector('.asset-memo-link-row')){shell.classList.remove('is-editing');stop();}});
+    });
+  }
   const refresh = editor => {
     shell.querySelector('[data-memo-count]').textContent = editor.storage.characterCount.characters();
     shell.querySelectorAll('[data-memo-tool]').forEach(button => {
@@ -155,7 +213,7 @@ function mountTextarea(input) {
   shell.querySelectorAll('[data-memo-tool]').forEach(button=>button.addEventListener('click',()=>{
     const key=button.dataset.memoTool, chain=editor.chain().focus();
     if (key==='link') {
-      openLinkInput(editor);
+      if(mobile)mobileLinkInput(editor,shell);else openLinkInput(editor);
     } else if (/^h[123]$/.test(key)) chain.toggleHeading({level:Number(key[1])}).run();
     else if (['left','center','right','justify'].includes(key)) chain.setTextAlign(key).run();
     else if (key==='undo'||key==='redo') chain[key]().run();
@@ -166,7 +224,7 @@ function mountTextarea(input) {
     // Loading/resetting a form value starts a fresh session; it must not become undoable user input.
     if (next!==normalize(editor.getHTML())) { api.destroy();input.value=next;return mountTextarea(input); }
     input.value=next; refresh(editor);
-  },destroy(){editor.destroy();shell.remove();mounted.delete(input);}};
+  },destroy(){releaseViewport();editor.destroy();shell.remove();mounted.delete(input);}};
   mounted.set(input,api);
   refresh(editor);
   return api;
@@ -186,15 +244,32 @@ function open({value='',back,mobile=false,onSave}) {
   overlay.classList.toggle('asset-memo-mobile',mobile);
   if (!back) {overlay.style.zIndex=340;document.body.append(overlay);}
   overlay.innerHTML=`<section class="asset-memo-panel" role="dialog" aria-modal="true" aria-label="메모 수정"><header><h3>메모 수정</h3>${mobile ? `<button type="button" class="asset-memo-close" aria-label="닫기">${icon('<path d="m6 6 12 12M18 6 6 18"/>')}</button>` : ''}</header><div class="asset-memo-panel-body"><textarea aria-label="메모 입력">${escape(value)}</textarea><p class="muted" data-save-error role="alert" hidden></p></div><footer><button type="button" class="btn" data-cancel>취소</button><button type="button" class="btn primary" data-save disabled>저장</button></footer></section>`;
-  const input=overlay.querySelector('textarea'), api=mountTextarea(input), initial=input.value, save=overlay.querySelector('[data-save]');
+  const input=overlay.querySelector('textarea');mountTextarea(input);
+  const initial=input.value, save=overlay.querySelector('[data-save]');
   let saving=false;
   const error=overlay.querySelector('[data-save-error]');
   const dirty=()=>normalize(input.value)!==initial;
-  const close=()=>{document.removeEventListener('keydown',onKey,true);api.destroy();overlay.remove();};
+  const historyKey=mobile?'asset-memo-'+Date.now():null;
+  const holdPage=()=>history.pushState({...history.state,assetMemo:historyKey},'');
+  const close=()=>{
+    document.removeEventListener('keydown',onKey,true);
+    window.removeEventListener('popstate',onBack);
+    mounted.get(input)?.destroy();overlay.remove();
+    if(mobile&&history.state?.assetMemo===historyKey)history.back();
+  };
   const requestClose=()=>{if(!saving)dirty()?confirmDiscard(overlay,close):close();};
-  function onKey(event){if(event.key!=='Escape'||document.querySelector('.asset-memo-link-back'))return;event.preventDefault();event.stopImmediatePropagation();const confirm=overlay.querySelector('.asset-memo-discard');if(confirm)confirm.remove();else requestClose();}
+  function onBack(){
+    if(!overlay.isConnected||history.state?.assetMemo===historyKey)return;
+    const linkCancel=overlay.querySelector('[data-link-cancel]');
+    const confirm=overlay.querySelector('.asset-memo-discard');
+    if(!saving&&!dirty()&&!linkCancel&&!confirm){close();return;}
+    holdPage();
+    if(linkCancel)linkCancel.click();else if(confirm)confirm.remove();else requestClose();
+  }
+  function onKey(event){if(event.key!=='Escape'||document.querySelector('.asset-memo-link-back')||overlay.querySelector('.asset-memo-link-row'))return;event.preventDefault();event.stopImmediatePropagation();const confirm=overlay.querySelector('.asset-memo-discard');if(confirm)confirm.remove();else requestClose();}
   input.addEventListener('input',()=>save.disabled=saving||!dirty()||count(input.value)>LIMIT);
-  overlay.querySelector('[data-cancel]').onclick=requestClose;
+  const cancel=overlay.querySelector('[data-cancel]');
+  if(mobile)cancel.remove();else cancel.onclick=requestClose;
   const closeButton=overlay.querySelector('.asset-memo-close');
   if(closeButton)closeButton.onclick=requestClose;
   // Input modal: backdrop clicks never dismiss or request exit confirmation.
@@ -203,6 +278,7 @@ function open({value='',back,mobile=false,onSave}) {
   // and update the asset/activity only after a confirmed successful save.
   save.onclick=async()=>{
     if(save.disabled||saving)return;
+    const api=mounted.get(input);if(!api)return;
     const next=normalize(input.value);
     const controls=[...overlay.querySelectorAll('button')].map(button=>({button,disabled:button.disabled}));
     saving=true;error.hidden=true;
@@ -226,6 +302,7 @@ function open({value='',back,mobile=false,onSave}) {
     }
   };
   document.addEventListener('keydown',onKey,true);
+  if(mobile){holdPage();window.addEventListener('popstate',onBack);}
   return overlay;
 }
 const syncTextarea=input=>{const api=mounted.get(input);if(api)api.setValue(input.value);};

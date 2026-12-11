@@ -2,6 +2,8 @@
 (() => {
   const D=window.DATA, clone=x=>JSON.parse(JSON.stringify(x)), attached=new WeakMap(), activeByRoot=new WeakMap();
   const baseline=clone({assets:D.assets,categories:D.categories,emptyGroups:D.emptyGroups,links:D.links,tags:D.tags,extraFields:D.extraFields});
+  const demoUploader='김하나';
+  const originalUploaderStatus=D.targetStatuses.employee[demoUploader], originalUploaderProfile=D.historyProfiles[demoUploader];
   const originalManage=window.hasPrototypeAssetManagePermission;
   const api=window.MobileCases={plan:null,featureUse:null,managed:null};
   window.hasPrototypeAssetManagePermission=()=>api.managed===null?originalManage():api.managed;
@@ -11,7 +13,9 @@
     const input=root.querySelector(selector);if(!input||input.disabled||input.readOnly)return;
     input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
   };
-  function restore(){for(const [key,value]of Object.entries(baseline))if(Array.isArray(D[key]))D[key].splice(0,D[key].length,...clone(value));api.plan=api.featureUse=api.managed=null;}
+  function restore(){for(const [key,value]of Object.entries(baseline))if(Array.isArray(D[key]))D[key].splice(0,D[key].length,...clone(value));if(originalUploaderStatus===undefined) delete D.targetStatuses.employee[demoUploader];else D.targetStatuses.employee[demoUploader]=originalUploaderStatus;
+    if(originalUploaderProfile===undefined) delete D.historyProfiles[demoUploader];else D.historyProfiles[demoUploader]=originalUploaderProfile;
+    api.plan=api.featureUse=api.managed=null;}
   api.attach=(root,provider)=>{attached.set(root,provider);window.PrototypeCases?.refresh();};
   api.fixture=(root,title,reference,cases,reset)=>api.attach(root,{id:'mobile-'+title,title,reference,sections:[group('표현 케이스',cases.map(c=>item(...c)))],reset});
   const ref=(mode,n)=>`App(${mode==='leader'?'L':'E'})${String(n).padStart(2,'0')}`;
@@ -104,6 +108,10 @@
       group('사진·정보',[
         item('photos-none','사진 없음',shared(6)+' · 1번',()=>{a._photos=[];a.photoCount=0;a.photo=null;redraw();}),
         item('photos-ten','사진 10장',shared(6)+' · 1·2번',()=>{a._photos=Array.from({length:10},(_,i)=>({id:'mobile-photo-'+i,color:['#4b7bec','#20bf6b','#8854d0'][i%3],at:'2026-11-05 10:00',by:me}));a.photoCount=10;a._primary=0;redraw();}),
+        item('photos-retired','사진 1장 · 퇴사 업로더',shared(6)+' · 2번',()=>{
+          D.targetStatuses.employee[demoUploader]='retired';D.historyProfiles[demoUploader]={masked:false};
+          a._photos=[{id:'mobile-retired-photo',color:'#4b7bec',at:'2026-11-24 10:15',by:demoUploader}];a._primary=0;a.photoCount=1;a.photo=a._photos[0].color;redraw();
+        }),
         item('note-empty','메모 없음',shared(6)+' · 3번',()=>{a.note='';redraw();}),
         item('private','비공개 기본 정보 · 관리 권한 없음',shared(1)+' · 8~12번',()=>{api.managed=false;window.AssetExtra.category(a).privateFields=['expiry','manufactured','purchaseDate','purchasePrice'];redraw();})])];
     }
@@ -331,6 +339,10 @@
           () => root.querySelector('[name="form-kind"][value="' + input.value + '"]').click());
       }
     }
+    if(root.matches('.mapp-viewer-back')){title='사진 뷰어';reference=shared(6)+' · 2·2-1번';}
+    if(root.querySelector('[data-qr-download]'))reference=shared(6)+' · 4-1번';
+    if(title==='사진을 삭제하시겠습니까?')reference=shared(6)+' · 2-3번';
+    if(title==='대표 사진으로 지정하시겠습니까?')reference=shared(6)+' · 2-2번';
     if (root.dataset.statusSection) reference = shared(5) + ' · ' + root.dataset.statusSection + '번';
     if (root.dataset.linkPage === 'all') {
       reference = shared(4) + ' · 4-1번';
@@ -354,6 +366,7 @@
     const memo=root.querySelector('textarea');
     if(memo&&root.querySelector('.asset-memo-editor,[contenteditable="true"]')){
       const fillMemo=value=>{memo.value=value;window.AssetMemo.syncTextarea(memo);memo.dispatchEvent(new Event('input',{bubbles:true}));};
+      if(root.matches('.asset-memo-mobile'))add('memo-ready','입력 완료 · 키보드 닫힘',shared(6)+' · 3-5번',()=>{fillMemo('텍스트 입력');root.querySelector('[data-save]')?.focus();});
       add('memo-empty','메모 없음',shared(6)+' · 3번',()=>fillMemo(''));
       add('memo-limit','메모 500자',shared(6)+' · 3번',()=>fillMemo('가'.repeat(500)));
     }

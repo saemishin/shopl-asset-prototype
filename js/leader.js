@@ -1287,7 +1287,7 @@
       [t, c] = days < 0 ? ["만료", "exp-over"] : days <= 7 ? ["만료 예정", "exp-soon"] : ["유효", "exp-valid"];
     return `${window.fmtDate(d)} <span class="badge ${c}">${t}</span>`;
   }
-  function confirmModal(title, body, onOk, danger) {
+  function confirmModal(title, body, onOk, danger, confirmLabel = "확인") {
     const cb = document.createElement("div");
     cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
       <div class="modal" style="width:360px">
@@ -1297,7 +1297,7 @@
         </div>
         <div class="foot">
           <button class="btn" data-cclose>취소</button>
-          <button class="btn ${danger ? "danger" : "primary"}" data-cok>확인</button>
+          <button class="btn ${danger ? "danger" : "primary"}" data-cok>${confirmLabel}</button>
         </div>
       </div>`, cb.querySelector("[data-cclose]").onclick = () => cb.remove(), cb.querySelector("[data-cok]").onclick = () => {
       cb.remove(), onOk();
@@ -1867,85 +1867,6 @@
       saveBtn.disabled || (back.remove(), window.logAssetActivities(window.assetPhotoActivities(window.assetPhotos(a), a._primary || 0, photos, primaryIdx), e => logActivity(a, e)), a._photos = photos, a._primary = primaryIdx, toast("저장되었습니다."), onDone());
     };
   }
-  function openMemoEditModal(a, onDone) {
-    const before = window.AssetMemo.normalize(a.note || "");
-    window.AssetMemo.open({
-      value: before,
-      mobile: !0,
-      back: mappOverlay("asset-memo-mobile", 90),
-      onSave: after => {
-        a.note = after, a._noteFormat = "html", logActivity(a, {
-          script: "자산 정보 수정: 메모 수정",
-          before: before || "",
-          after: after || ""
-        }), toast("저장되었습니다."), onDone();
-      }
-    });
-  }
-  const IC_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>';
-  function openPhotoViewer(a, onChange) {
-    let items = window.assetPhotos(a);
-    if (!items.length) return;
-    let cur = a._primary || 0;
-    const back = mappOverlay("mapp-viewer-back", 250);
-    back.innerHTML = `
-      <div class="mapp-viewer-bar">
-        <button type="button" class="mapp-viewer-back-btn" data-vclose aria-label="닫기">←</button>
-        <span class="mapp-viewer-count"></span>
-        <button type="button" class="mapp-viewer-dl" data-vmore aria-label="더보기" style="font-size:20px;line-height:1">⋮</button>
-      </div>
-      <div class="mapp-viewer-stage">
-        <button type="button" class="mapp-viewer-nav" data-vprev aria-label="이전">‹</button>
-        <div class="mapp-viewer-img"></div>
-        <button type="button" class="mapp-viewer-nav" data-vnext aria-label="다음">›</button>
-      </div>
-      <div data-vinfo style="position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px 24px;color:#fff;font-size:13px"></div>`;
-    const img = back.querySelector(".mapp-viewer-img"),
-      countEl = back.querySelector(".mapp-viewer-count"),
-      infoEl = back.querySelector("[data-vinfo]"),
-      prevBtn = back.querySelector("[data-vprev]"),
-      nextBtn = back.querySelector("[data-vnext]"),
-      moreBtn = back.querySelector("[data-vmore]"),
-      fmtAt = at => String(at || "").replace(/^(\d{4})-(\d{2})-(\d{2})\s*/, "$1.$2.$3. ");
-    function draw() {
-      const p = items[cur], who = p.by || ME;
-      img.style.background = p.color, countEl.textContent = `${cur + 1}/${items.length}`, prevBtn.hidden = nextBtn.hidden = items.length < 2;
-      infoEl.innerHTML = `<span style="display:flex;align-items:center;gap:8px">${window.pickerAvatarHtml(esc(who), avatarColor(who))}<span>${esc(who)}</span></span><span style="opacity:.7">${esc(fmtAt(p.at))}</span>`;
-    }
-    function applyPhotos(photos, primary) {
-      const before = window.assetPhotos(a).map(p => ({ ...p })), beforePrimary = a._primary || 0;
-      window.logAssetActivities(window.assetPhotoActivities(before, beforePrimary, photos, primary), e => logActivity(a, e));
-      a._photos = photos, a._primary = primary, a.photo = photos[primary]?.color || null, a.photoCount = photos.length;
-    }
-    prevBtn.onclick = () => {
-      cur = (cur - 1 + items.length) % items.length, draw();
-    }, nextBtn.onclick = () => {
-      cur = (cur + 1) % items.length, draw();
-    }, back.querySelector("[data-vclose]").onclick = () => back.remove(), moreBtn.onclick = () => {
-      const editable = !!onChange && canEditInfo(a) && a.status !== "disposed",
-        menu = [];
-      editable && cur !== (a._primary || 0) && menu.push({ key: "primary", label: "대표 사진으로 지정" });
-      menu.push({ key: "save", label: "저장" });
-      editable && menu.push({ key: "delete", label: "삭제", danger: !0 });
-      openDropdownMenu(moreBtn, menu, key => {
-        if (key === "save") { toast("사진을 저장하였습니다."); return; }
-        if (key === "primary") {
-          confirmModal("대표 사진으로 지정하시겠습니까?", "", () => {
-            applyPhotos(window.assetPhotos(a).map(p => ({ ...p })), cur), items = window.assetPhotos(a), draw(), onChange(), toast("자산 대표 사진으로 지정되었습니다.");
-          });
-          return;
-        }
-        key === "delete" && confirmModal("사진을 삭제하시겠습니까?", "", () => {
-          const photos = window.assetPhotos(a).map(p => ({ ...p })), bp = a._primary || 0;
-          photos.splice(cur, 1);
-          const primary = !photos.length || cur === bp ? 0 : bp > cur ? bp - 1 : bp;
-          applyPhotos(photos, primary), toast("자산 사진이 삭제되었습니다.");
-          if (!photos.length) { back.remove(), onChange(); return; }
-          items = window.assetPhotos(a), cur >= items.length && (cur = items.length - 1), draw(), onChange();
-        }, !0);
-      });
-    }, draw();
-  }
   const STATUS_TRANSITIONS = {
     // 배정 가능 상태에서는 상태 메뉴에서 '배정'을 바로 제공한다(D-20261029-52·D-20261030-15).
     stock: [["assign-add", "배정"], ["repair-start", "수리/점검 접수"], ["lost-report", "분실 신고"], ["dispose", "폐기 처리"]],
@@ -1964,21 +1885,10 @@
       danger: key === "dispose"
     })) : [];
   }
-  function qrSampleSvg() {
-    const mods = [],
-      finder = (ox, oy) => {
-        for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) (x === 0 || x === 6 || y === 0 || y === 6 || x >= 2 && x <= 4 && y >= 2 && y <= 4) && mods.push([ox + x, oy + y]);
-      };
-    finder(0, 0), finder(14, 0), finder(0, 14);
-    let seed = 42;
-    const rand = () => (seed = seed * 1103515245 + 12345 & 2147483647, seed / 2147483647);
-    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) !(x < 8 && y < 8 || x >= 13 && y < 8 || x < 8 && y >= 13) && rand() > 0.55 && mods.push([x, y]);
-    return `<svg viewBox="0 0 84 84" fill="#1b1d1f"><rect width="84" height="84" fill="#fff"/>${mods.map(([x, y]) => `<rect x="${x * 4}" y="${y * 4}" width="4" height="4"/>`).join("")}</svg>`;
-  }
   function openDropdownMenu(anchor, items, onPick) {
     document.querySelectorAll(".dropdown-menu").forEach(m => m.remove());
     const menu = document.createElement("div");
-    menu.className = "dropdown-menu", menu.setAttribute("role", "menu"), menu.innerHTML = items.map(x => `${x.sep ? '<div class="dropdown-sep"></div>' : ""}<button type="button" role="menuitem" data-key="${x.key}"${x.danger ? ' class="danger"' : ""}>${x.label}</button>`).join("");
+    menu.className = anchor.closest(".mapp-viewer-back") ? "dropdown-menu mapp-viewer-menu" : "dropdown-menu", menu.setAttribute("role", "menu"), menu.innerHTML = items.map(x => `${x.sep ? '<div class="dropdown-sep"></div>' : ""}<button type="button" role="menuitem" data-key="${x.key}"${x.danger ? ' class="danger"' : ""}>${x.label}</button>`).join("");
     const r = anchor.getBoundingClientRect();
     menu.style.cssText = `position:fixed;left:${Math.max(8, r.right - 180)}px;min-width:180px`, document.body.appendChild(menu);
     const height = menu.getBoundingClientRect().height;
@@ -2007,8 +1917,7 @@
       preventScroll: !0
     }), document.addEventListener("click", outside), document.addEventListener("keydown", keydown);
   }
-  const QR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"/></svg>',
-    MORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
+  const MORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
   function findRecord(a, target) {
     const list = a.assignments || [],
       idx = list.findIndex(record => record[target.type] === target.value);
@@ -2036,7 +1945,7 @@
  activityLog(a);
  const editable=canEditInfo(a), stateEditable=canManage(a), manage=hasAssetManagePermission(), photos=window.assetPhotos(a), record=target?findRecord(a,target):null, current=record&&record.idx>=0?record.list[record.idx]:null;
  const badge=statusActions(a).length?`<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-status-open>${STATUS_LABEL[a.status][0]} ▾</button>`:`<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`;
- const info=[['분류',categoryPath(a)],['태그',(a.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')||'—']].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,manage,expiryBadge)+[['자산 등록일',window.fmtDate(a.createdAt)],['QR 라벨',`<button type="button" class="btn sm icon-only" data-qr-open aria-label="QR 라벨">${QR_ICON}</button>`],['메모',`${window.AssetMemo.render(a.note)}${editable?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+ const info=[['분류',categoryPath(a)],['태그',(a.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')||'—']].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,manage,expiryBadge)+[['자산 등록일',window.fmtDate(a.createdAt)],['QR 라벨',MappAssetMedia.qrButton],['메모',`${window.AssetMemo.render(a.note)}${editable?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
  const assignments=target?scopedPartySectionHtml(a,target):`<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}<div data-holder-list></div></div>`;
  const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, editable || (manage && !target));
  return `${header}<div class="mapp-body mapp-leader-detail-body"><div data-detail-panel="assignment">${assignments}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${historyPanelHtml(a,target)}</div></div>`;
@@ -2062,18 +1971,6 @@
         x,
         idx
       }) => `<div class="acard${canManage(a) ? " has-actions" : ""}">${canManage(a) ? `<button type="button" class="mapp-holder-more" data-holder-more data-index="${idx}" aria-label="${esc(x.employee || x.worksite)} 배정 관리" aria-haspopup="menu" aria-expanded="false">${MORE_ICON}</button>` : ""}<div class="acard-id">${assignIdentity(x, false)}</div><div class="acard-foot"><span class="acard-date">${`배정일 <b>${window.fmtDate(x.since)}</b>`}</span>${canManage(a) ? `<button type="button" class="icon-edit acard-date-edit" data-holder-date data-index="${idx}" aria-label="배정일 수정">${IC_EDIT}</button>` : ""}</div></div>`).join("")}</div>${page < pages ? '<div data-holder-sentinel style="height:1px"></div>' : ""}` : `<div class="assign-empty"><p class="muted">배정 대상이 없습니다.</p></div>`
-    };
-  }
-  function openLeaderQr(a) {
-    const back = mappOverlay("mapp-sheet-back", 90);
-    back.innerHTML = `<div class="mapp-sheet"><div class="mapp-sheet-head">QR 라벨</div><div class="mapp-sheet-body mapp-leader-qr-sheet"><div class="label-sheet"><div class="label-qr">${qrSampleSvg()}</div><div class="label-text"><div class="label-product">${esc(a.product)}</div>${a.assetNo ? `<div class="label-no">${esc(a.assetNo)}</div>` : ""}<div class="label-cat">${categoryPath(a)}</div></div></div></div><div class="mapp-sheet-foot"><button type="button" class="btn" data-qr-close>닫기</button><button type="button" class="btn primary" data-qr-download>다운로드</button></div></div>`, back.querySelector("[data-qr-close]").onclick = () => back.remove(), back.onclick = e => {
-      e.target === back && back.remove();
-    }, back.querySelector("[data-qr-download]").onclick = () => {
-      const now = /* @__PURE__ */new Date(),
-        pad = n => String(n).padStart(2, "0"),
-        stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
-        fileName = window.assetDownloadFileName(`QR_${a.assetNo}_${stamp}.png`);
-      toast("사진을 저장하였습니다.");
     };
   }
   function render() {
@@ -2106,6 +2003,10 @@
     }
     AssetShare.enter('leader', state, assets, assetMgmtEnabled(), a => hasViewPermission(a) || (a.assignments || []).some(r => r.employee === ME));
     function draw() {
+    function mediaContext(after) {
+      return { state, me: ME, after, toast, overlay: mappOverlay, confirm: confirmModal,
+        menu: openDropdownMenu, log: logActivity, avatar: avatarColor };
+    }
       if (state.linkedDetailBack && !state.screen.startsWith("asset-")) delete state.linkedDetailBack;
       MappAssetDetail.syncHistory(state);
       if (state.screen === "asset-plan-guide" && planAllows("Pro")) state.screen = "asset-feature";
@@ -2125,7 +2026,7 @@
           const asset = assets.find(item => item.id === button.dataset.worksiteThumb);
           if (asset && window.assetPhotos(asset).length) {
             event.stopPropagation();
-            openPhotoViewer(asset, draw);
+            MappAssetMedia.openViewer(asset, mediaContext(draw));
           }
         };
       });
@@ -2376,15 +2277,15 @@
             label: "자산 삭제",
             danger: !0
           }), openDropdownMenu(more, items, dispatchAction2);
-        }), root.querySelector("[data-date-edit]")?.addEventListener("click", () => dispatchAction2("date")), root.querySelector("[data-card-more]")?.addEventListener("click", e => openDropdownMenu(e.currentTarget, scopedManageActions(a, target).map((x, i) => i ? x : { ...x, sep: !1 }), dispatchAction2)), root.querySelector("[data-assign-open]")?.addEventListener("click", () => dispatchAction2("assign-add")), root.querySelector("[data-hero-viewer]").onclick = () => openPhotoViewer(a, draw), wireHistorySort(root, a, target);
+        }), root.querySelector("[data-date-edit]")?.addEventListener("click", () => dispatchAction2("date")), root.querySelector("[data-card-more]")?.addEventListener("click", e => openDropdownMenu(e.currentTarget, scopedManageActions(a, target).map((x, i) => i ? x : { ...x, sep: !1 }), dispatchAction2)), root.querySelector("[data-assign-open]")?.addEventListener("click", () => dispatchAction2("assign-add")), root.querySelector("[data-hero-viewer]").onclick = () => MappAssetMedia.openViewer(a, mediaContext(draw)), wireHistorySort(root, a, target);
         const photoEdit = root.querySelector("[data-hero-edit]");
         photoEdit && (photoEdit.onclick = () => {
           canEditInfo(a) && openPhotoManageModal(a, afterMutate);
         });
         const memoEdit = root.querySelector("[data-memoedit]");
         memoEdit && (memoEdit.onclick = () => {
-          window.AssetAccess.canField(a,'memo',ME) && openMemoEditModal(a, afterMutate);
-        }), root.querySelector("[data-qr-open]").onclick = () => openLeaderQr(a);
+          window.AssetAccess.canField(a,'memo',ME) && MappAssetMedia.openMemo(a, mediaContext(afterMutate));
+        }), root.querySelector("[data-qr-open]").onclick = () => MappAssetMedia.openQr(a, mediaContext());
         root.querySelector("[data-asset-share]").onclick = () => AssetShare.share(a);
         let holderObserver = null;
         const holderQuery = root.querySelector("[data-holder-query]"),

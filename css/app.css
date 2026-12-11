@@ -2739,6 +2739,41 @@ body.history-capture #prototype-qa { display: none; }
 .mapp-detail-header.is-compact :is(.mapp-hero-wrap, .mapp-hero-img, .mapp-thumb) { width: 32px; height: 32px; }
 .mapp-detail-header.is-compact .mapp-thumb { border-radius: 5px; }
 .mapp-detail-header.is-compact .mapp-hero-count { display: none; }
+
+/* DC06 · 사진 뷰어와 QR 라벨 */
+.dropdown-menu.mapp-viewer-menu { z-index: 270; }
+.mapp-viewer-bar .mapp-viewer-count { text-align: left; margin-left: 8px; }
+.mapp-viewer-dl { font-size: 20px; }
+.mapp-viewer-stage { position: relative; overflow: hidden; touch-action: none; user-select: none; padding: 0; }
+.mapp-viewer-stage .mapp-viewer-img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; pointer-events: none; }
+.mapp-viewer-img img { width: 100%; height: 100%; object-fit: contain; }
+.mapp-viewer-nav { position: absolute; top: 45%; z-index: 1; background: #0006; }
+.mapp-viewer-nav[data-vprev] { left: 0; }
+.mapp-viewer-nav[data-vnext] { right: 0; }
+@media (pointer: coarse) { .mapp-viewer-nav { display: none; } }
+.mapp-viewer-back [data-vinfo], .mapp-viewer-back [data-vinfo] > span { display: flex; align-items: center; gap: 8px; }
+.mapp-viewer-back [data-vinfo] { justify-content: space-between; padding: 14px 16px 24px; color: #fff; font-size: 13px; }
+.mapp-viewer-back [data-vinfo] time { opacity: .7; }
+.mapp-qr-open svg { width: 16px; height: 16px; }
+.mapp-leader-qr-sheet { overscroll-behavior-y: contain; }
+.mapp-leader-qr-sheet .label-sheet canvas { display: block; width: 100%; height: auto; }
+
+/* 앱 Rich Text Toolbar는 편집할 때만 키보드 바로 위에 표시한다. */
+.asset-memo-app-editor .asset-memo-toolbar { display: none; }
+.asset-memo-app-editor.is-editing .asset-memo-toolbar,
+.asset-memo-app-editor .asset-memo-link-row { position: fixed; left: var(--memo-left); width: var(--memo-width); bottom: var(--memo-bottom); box-sizing: border-box; z-index: 10; background: white; }
+.asset-memo-app-editor.is-editing .asset-memo-toolbar { display: flex; flex-wrap: nowrap; overflow-x: auto; height: 44px; align-items: center; padding: 4px 6px; border-block: 1px solid var(--line); }
+.asset-memo-app-editor .asset-memo-tools { flex-shrink: 0; }
+.asset-memo-app-editor .asset-memo-link-row { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; bottom: calc(var(--memo-bottom) + 44px); border-top: 1px solid var(--line); }
+.asset-memo-link-row label { flex: 1; font-size: 12px; }
+.asset-memo-link-row input { display: block; width: 100%; margin-top: 5px; }
+.asset-memo-link-row button { padding: 8px; }
+.asset-memo-mobile .asset-memo-panel-body { display: block; }
+.asset-memo-mobile .asset-memo-app-editor { background: #f8f9fa; border-radius: 10px; min-height: 200px; }
+.asset-memo-mobile .asset-memo-body { min-height: 168px; }
+.asset-memo-mobile .asset-memo-panel > footer { justify-content: flex-end; }
+.asset-memo-mobile .asset-memo-panel > footer[hidden] { display: none; }
+.asset-memo-mobile .asset-memo-panel > footer .btn { flex: 0 0 auto; }
 .mapp-detail-header.is-compact :is(h1, .mapp-summary-number) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mapp-detail-header.is-compact h1 { font-size: 14px; }
 .mapp-detail-header .mapp-summary-badge .badge { white-space: nowrap; }

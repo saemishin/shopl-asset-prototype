@@ -136,5 +136,5 @@
     return true;
   }
 
-  window.MappAssetStatus = { open };
+  window.MappAssetStatus = { open, canRead };
 })();
