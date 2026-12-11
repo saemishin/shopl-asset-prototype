@@ -241,7 +241,10 @@
     function draw() {
       list.innerHTML = candidates.map(b => {
         const checked = draft.has(b.id);
-        return `<label class="mlink-row mlink-cand"><input type="checkbox" data-pick="${esc(b.id)}"${checked ? " checked" : ""}${!checked && draft.size >= limit ? " disabled" : ""}><div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</label>`;
+        return `<label class="mlink-cand">
+          <input type="checkbox" data-pick="${esc(b.id)}"${checked ? " checked" : ""}${!checked && draft.size >= limit ? " disabled" : ""}>
+          <span class="mlink-cand-card">${badge(b)}<b>${esc(b.product)}</b><span class="mlink-cand-no">${esc(b.assetNo)}</span></span>
+        </label>`;
       }).join("") || '<p class="mlink-empty">연결할 수 있는 자산이 없습니다.</p>';
       apply.disabled = draft.size > limit || (draft.size === applied.size && [...draft].every(id => applied.has(id)));
     }
@@ -417,6 +420,9 @@
       const rows = list => list.map(b => `<div class="mlink-row mlink-row-plain"><div class="mlink-row-main"><b>${esc(b.product)}</b><span>${esc(b.assetNo)}</span></div>${badge(b)}</div>`).join("");
       const others = plan.move.filter(b => b.id !== a.id);
       const cutCount = plan.cutVisible.length + plan.cutHidden;
+      const summaryCount = others.length + cutCount;
+      const summaryName = others.length ? others[0].product : "연결이 끊어질 자산";
+      const summaryLabel = summaryCount > 1 ? `${summaryName} +${summaryCount - 1}` : summaryName;
       const excluded = cutCount ? `<div class="mlink-group warn"><div class="mlink-group-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="mlink-list">${rows(plan.cutVisible)}${maskedRows(plan.cutHidden)}</div></div>` : "";
       const note = '<p class="mlink-note">반납 시 연결은 모두 해제됩니다.</p>';
       const draw = () => {
@@ -425,8 +431,7 @@
           body.innerHTML = kind === "return" ? note : '<p class="mlink-note">이 자산에 연결된 자산들은 해제됩니다.</p>';
           return;
         }
-        const summaryLabel = others.length ? selectionLabel(others) : `연결이 끊어질 자산(${cutCount})`;
-        const summary = others.length || cutCount ? `<button type="button" class="perm-target-btn" data-process-list><span>${esc(summaryLabel)}</span><span aria-hidden="true">›</span></button>` : "";
+        const summary = summaryCount ? `<button type="button" class="perm-target-btn" data-process-list><span>${esc(summaryLabel)}</span><span aria-hidden="true">›</span></button>` : "";
         body.innerHTML = summary + (kind === "return" ? note : "");
         const detail = body.querySelector("[data-process-list]");
         if (detail) detail.onclick = () => {

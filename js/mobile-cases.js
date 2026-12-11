@@ -50,22 +50,27 @@
         else if(!a.assignments?.length)a.assignments=[{employee:me,worksite:null,since:'2026-10-01'}];
         redraw();
       })));
-      function links(count,mixed,saveCase){
+      function links(count,excludedCount=0,saveCase){
         a.status='assigned';if(!a.assignments?.length)a.assignments=[{employee:me,worksite:null,since:'2026-10-01'}];
         const sampleIds=new Set(D.assets.filter(b=>b!==a && b.id.startsWith('MCASE-LINK-')).map(b=>b.id));
         D.links.splice(0,D.links.length,...D.links.filter(pair=>!pair.includes(a.id) && !pair.some(id=>sampleIds.has(id))));
         D.assets.splice(0,D.assets.length,...D.assets.filter(b=>!sampleIds.has(b.id)));
         D.categories.splice(0,D.categories.length,...D.categories.filter(c=>c.sub===a.sub || !c.sub.startsWith('연결 검토')));
-        if(mixed){api.managed=false;const current=window.AssetExtra.category(a);current.view=current.assign='회사의 모든 구성원';}
+        if(excludedCount){api.managed=false;const current=window.AssetExtra.category(a);current.view=current.assign='회사의 모든 구성원';}
         // 패널에서 만든 자산의 상세에서도 현재 자산과 다른 ID를 사용한다.
         const sampleId=suffix=>a.id==='MCASE-LINK-'+suffix?a.id+'-peer':'MCASE-LINK-'+suffix;
-        function sample(suffix,product,status){
+        function sample(suffix,product,status,assignments=status==='assigned'?a.assignments:[]){
           const b={...clone(a),id:sampleId(suffix),assetNo:'CASE-'+suffix,product,status,
-            assignments:status==='assigned'?clone(a.assignments):[],_activityLog:[]};
+            assignments:clone(assignments),_activityLog:[]};
           D.assets.push(b);
           return b;
         }
         let center=a;
+        if(saveCase==='selection-limit'){
+          sample('ASSIGNED','배정 중인 모니터','assigned');
+          sample('LOST','분실된 태블릿','lost',a.assignments);
+          sample('REPAIR','점검 중인 노트북','repair',a.assignments);
+        }
         if(saveCase==='peer-limit'){
           center=sample('FULL','연결 50건인 자산','assigned');
           sample('ROOM','연결 여유가 있는 자산','assigned');
@@ -77,20 +82,25 @@
           sample('STOCK','새로 배정할 자산','stock');
         }
         for(let i=0;i<count;i++){
-          const c=clone(window.AssetExtra.category(a));c.sub=`연결 검토 ${i+1}`;c.view=mixed&&i===0?'관리자만':'회사의 모든 구성원';c.assign=mixed&&i<2?'관리자만':'회사의 모든 구성원';
+          const excluded=i<excludedCount;
+          const hidden=excluded && i===0;
+          const c=clone(window.AssetExtra.category(a));c.sub=`연결 검토 ${i+1}`;c.view=hidden?'관리자만':'회사의 모든 구성원';c.assign=excluded?'관리자만':'회사의 모든 구성원';
           D.categories.push(c);
-          const b={...clone(a),id:sampleId(i),assetNo:'CASE-'+String(i+1).padStart(3,'0'),sub:c.sub,product:['보안 단말','배정 및 상태 관리 제한 디스플레이','연결 자산'][mixed?Math.min(i,2):2]+` ${i+1}`,_activityLog:[]};
+          const product=hidden?'보안 단말':excluded?'배정 및 상태 관리 제한 디스플레이':'연결 자산';
+          const b={...clone(a),id:sampleId(i),assetNo:'CASE-'+String(i+1).padStart(3,'0'),sub:c.sub,product:`${product} ${i+1}`,_activityLog:[]};
           D.assets.push(b);D.links.push([center.id,b.id]);
         }redraw();
       }
       return [status,permissionCases(),group('연결된 자산',[
-        item('links-none','연결 없음',shared(4)+' · 3번',()=>links(0,false)),
-        item('links-many','6건 · 전체 보기',shared(4)+' · 3·4·4-1번',()=>links(6,false)),
-        item('links-mixed','조회 불가·배정 및 상태 관리 불가 혼합',shared(4)+' · 5·8번',()=>links(3,true)),
-        item('links-excluded-only','함께 처리 0건 · 제외 자산 2건',shared(4)+' · 8-3번',()=>links(2,true)),
-        item('links-limit','50건 · 연결 상한',shared(4)+' · 2번',()=>links(50,false)),
-        item('links-peer-limit','상대 자산 50건 · 일괄 저장 실패',shared(4)+' · Case 6-6-2',()=>links(50,false,'peer-limit')),
-        item('links-unassigned','분실·수리/점검 중 · 신규 배정과 연결',shared(4)+' · 6-3번 / Case 6-6-1',()=>links(0,false,'unassigned'))]),
+        item('links-none','연결 없음',shared(4)+' · 3번',()=>links(0)),
+        item('links-many','6건 · 전체 보기',shared(4)+' · 3·4·4-1번',()=>links(6)),
+        item('links-mixed','함께 처리 1건 · 제외 2건(조회 불가 1건 포함)',shared(4)+' · 5·8-1·8-3번',()=>links(3,2)),
+        item('links-excluded-only','함께 처리 0건 · 제외 자산 2건',shared(4)+' · 8-3번',()=>links(2,2)),
+        item('links-excluded-three','함께 처리 0건 · 제외 자산 3건',shared(4)+' · 8-3번',()=>links(3,3)),
+        item('links-limit','50건 · 연결 상한',shared(4)+' · 2번',()=>links(50)),
+        item('links-selection-limit','2건 더 선택 가능 · 미선택 카드 비활성',shared(4)+' · 6-2번',()=>links(window.AssetLinks.MAX-2,0,'selection-limit')),
+        item('links-peer-limit','상대 자산 50건 · 일괄 저장 실패',shared(4)+' · Case 6-6-2',()=>links(50,0,'peer-limit')),
+        item('links-unassigned','분실·수리/점검 중 · 신규 배정과 연결',shared(4)+' · 6-3번 / Case 6-6-1',()=>links(0,0,'unassigned'))]),
       group('사진·정보',[
         item('photos-none','사진 없음',shared(6)+' · 1번',()=>{a._photos=[];a.photoCount=0;a.photo=null;redraw();}),
         item('photos-ten','사진 10장',shared(6)+' · 1·2번',()=>{a._photos=Array.from({length:10},(_,i)=>({id:'mobile-photo-'+i,color:['#4b7bec','#20bf6b','#8854d0'][i%3],at:'2026-11-05 10:00',by:me}));a.photoCount=10;a._primary=0;redraw();}),
