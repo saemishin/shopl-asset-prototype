@@ -794,7 +794,7 @@ window.DATA = function () {
     deletedAssets,
     emptyGroups,
     tags,
-    historyProfiles: { "김민수": {photo:"images/member-profile-sample.png"} },
+    historyProfiles: { "김하나": {team:"마케팅팀",photo:"images/member-profile-sample.png"}, "김민수": {photo:"images/member-profile-sample.png"} },
     targetStatuses: {
       employee: {},
       worksite: {}
@@ -967,8 +967,27 @@ window.assetPhotoActivities = function (beforePhotos, beforePrimary, afterPhotos
     after: [afterMain]
   }), entries;
 };
+// Before asset IDs were stored, the label is safe to display only if it has a single match.
+window.assetHistoryCanView = function (id, label, viewer) {
+  const assets = window.DATA.assets;
+  if (id) return window.AssetAccess.canView(assets.find(asset => asset.id === id), viewer);
+  const matches = assets.filter(asset => asset.product + ' · ' + asset.assetNo === label);
+  return matches.length === 1 && window.AssetAccess.canView(matches[0], viewer);
+};
+window.assetHistoryMaskedName = function (name) {
+  const letters = Array.from(name || '');
+  if (letters.length <= 2) return letters.join('');
+  return letters[0] + '*'.repeat(letters.length - 2) + letters[letters.length - 1];
+};
 window.assetPhotoThumbsHtml = function (list) {
-  return !list || !list.length ? "없음" : `<span class="hval-photos">${list.map(p => `<span class="hval-photo" style="background:${p.color}"></span>`).join("")}</span>`;
+  if (!list?.length) return "없음";
+  const esc = window.AssetExtra.esc;
+  return '<span class="hval-photos">' + list.map(photo => {
+    const src = photo.src || photo.url || photo.dataUrl;
+    const color = /^#[0-9a-f]{3,8}$/i.test(photo.color) ? photo.color : '#eef0f2';
+    return '<span class="hval-photo" style="background:' + color + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="자산 사진" onerror="this.remove()">' : '') + '</span>';
+  }).join('') + '</span>';
 };
 window.ASSET_ACTIVITY_ORDER = ["자산 정보 수정: 소분류 변경", "자산 정보 수정: 품목명 수정", "자산 사진 관리: 사진 변경", "자산 사진 관리: 대표 사진 변경", "자산 정보 수정: 고유관리번호 수정", "자산 정보 수정: 태그 수정", "자산 정보 수정: 유효기한 변경", "자산 정보 수정: S/N 수정", "자산 정보 수정: IMEI 수정", "자산 정보 수정: 제조연월 변경", "자산 정보 수정: 구매연월 변경", "자산 정보 수정: 구매가격 변경", "자산 정보 수정: 메모 수정"];
 window.logAssetActivities = function (entries, log) {

@@ -466,7 +466,7 @@
     const profile = window.DATA.historyProfiles?.[name] || {};
     const retired = ["retired", "resigned"].includes(window.DATA.targetStatuses?.employee?.[name]);
     const masked = retired && profile.masked !== false;
-    const displayName = masked ? Array.from(name, () => "*").join("") : name || "—";
+    const displayName = masked ? window.assetHistoryMaskedName(name) : name || "—";
     return {
       label: retired ? `[퇴사] ${displayName}` : displayName,
       photo: !masked && profile.canViewPhoto !== false ? profile.photo : null
@@ -482,18 +482,12 @@
     const icon = person ? historyAvatar(person, "hval-avatar") : IC_WS;
     return `${icon}${window.AssetExtra.esc(person ? person.label : `${inactive ? "[비활성] " : ""}${target.worksite}`)} · ${window.AssetExtra.esc(value)}`;
   }
-  function canViewHistoryAsset(id, snapshot) {
-    if (id) return window.AssetAccess.canView(assets.find(a => a.id === id));
-    // Older activities saved only the asset label. Reveal it only when it identifies one visible asset.
-    const matches = assets.filter(a => `${a.product} · ${a.assetNo}` === snapshot);
-    return matches.length === 1 && window.AssetAccess.canView(matches[0]);
-  }
   function historyCardHtml(e) {
     const esc = window.AssetExtra.esc, who = historyPerson(e.who);
     const isLink = (e.script || "").startsWith("자산 연결:");
-    const hiddenRelated = isLink && !canViewHistoryAsset(e.relatedAssetId, e.before || e.after);
+    const hiddenRelated = isLink && !window.assetHistoryCanView(e.relatedAssetId, e.before || e.after);
     const joint = /^(배정 관리: (?:반납|이동)) \((.+?)(?:과|와) 함께\)$/.exec(e.script);
-    const title = joint && !canViewHistoryAsset(e.originAssetId, joint[2])
+    const title = joint && !window.assetHistoryCanView(e.originAssetId, joint[2])
       ? `${joint[1]} (조회 불가 자산과 함께)` : e.script;
     const valueHtml = (value, side) => {
       if (e.photoValue) return window.assetPhotoThumbsHtml(value);

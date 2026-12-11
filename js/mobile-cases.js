@@ -3,7 +3,7 @@
   const D=window.DATA, clone=x=>JSON.parse(JSON.stringify(x)), attached=new WeakMap(), activeByRoot=new WeakMap();
   const baseline=clone({assets:D.assets,categories:D.categories,emptyGroups:D.emptyGroups,links:D.links,tags:D.tags,extraFields:D.extraFields});
   const demoUploader='김하나';
-  const originalUploaderStatus=D.targetStatuses.employee[demoUploader], originalUploaderProfile=D.historyProfiles[demoUploader];
+  const initialProfiles=clone(D.historyProfiles), initialStatuses=clone(D.targetStatuses);
   const originalManage=window.hasPrototypeAssetManagePermission;
   const api=window.MobileCases={plan:null,featureUse:null,managed:null};
   window.hasPrototypeAssetManagePermission=()=>api.managed===null?originalManage():api.managed;
@@ -13,9 +13,21 @@
     const input=root.querySelector(selector);if(!input||input.disabled||input.readOnly)return;
     input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
   };
-  function restore(){for(const [key,value]of Object.entries(baseline))if(Array.isArray(D[key]))D[key].splice(0,D[key].length,...clone(value));if(originalUploaderStatus===undefined) delete D.targetStatuses.employee[demoUploader];else D.targetStatuses.employee[demoUploader]=originalUploaderStatus;
-    if(originalUploaderProfile===undefined) delete D.historyProfiles[demoUploader];else D.historyProfiles[demoUploader]=originalUploaderProfile;
-    api.plan=api.featureUse=api.managed=null;}
+  function restoreEntry(current, initial, key) {
+    if (Object.prototype.hasOwnProperty.call(initial, key)) current[key] = clone(initial[key]);
+    else delete current[key];
+  }
+  function restore() {
+    for (const [key, value] of Object.entries(baseline)) {
+      if (Array.isArray(D[key])) D[key].splice(0, D[key].length, ...clone(value));
+    }
+    for (const name of [demoUploader, '오세훈']) {
+      restoreEntry(D.historyProfiles, initialProfiles, name);
+      restoreEntry(D.targetStatuses.employee, initialStatuses.employee, name);
+    }
+    restoreEntry(D.targetStatuses.worksite, initialStatuses.worksite, '강남점');
+    api.plan = api.featureUse = api.managed = null;
+  }
   api.attach=(root,provider)=>{attached.set(root,provider);window.PrototypeCases?.refresh();};
   api.fixture=(root,title,reference,cases,reset)=>api.attach(root,{id:'mobile-'+title,title,reference,sections:[group('표현 케이스',cases.map(c=>item(...c)))],reset});
   const ref=(mode,n)=>`App(${mode==='leader'?'L':'E'})${String(n).padStart(2,'0')}`;
@@ -171,7 +183,34 @@
       item('move-next','새 대상 · 신규 배정 (이동)',shared(7)+' · Case 2-1-3',()=>showMoveHistory('next')),
       item('history-memo','메모 변경 전후 · 본문과 링크',shared(7)+' · Case 2-1-5',()=>{asset()._activityLog=[{d:'2026-08-28 14:10',who:'dana',script:'자산 정보 수정: 메모 수정',before:'<p><strong>금요일 반납</strong></p>',after:'<p>월요일 반납</p><p><a href="https://example.com/guide">안내</a></p>'}];redraw();}),
       item('history-registration','자산 등록 이력만',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a);a.status='stock';a.assignments=[];a._assignmentHistory=[];D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));state.detailTarget=null;a._activityLog=[event];redraw();}),
-      item('history-long','이력 다수 · 스크롤',shared(7)+' · 2번',()=>{const a=asset(),event=registration(a),logs=(a._activityLog||[]).filter(e=>e.script!=='자산 등록');a._activityLog=[...Array.from({length:20},(_,i)=>clone(logs.length?logs[i%logs.length]:{d:event.d,who:me,script:'자산 정보 수정: 메모 수정',before:'',after:'검토용 메모'})),event];redraw();})])];}
+      item('history-profile','퇴사 수행자·비활성 근무지',shared(7)+' · 2-1번',()=>{
+        const a=asset(), who='오세훈', site='강남점';
+        D.targetStatuses.employee[who]='retired'; D.targetStatuses.worksite[site]='inactive';
+        D.historyProfiles[who]={team:'영업팀',photo:'images/member-profile-sample.png'};
+        a._activityLog=[{d:'2026-08-20 14:30',who,script:'배정 관리: 신규 배정',target:{worksite:site},before:'',after:'2026.08.20'},registration(a)];redraw();
+      }),
+      item('history-hidden','조회 불가 자산 · 함께 처리와 연결 해제',shared(7)+' · Case 2-1-2·3·7',()=>{
+        const a=asset(), who='김하나', name='검토용 자산 · CASE-07', id='MCASE-HISTORY-UNAVAILABLE';
+        const target={employee:'박지훈',since:'2026-08-01'}, next={worksite:'본사',since:'2026-08-20'};
+        a._activityLog=[
+          {d:'2026-08-21 10:30',who,script:'배정 관리: 반납 ('+name+'과 함께)',originAssetId:id,target:next,before:'2026.08.20',after:''},
+          {d:'2026-08-20 14:30',who,script:'배정 관리: 이동 ('+name+'과 함께)',originAssetId:id,assignmentMove:true,previousTarget:target,nextTarget:next,before:'2026.08.01',after:'2026.08.20'},
+          {d:'2026-08-19 12:00',who,script:'자산 연결: 연결 해제(이동)',relatedAssetId:id,before:name,after:''},registration(a)];
+        redraw();
+      }),
+      item('history-photo','사진 변경과 대표 사진 변경',shared(7)+' · Case 2-1-6',()=>{
+        const a=asset(), first={id:'history-photo-gray',color:'#8b99a9'}, next={id:'history-photo-real',src:'images/worksite-hq.png',color:'#9cacc9'};
+        a._photos=[first,next]; a._primary=1; a.photoCount=2; a.photo=next.color;
+        a._activityLog=[...window.assetPhotoActivities([first],0,[first,next],1).map(e=>({...e,who:'김하나',d:'2026-08-20 14:30'})),registration(a)];redraw();
+      }),
+      item('history-long','이력 다수 · 20건씩 스크롤',shared(7)+' · 1·2번',()=>{
+        const a=asset(),event=registration(a);
+        const base=Date.parse(event.d.slice(0,10)+'T09:00:00Z');
+        a._activityLog=[...Array.from({length:44},(_,i)=>({
+          d:new Date(base+(i+1)*86400000).toISOString().slice(0,16).replace('T',' '),
+          who:'김하나',script:'자산 정보 수정: 메모 수정',before:'점검 '+i,after:'점검 '+(i+1)
+        })),event];redraw();
+      })])];}
     // Each data scenario starts from a stable seed, including after an empty/permission scenario.
     function restoreCategories(){
       D.categories.splice(0,D.categories.length,...clone(baseline.categories));

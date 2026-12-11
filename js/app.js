@@ -582,7 +582,7 @@
     const ev = [{
       d: `${a.createdAt || a.purchaseDate || "2024-01-01"} 09:00`,
       script: "자산 등록",
-      who: "dana"
+      who: "김하나"
     }];
     return (a.assignments || []).forEach(x => ev.push({
       d: `${x.since} 09:00`,
@@ -590,13 +590,13 @@
       target: x,
       before: "",
       after: window.fmtDate(x.since),
-      who: "dana"
+      who: "김하나"
     })), a.status === "repair" && ev.push({
       d: "2026-08-14 09:00",
       script: "상태 변경: 수리/점검 접수",
       before: "배정 중",
       after: "수리/점검 중",
-      who: "dana"
+      who: "김하나"
     }), a.status === "lost" && ev.push({
       d: "2026-07-21 09:00",
       script: "상태 변경: 분실 신고",
@@ -608,14 +608,14 @@
       script: "상태 변경: 폐기 처리",
       before: "배정 중",
       after: "폐기",
-      who: "dana"
+      who: "김하나"
     }), a.note && ev.push({
       d: "2026-06-02 09:00",
       script: "자산 정보 수정: 메모 수정",
       before: "",
       after: a.note,
-      who: "dana"
-    }), ev.sort((x, y) => x.d < y.d ? 1 : -1);
+      who: "김하나"
+    }), ev.sort((x, y) => y.d.localeCompare(x.d));
   }
   function activityLog(a) {
     return a._activityLog || (a._activityLog = activityOf(a)), a._activityLog;
@@ -633,40 +633,6 @@
       ...entry
     });
   }
-  function historyCardHtml(e) {
-    const val = v => v || "없음",
-      targetName = e.target ? e.target.employee || e.target.worksite : null,
-      targetMark = e.target ? e.target.employee ? `<span class="hval-avatar" style="background:${avatarColor(e.target.employee)}">${e.target.employee[0]}</span>` : IC_WS : "",
-      withTarget = v => e.photoValue ? window.assetPhotoThumbsHtml(v) : e.script === "자산 정보 수정: 메모 수정" ? window.MemoHistory.render(v) : targetName && v ? `${targetMark}${targetName} · ${val(v)}` : val(v);
-    return `
-      <div class="hcard">
-        <div class="hcard-head">
-          <span class="hcard-time">${window.fmtDateTime(e.d)}</span>
-          <span class="hcard-avatar" style="background:${avatarColor(e.who)}">${e.who[0]}</span>
-          <span class="hcard-who">${e.who}</span>
-        </div>
-        <div class="hcard-script">${e.script}</div>
-        ${"before" in e ? `
-          <div class="hcard-diff">
-            <div class="hcard-row"><span class="hcard-tag old">기존</span><span class="hcard-val">${withTarget(e.before)}</span></div>
-            <div class="hcard-row"><span class="hcard-tag new">변경</span><span class="hcard-val">${withTarget(e.after)}</span></div>
-          </div>` : ""}
-      </div>`;
-  }
-  function timelineHtml(a, query, context = null) {
-    const q = (query || "").trim().toLowerCase(),
-      entries = activityLog(a).map(e => window.AssetMoves.forTarget(e,context)).filter(e => window.AssetExtra.historyVisible(a,e)).filter(e => q ? (e.target && (e.target.employee || e.target.worksite) || "").toLowerCase().includes(q) : !0);
-    // 오래된순: 발생 일시 묶음 단위로만 뒤집어 같은 일시의 표시 순서를 유지한다(App(E,L)_dc_07 1번).
-    const ordered = MappAssetDetail.order === "asc" ? (() => { const groups = []; entries.forEach(e => { const g = groups[groups.length - 1]; g && g[0].d === e.d ? g.push(e) : groups.push([e]); }); return groups.reverse().flat(); })() : entries;
-    return ordered.length ? `<div class="dtimeline">${ordered.map(historyCardHtml).join("")}</div>` : '<p class="muted" style="padding:6px 0">일치하는 이력이 없습니다</p>';
-  }
-  function historyPanelHtml(a, context) {
-    return MappAssetDetail.sortHtml() + '<div data-history-list>' + timelineHtml(a, "", context) + '</div>';
-  }
-  function wireHistorySort(root, a, context) {
-    MappAssetDetail.bindSort(root, () => timelineHtml(a, "", context));
-  }
-
   function historyScreenHtml(a, context = null) {
     return `
       <div class="mapp-topbar">
@@ -675,7 +641,7 @@
       </div>
       <div class="mapp-body">
 
-        <div data-history-list>${timelineHtml(a, "", context)}</div>
+        ${MappAssetDetail.historyPanelHtml()}
       </div>`;
   }
   function mappOverlay(className, zIndex) {
@@ -1123,7 +1089,7 @@
  const party=`<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}${rec?`<div class="acard${manageActions(a,target).length?' has-actions':''}">${manageActions(a,target).length?`<button type="button" class="mapp-holder-more" data-card-more aria-label="배정 관리" aria-haspopup="menu">${MORE_ICON}</button>`:''}<div class="acard-id">${assignIdentity(rec, false)}</div><div class="acard-foot"><span class="acard-date">배정일 <b>${window.fmtDate(rec.since)}</b></span>${canManage(a)?`<button type="button" class="icon-edit acard-date-edit" data-date-edit aria-label="배정일 수정">${IC_EDIT}</button>`:''}</div></div>`:`<div class="assign-empty"><p class="mapp-party-empty">배정 대상이 없습니다.</p></div>`}</div>`;
  const badge = actions.length?`<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-status-open>${STATUS_LABEL[a.status][0]} ▾</button>`:`<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`;
  const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, menuActions(a, target).length > 0);
- return `${header}<div class="mapp-body"><div data-detail-panel="assignment">${party}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${historyPanelHtml(a,target)}</div></div>`;
+ return `${header}<div class="mapp-body"><div data-detail-panel="assignment">${party}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${MappAssetDetail.historyPanelHtml()}</div></div>`;
 }
   const MENU_ICON_ASSET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>';
   let DIRECTORY_CASE = new URLSearchParams(location.search).get("directory"),
@@ -1538,7 +1504,7 @@
         window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
         const heroBtn = root.querySelector("[data-hero-viewer]");
         heroBtn && (heroBtn.onclick = () => MappAssetMedia.openViewer(a, mediaContext(draw)));
-        wireHistorySort(root, a, target);
+        MappAssetDetail.bindHistory(root, a, target, activityLog, MEMBERS, ME, IC_WS);
         const heroEdit = root.querySelector("[data-hero-edit]");
         heroEdit && (heroEdit.onclick = e => {
           e.stopPropagation(), openPhotoManageModal(a, afterMutate);
@@ -1551,12 +1517,8 @@
         });
       }
       if (state.screen === "asset-history") {
-        const a = assets.find(x => x.id === state.detailAssetId),
-          q = root.querySelector("[data-history-q]"),
-          list = root.querySelector("[data-history-list]");
-        q && (q.value = a._prototypeHistoryQuery || "", list.innerHTML = timelineHtml(a, q.value), q.addEventListener("input", () => {
-          a._prototypeHistoryQuery = q.value, list.innerHTML = timelineHtml(a, q.value);
-        }));
+        const asset = assets.find(item => item.id === state.detailAssetId);
+        MappAssetDetail.bindHistory(root, asset, state.detailTarget, activityLog, MEMBERS, ME, IC_WS);
       }
       const gotoAssets = root.querySelector('[data-mapp-goto="assets"]');
       gotoAssets && (gotoAssets.onclick = () => {
