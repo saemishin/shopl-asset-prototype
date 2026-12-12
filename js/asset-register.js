@@ -622,6 +622,7 @@
     }
     nameInput.addEventListener("input", () => {
       selectedProductId = null;
+      if (activeAiDraft) activeAiDraft.name = null;
       checkValid(), openProdMenu();
     }), nameInput.addEventListener("focus", () => {
       nameInput.disabled || openProdMenu();
@@ -704,7 +705,10 @@
       if (changed && !opts.asset && previousValue) {
         categoryDrafts.set(previousValue, captureCategoryDraft());
       }
-      if (changed) { selectedProductId = null; nameInput.value = ""; }
+      if (changed) {
+        selectedProductId = null;
+        if (previousValue) nameInput.value = "";
+      }
       catValue = v;
       const cat = findCat(v);
       type = cat && cat.type || "individual";
@@ -720,7 +724,8 @@
         if (activeAiDraft) {
           const pending = activeAiDraft;
           activeAiDraft = null;
-          pending.extraOnly ? fillEmptyExtra(pending.extraValues) : applyAiValues(pending, { replace: true });
+          if (pending.name && pending.name === nameInput.value) selectRecognizedProduct(pending.name);
+          applyAiExtra(pending.extraValues, true);
         }
       }
       checkValid();
@@ -810,29 +815,32 @@
       });
       return {id: window.assetPhotoId(), src, color: PHOTO_COLORS[0], at: todayStr() + " " + time, by: "dana"};
     }
-    photoInput.onchange = async () => {
-      const files = Array.from(photoInput.files);
-      photoInput.value = "";
-      if (!files.length || modalEl.inert) return;
-      const remaining = window.ASSET_PHOTO_MAX_COUNT - photos.length;
+    async function readPhotoBatch(files, remaining) {
+      const accepted = [];
       const selected = files.slice(0, remaining);
       const withinSize = selected.filter(file => file.size <= 20 * 1024 * 1024);
       let error = files.length > remaining ? "파일은 최대 10개까지 첨부할 수 있습니다." :
         withinSize.length < selected.length ? "20MB 이하의 jpg, jpeg, png 파일만 업로드할 수 있습니다." : "";
+      for (const file of withinSize) {
+        try {
+          accepted.push(await readPhoto(file));
+        } catch {
+          error ||= "지원되지 않는 파일 형식이거나 파일이 손상되어 불러올 수 없습니다.";
+        }
+      }
+      return {accepted, error};
+    }
+    photoInput.onchange = async () => {
+      const files = Array.from(photoInput.files);
+      photoInput.value = "";
+      if (!files.length || modalEl.inert) return;
       modalEl.inert = true;
       modalEl.setAttribute("aria-busy", "true");
       const simulateFailure = registrationReview?.active === "photo-upload-failed";
       const draftPhotos = photos;
       const category = catValue;
       try {
-        const accepted = [];
-        for (const file of withinSize) {
-          try {
-            accepted.push(await readPhoto(file));
-          } catch {
-            error ||= "지원되지 않는 파일 형식이거나 파일이 손상되어 불러올 수 없습니다.";
-          }
-        }
+        let {accepted, error} = await readPhotoBatch(files, window.ASSET_PHOTO_MAX_COUNT - photos.length);
         if (!back.isConnected || photos !== draftPhotos || catValue !== category) return;
         if (simulateFailure && accepted.length) error ||= "파일 업로드에 실패하였습니다.";
         else photos.push(...accepted.slice(0, window.ASSET_PHOTO_MAX_COUNT - photos.length));
@@ -873,17 +881,37 @@
     function fieldIsShown(field) {
       return field.style.display !== "none";
     }
-    function setAiValue(input, value, replace) {
-      replace ? input.value = value == null ? "" : String(value) : !input.value.trim() && value != null && value !== "" && (input.value = String(value));
+    function selectRecognizedProduct(name) {
+      const cat = findCat(catValue);
+      const matches = name && cat ? window.AssetProducts.list(cat.group, cat.sub).filter(p => p.name === name) : [];
+      selectedProductId = matches.length === 1 ? matches[0].id : null;
+      nameInput.value = name || "";
     }
-    function setAiDate(field, value, replace) {
-      fieldIsShown(field) && (replace || !field.querySelector("[data-dtext]").value.trim()) && setDateInputs(field, value || "");
+    function applyAiExtra(extracted, onlyEmpty = false) {
+      const inputs = [...back.querySelectorAll("[data-extra-input]")];
+      const definitions = new Map(window.DATA.extraFields.filter(f => !f.deleted).map(f => [f.id, f.name]));
+      const names = inputs.map(input => definitions.get(input.dataset.extraInput));
+      inputs.forEach((input, i) => {
+        if (onlyEmpty && input.value.trim()) return;
+        const name = names[i];
+        const unique = name && names.indexOf(name) === names.lastIndexOf(name);
+        const value = unique && extracted && Object.hasOwn(extracted, name) ? extracted[name] : "";
+        input.value = String(value ?? "").slice(0, input.maxLength);
+      });
     }
-    function applyAiValues(draft, {
-      replace = !0
-    } = {}) {
-      back.querySelectorAll("[data-extra-input]").forEach(el=>el.value=String((draft?.extraValues||{})[el.dataset.extraInput]||""));
-      draft && (setAiValue(nameInput, draft.name, replace), tags.splice(0, tags.length, ...(draft.tags || []).filter(tag => window.DATA.tags.includes(tag)).slice(0, window.ASSET_TAG_MAX_COUNT)), renderChips(), fieldIsShown(assetNoField) && setAiValue(assetNoInput, draft.assetNo, replace), fieldIsShown(serialField) && setAiValue(serialInput, draft.serial, replace), fieldIsShown(imeiField) && setAiValue(imeiInput, draft.imei, replace), fieldIsShown(purchasePriceField) && setAiValue(purchasePriceInput, draft.price == null ? "" : window.formatPurchasePriceInput(draft.price), replace), fieldIsShown(noteField) && (replace || !noteInput.value.trim() && draft.note) && (noteInput.value = draft.note || "", window.AssetMemo.syncTextarea(noteInput)), setAiDate(expiryField, draft.expiry, replace), setAiDate(manufacturedField, draft.manufactured, replace), setAiDate(purchaseDateField, draft.purchaseDate, replace), checkValid());
+    function applyAiValues(draft) {
+      selectRecognizedProduct(draft.name);
+      applyAiExtra(draft.extraValues);
+      tags.splice(0, tags.length, ...(draft.tags || []).filter(tag => window.DATA.tags.includes(tag)).slice(0, window.ASSET_TAG_MAX_COUNT));
+      renderChips();
+      assetNoInput.value = draft.assetNo || "";
+      if (fieldIsShown(purchasePriceField)) purchasePriceInput.value = draft.price == null ? "" : window.formatPurchasePriceInput(draft.price);
+      noteInput.value = draft.note || "";
+      window.AssetMemo.syncTextarea(noteInput);
+      for (const [field, value] of [[expiryField, draft.expiry], [manufacturedField, draft.manufactured], [purchaseDateField, draft.purchaseDate]]) {
+        if (fieldIsShown(field)) setDateInputs(field, value);
+      }
+      checkValid();
     }
     function appendAiPhotos(newPhotos) {
       const room = Math.max(0, window.ASSET_PHOTO_MAX_COUNT - photos.length);
@@ -892,52 +920,48 @@
       })), photos.length && primaryIdx >= photos.length && (primaryIdx = 0), renderPhotos();
     }
     function recommendedCategory() {
-      return categories.find(c => c.group === "전자기기류" && c.sub === "노트북") || categories[0] || null;
+      return categories.find(c => c.group === "전자기기류" && c.sub === "노트북") || null;
     }
     function mockAiDraft(partial) {
       return partial ? {
         name: "MacBook Pro 14",
-        serial: "C02AI2026",
+        extraValues: {"S/N": "C02AI2026"},
         manufactured: "2026-01-01"
       } : {
-        name: "MacBook Pro 14",
+        name: "맥북 프로 14",
         assetNo: "AI-2026-0001",
-        serial: "C02AI2026",
+        extraValues: {"S/N": "C02AI2026"},
         manufactured: "2026-01-01",
         purchaseDate: "2026-02-01",
         price: "2500000",
         tags: (window.DATA.tags || []).slice(0, 2)
       };
     }
-    function applyAiResult(draft, newPhotos, recommend) {
-      const previousPhotos = photos.map(p => ({
-          ...p
-        })),
-        previousPrimary = primaryIdx;
-      if (recommend) {
-        const cat = recommendedCategory();
-        cat && selectCat(`${cat.group}|${cat.sub}`);
-      }
-      activeAiDraft = null, applyAiValues(draft, {
-        replace: !0
-      }), photos = previousPhotos, primaryIdx = previousPrimary, appendAiPhotos(newPhotos), catValue && categoryDrafts.set(catValue, captureCategoryDraft());
+    function applyAiResult(draft, newPhotos, category) {
+      const previousPhotos = photos.slice();
+      const previousPrimary = primaryIdx;
+      activeAiDraft = null;
+      selectCat(`${category.group}|${category.sub}`);
+      applyAiValues(draft);
+      photos = previousPhotos;
+      primaryIdx = previousPrimary;
+      appendAiPhotos(newPhotos);
+      categoryDrafts.set(catValue, captureCategoryDraft());
     }
-    // 직접 입력 복귀: 기본 정보는 분류 없이도 입력할 수 있으므로 추출값을 바로 적용한다(새07 Case 4-2).
-    // 분류 미선택이면 커스텀 추가 정보 추출값만 보관했다가 최초 소분류 선택 때 빈 항목에 채운다.
     function continueAiDirectly(draft, newPhotos) {
       appendAiPhotos(newPhotos);
-      if (!Object.keys(draft).length) return;
-      applyAiValues(draft, { replace: !0 });
-      const extra = draft.extraValues || {};
-      activeAiDraft = !catValue && Object.keys(extra).length ? { extraOnly: !0, extraValues: extra } : null;
-    }
-    function fillEmptyExtra(values) {
-      back.querySelectorAll("[data-extra-input]").forEach(el => { !el.value.trim() && values[el.dataset.extraInput] && (el.value = String(values[el.dataset.extraInput])); });
+      if (!draft) return;
+      applyAiValues(draft);
+      activeAiDraft = catValue ? null : {name: draft.name, extraValues: draft.extraValues};
     }
     function openAiInputModal() {
-      closeMenu(), closeProdMenu();
+      closeMenu();
+      closeProdMenu();
+      if (modalEl.inert) return;
+      const newPhotos = [];
       const aiBack = document.createElement("div");
-      aiBack.className = "modal-back areg-ai-back", aiBack.innerHTML = `
+      aiBack.className = "modal-back areg-ai-back";
+      aiBack.innerHTML = `
         <div class="modal areg-ai-modal" role="dialog" aria-modal="true" aria-label="AI로 입력">
           <div class="areg-ai-head">
             <h3>AI로 입력</h3>
@@ -945,99 +969,181 @@
           </div>
           <div class="body">
             <p class="areg-ai-guide">자산 사진을 첨부하면 AI가 자산 정보를 분석해 입력합니다.</p>
+            <input type="file" data-ai-files accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden>
             <div class="areg-ai-photos" data-ai-photos></div>
-            <div class="areg-ai-state" data-ai-state></div>
-            <button type="button" class="btn primary areg-ai-analyze" data-ai-analyze>분석하기</button>
           </div>
-        </div>`, document.body.appendChild(aiBack);
-      const newPhotos = [],
-        photosEl = aiBack.querySelector("[data-ai-photos]"),
-        stateEl = aiBack.querySelector("[data-ai-state]"),
-        analyzeBtn = aiBack.querySelector("[data-ai-analyze]");
-      let analyzing = !1;
+          <div class="areg-ai-foot">
+            <div class="areg-ai-state" data-ai-state></div>
+            <button type="button" class="btn primary areg-ai-analyze" data-ai-analyze>분석</button>
+          </div>
+        </div>`;
+      modalEl.inert = true;
+      document.body.appendChild(aiBack);
+      const dialog = aiBack.querySelector(".areg-ai-modal");
+      const photosEl = aiBack.querySelector("[data-ai-photos]");
+      const stateEl = aiBack.querySelector("[data-ai-state]");
+      const analyzeBtn = aiBack.querySelector("[data-ai-analyze]");
+      const picker = aiBack.querySelector("[data-ai-files]");
+      const closeBtn = aiBack.querySelector("[data-ai-cancel]");
+      let state = "ready";
+      let requestId = 0;
+      let reading = false;
       function closeAi() {
+        requestId++;
         aiBack.remove();
+        modalEl.inert = false;
+        aiInputBtn.focus();
       }
       function requestAiClose() {
-        if (newPhotos.length === 0) {
+        if (!newPhotos.length) {
           closeAi();
           return;
         }
-        if (document.querySelector("[data-ai-exit]")) return;
+        if (dialog.inert) return;
+        dialog.inert = true;
         const confirmBack = document.createElement("div");
-        confirmBack.className = "modal-back", confirmBack.style.zIndex = 340, confirmBack.innerHTML = `<div class="modal sm" data-ai-exit role="dialog" aria-modal="true" aria-label="AI 입력을 중단하시겠습니까?">
+        confirmBack.className = "modal-back";
+        confirmBack.style.zIndex = 340;
+        confirmBack.innerHTML = `<div class="modal sm areg-ai-exit" data-ai-exit role="dialog" aria-modal="true" aria-label="AI 입력을 중단하시겠습니까?">
           <h3>AI 입력을 중단하시겠습니까?</h3>
-          <div class="body" style="font-size:14px">첨부한 사진과 분석 결과는 저장되지 않습니다.</div>
+          <div class="body"><p>새로 첨부한 사진과 분석 결과는 저장되지 않습니다.</p></div>
           <div class="foot"><button type="button" class="btn" data-ai-stay>취소</button><button type="button" class="btn primary" data-ai-leave>확인</button></div>
-        </div>`, document.body.appendChild(confirmBack), confirmBack.querySelector("[data-ai-stay]").onclick = () => confirmBack.remove(), confirmBack.querySelector("[data-ai-leave]").onclick = () => {
-          confirmBack.remove(), closeAi();
+        </div>`;
+        document.body.appendChild(confirmBack);
+        const stay = confirmBack.querySelector("[data-ai-stay]");
+        stay.onclick = () => {
+          confirmBack.remove();
+          dialog.inert = false;
+          closeBtn.focus();
         };
+        confirmBack.querySelector("[data-ai-leave]").onclick = () => {
+          confirmBack.remove();
+          closeAi();
+        };
+        stay.focus();
+        window.PrototypeCases?.register({id:"dashboard-ai-exit",root:confirmBack,title:"AI 입력 중단 확인",reference:"Web07 · Case 5-2",sections:[],summary:"[취소]를 누르면 현재 AI 입력 상태로 돌아갑니다. [확인]을 누르면 새 사진과 미적용 결과를 버리고 자산 추가로 돌아갑니다."});
       }
-      function renderAiPhotos() {
-        const existingTiles = photos.map((photo, i) => `
-          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="사진 ${i + 1}">
+      const count = () => photos.length + newPhotos.length;
+      function renderPhotosArea() {
+        const loading = state === "loading";
+        photosEl.innerHTML = photos.map((photo, i) => `
+          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="기존 사진 ${i+1}">
             ${previewImage(photo)}${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
-          </span>`).join(""),
-          newTiles = newPhotos.map((photo, i) => `
-          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="새 사진 ${i + 1}">
-            ${analyzing ? "" : `<button type="button" class="areg-ai-photo-del" data-ai-photo-del="${i}" aria-label="새 사진 삭제">${CLOSE_ICON_SM}</button>`}
-          </span>`).join(""),
-          total = photos.length + newPhotos.length,
-          add = `<button type="button" class="areg-photo-add" data-ai-photo-add aria-label="사진 추가" ${analyzing || total >= window.ASSET_PHOTO_MAX_COUNT ? "disabled" : ""}>+</button>`;
-        photosEl.innerHTML = existingTiles + newTiles + add, analyzeBtn.disabled = total === 0 || analyzing, photosEl.querySelectorAll("[data-ai-photo-del]").forEach(button => button.onclick = () => {
-          newPhotos.splice(+button.dataset.aiPhotoDel, 1), renderAiPhotos();
+          </span>`).concat(newPhotos.map((photo, i) => `
+          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="새 사진 ${i+1}">
+            ${previewImage(photo)}${loading ? "" : `<button type="button" class="areg-ai-photo-del" data-ai-photo-del="${i}" aria-label="새 사진 삭제">${CLOSE_ICON_SM}</button>`}
+          </span>`)).join("") + '<button type="button" class="areg-photo-add" data-ai-photo-add aria-label="사진 추가">+</button>';
+        photosEl.querySelectorAll("[data-ai-photo-del]").forEach(button => {
+          button.onclick = () => {
+            newPhotos.splice(Number(button.dataset.aiPhotoDel), 1);
+            renderPhotosArea();
+          };
         });
-        const addBtn = photosEl.querySelector("[data-ai-photo-add]");
-        addBtn && (addBtn.onclick = () => {
-          newPhotos.push(aiPhoto(newPhotos.length)), renderAiPhotos();
-        });
+        const add = photosEl.querySelector("[data-ai-photo-add]");
+        add.disabled = loading || count() >= window.ASSET_PHOTO_MAX_COUNT;
+        add.onclick = () => picker.click();
+        analyzeBtn.disabled = loading || !count();
+        const retry = stateEl.querySelector("[data-ai-retry]");
+        if (retry) retry.disabled = !count();
       }
+      picker.onchange = async () => {
+        const files = Array.from(picker.files);
+        picker.value = "";
+        if (!files.length || dialog.inert || state === "loading") return;
+        const simulateFailure = aiCases.active === "ai-upload-failed";
+        reading = true;
+        dialog.inert = true;
+        dialog.setAttribute("aria-busy","true");
+        window.PrototypeCases?.refresh();
+        try {
+          let {accepted, error} = await readPhotoBatch(files, window.ASSET_PHOTO_MAX_COUNT - count());
+          if (!aiBack.isConnected) return;
+          if (simulateFailure && accepted.length) error ||= "파일 업로드에 실패하였습니다.";
+          else newPhotos.push(...accepted);
+          renderPhotosArea();
+          if (error) toast(error);
+        } finally {
+          reading = false;
+          dialog.inert = false;
+          dialog.removeAttribute("aria-busy");
+          window.PrototypeCases?.refresh();
+        }
+      };
       function renderInitial() {
-        analyzing = !1, stateEl.innerHTML = "", analyzeBtn.hidden = !1, renderAiPhotos();
+        requestId++;
+        state = "ready";
+        aiCases.active = "";
+        stateEl.replaceChildren();
+        analyzeBtn.hidden = false;
+        renderPhotosArea();
       }
       function renderLoading() {
-        aiCases.active = '';
-        analyzing = !0, analyzeBtn.hidden = !0, stateEl.innerHTML = `
-          <div class="areg-ai-loading"><span class="areg-ai-spinner" aria-hidden="true"></span><b>AI가 자산 정보를 분석하고 있습니다.</b></div>`;
-        renderAiPhotos();
+        if (state === "loading" || !count() || dialog.inert) return;
+        requestId++;
+        state = "loading";
+        aiCases.active = "";
+        analyzeBtn.hidden = true;
+        stateEl.innerHTML = `<div class="areg-ai-loading"><span class="areg-ai-spinner" aria-hidden="true"></span>
+          <b role="status">AI가 자산 정보를 분석하고 있습니다.</b><button type="button" class="btn" data-ai-stop>취소</button></div>`;
+        stateEl.querySelector("[data-ai-stop]").onclick = () => {
+          renderInitial();
+          analyzeBtn.focus();
+        };
+        renderPhotosArea();
       }
       function renderFailure(kind) {
-        analyzing = !1, analyzeBtn.hidden = !0;
+        state = kind;
         const insufficient = kind === "insufficient";
-        stateEl.innerHTML = `
-          <div class="areg-ai-result is-error">
-            <b>${insufficient ? "AI가 자산 정보를 충분히 확인하지 못했습니다." : "AI 분석을 완료하지 못했습니다."}</b>
-            <p>${insufficient ? "다시 시도하거나 직접 입력해 주세요." : "잠시 후 다시 시도하거나 직접 입력해 주세요."}</p>
-            <p>직접 입력을 선택해도 첨부한 사진과 ${insufficient ? "확인된 정보는" : "확인된 정보가 있으면"} 유지됩니다.</p>
-          </div>
-          <div class="areg-ai-result-actions">
-            <button type="button" class="btn" data-ai-retry>다시 시도</button>
-            <button type="button" class="btn primary" data-ai-direct>직접 입력</button>
-          </div>`, stateEl.querySelector("[data-ai-retry]").onclick = renderLoading, stateEl.querySelector("[data-ai-direct]").onclick = () => {
-          aiBack.remove(), continueAiDirectly(insufficient ? mockAiDraft(!0) : {}, newPhotos);
-        }, renderAiPhotos();
+        stateEl.innerHTML = `<div class="areg-ai-result">
+          <b role="status">${insufficient ? "AI가 자산 정보를 충분히 확인하지 못했습니다." : "AI 분석을 완료하지 못했습니다."}</b>
+          <p>${insufficient ? "다시 시도하거나 직접 입력해 주세요.<br>직접 입력을 선택하면 첨부한 사진과 확인된 정보가 반영됩니다." : "잠시 후 다시 시도하거나 직접 입력해 주세요.<br>직접 입력을 선택하면 기존 값은 유지되고 새 사진만 추가됩니다."}</p>
+          <div class="areg-ai-result-actions"><button type="button" class="btn" data-ai-retry>다시 시도</button><button type="button" class="btn" data-ai-direct>직접 입력</button></div>
+        </div>`;
+        stateEl.querySelector("[data-ai-retry]").onclick = renderLoading;
+        stateEl.querySelector("[data-ai-direct]").onclick = () => {
+          continueAiDirectly(insufficient ? mockAiDraft(true) : null, newPhotos);
+          closeAi();
+        };
+        renderPhotosArea();
       }
-
-      const aiCaseItems = (rows, disabled = false) => rows.map(([id,label,reference,run]) => ({id,label,reference,run,disabled}));
+      function finishAnalysis(id, outcome) {
+        if (id !== requestId || state !== "loading" || dialog.inert || !aiBack.isConnected) return;
+        const category = recommendedCategory();
+        if (outcome !== "success" || !category) {
+          renderFailure(outcome === "error" ? "error" : "insufficient");
+          return;
+        }
+        applyAiResult(mockAiDraft(false), newPhotos, category);
+        closeAi();
+      }
+      function samplePhotos(number) {
+        if (dialog.inert || state === "loading") return;
+        newPhotos.splice(0, newPhotos.length, ...Array.from({length: Math.min(number, window.ASSET_PHOTO_MAX_COUNT - photos.length)}, (_, i) => aiPhoto(i)));
+        renderInitial();
+      }
       const aiCases = {
-        id:'dashboard-ai-input',root:aiBack,title:'AI로 입력',reference:'Web07',
-        summary:'사진을 준비하고 화면의 [분석하기]를 누르면 분석 결과 케이스가 표시됩니다.',
-        reset:()=>{newPhotos.splice(0);renderInitial();},
-        sections:()=>[
-          {title:'사진 첨부',items:aiCaseItems([
-            ['ai-no-photo','새로 첨부한 사진 없음','1번',()=>{newPhotos.splice(0);renderInitial();}],
-            ['ai-photo','새 사진 첨부','1번',()=>{newPhotos.splice(0,newPhotos.length,aiPhoto(0));renderInitial();}],
-            ['ai-limit','사진 상한 10장','1번',()=>{newPhotos.splice(0,newPhotos.length,...Array.from({length:Math.max(0,10-photos.length)},(_,i)=>aiPhoto(i)));renderInitial();}]
-          ],analyzing)},
-          ...(analyzing ? [{title:'분석 결과',items:aiCaseItems([
-            ['ai-success','분석 성공','Case 3-1',()=>{applyAiResult(mockAiDraft(!1),newPhotos,!0);aiBack.remove();}],
-            ['ai-insufficient','정보 부족','4번',()=>renderFailure('insufficient')],
-            ['ai-error','분석 오류','4번',()=>renderFailure('error')]
-          ])}] : [])
-        ]
+        id:"dashboard-ai-input", root:aiBack, title:"AI로 입력", reference:"Web07",
+        summary:() => aiCases.active === "ai-upload-failed" ? "[+]로 사진을 선택하면 업로드 실패를 재현합니다." : "사진을 준비하고 화면의 [분석]을 누른 뒤 분석 결과를 선택하세요.",
+        reset:() => { if (!dialog.inert) { newPhotos.length = 0; renderInitial(); } },
+        sections:() => {
+          const id = requestId;
+          const samples = [["ai-no-photo","새로 첨부한 사진 없음",0],["ai-photo","새 사진 첨부",1],["ai-limit","사진 상한 10장",window.ASSET_PHOTO_MAX_COUNT]];
+          const locked = state === "loading" || reading;
+          const photoCases = samples.map(([id,label,n]) => ({id,label,reference:"1번",disabled:locked,run:() => samplePhotos(n)}));
+          photoCases.push({id:"ai-upload-failed",label:"사진 업로드 실패",reference:"Web06 · Case 4-4",disabled:locked,run:() => photosEl.querySelector("[data-ai-photo-add]").focus()});
+          const sections = [{title:"사진 첨부", items:photoCases}];
+          if (state === "loading") {
+            const outcomes = [["ai-success","분석 성공","Case 3-1","success"],["ai-insufficient","정보 부족","Case 3-2","insufficient"],["ai-error","분석 오류","Case 3-3","error"]];
+            sections.push({title:"분석 결과",items:outcomes.map(([key,label,reference,outcome]) => ({id:key,label,reference,run:() => finishAnalysis(id,outcome)}))});
+          }
+          return sections;
+        }
       };
       window.PrototypeCases?.register(aiCases);
-      renderInitial(), analyzeBtn.onclick = renderLoading, aiBack.querySelector("[data-ai-cancel]").onclick = requestAiClose;
+      renderInitial();
+      analyzeBtn.onclick = renderLoading;
+      closeBtn.onclick = requestAiClose;
+      closeBtn.focus();
     }
 
     let registrationReview;

@@ -812,10 +812,11 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 
 /* 자산 등록의 AI 사진 입력. 2차 팝업에서 추가한 사진은 성공/직접 입력 전까지 부모 폼에 반영하지 않는다. */
 .areg-ai-back { z-index: 320; }
-.modal.areg-ai-modal { width: 400px; }
+.modal.areg-ai-modal { width: 500px; }
+.modal.areg-ai-modal > .body { padding: 0 24px 20px; }
 .areg-ai-modal [hidden] { display: none !important; }
 .areg-ai-head {
-  min-height: 55px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--line);
+  min-height: 64px; padding: 0 24px;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
 .modal .areg-ai-head h3 { padding: 0; border: 0; }
@@ -825,7 +826,7 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 }
 .areg-ai-close:hover { background: #f1f3f5; color: var(--text); }
 .areg-ai-close svg { width: 13px; height: 13px; }
-.areg-ai-guide { font-size: 13px; color: var(--text-sub); margin-bottom: 16px; }
+.areg-ai-guide { color: var(--text-sub); font-size: 14px; line-height: 22px; margin-bottom: 12px; }
 .areg-ai-photos { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; }
 .areg-ai-photo {
   position: relative; width: 52px; height: 52px; border-radius: 8px; flex-shrink: 0;
@@ -836,20 +837,26 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
   background: #1b1d1f; color: #fff; display: flex; align-items: center; justify-content: center;
 }
 .areg-ai-photo-del svg { width: 10px; height: 10px; }
+.areg-ai-foot { display: flex; justify-content: flex-end; padding: 16px 24px; border-top: 1px solid var(--line); }
 .areg-ai-state:empty { display: none; }
-.areg-ai-state { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.areg-ai-analyze { width: 100%; justify-content: center; margin-top: 20px; }
-.areg-ai-loading { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.areg-ai-loading b { font-size: 13px; }
-.areg-ai-spinner {
-  width: 20px; height: 20px; border: 2px solid var(--line-strong); border-top-color: var(--primary);
-  border-radius: 50%; animation: areg-ai-spin .8s linear infinite;
-}
+.areg-ai-state { flex: 1; }
+.areg-ai-modal .areg-photo-add:disabled { cursor: not-allowed; }
+.areg-ai-loading { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px; border-radius: 8px; background: var(--text); color: white; }
+.areg-ai-loading b, .areg-ai-result b { font-size: 14px; }
+.areg-ai-loading .btn { margin-left: auto; }
+.areg-ai-loading .btn, .areg-ai-result-actions .btn { height: 24px; padding: 0 6px; }
+.areg-ai-spinner { width: 16px; height: 16px; flex: none; border: 2px solid #ffffff55; border-top-color: white; border-radius: 50%; animation: areg-ai-spin .8s linear infinite; }
 @keyframes areg-ai-spin { to { transform: rotate(360deg); } }
-.areg-ai-test-actions, .areg-ai-result-actions { display: flex; gap: 8px; margin-top: 16px; }
-.areg-ai-result { display: flex; flex-direction: column; gap: 6px; }
-.areg-ai-result b { font-size: 13.5px; }
-.areg-ai-result p { font-size: 12.5px; color: var(--text-sub); }
+.areg-ai-result { position: relative; display: grid; gap: 4px; padding: 12px 12px 12px 36px; }
+.areg-ai-result, .areg-ai-exit .body p { background: #fff7dd; border-radius: 8px; }
+.areg-ai-result::before, .areg-ai-exit .body p::before { content: "⚠"; position: absolute; left: 12px; top: 10px; color: #836000; }
+.areg-ai-result p { font-size: 13px; line-height: 20px; color: var(--text-sub); }
+.areg-ai-result-actions { display: flex; gap: 6px; margin-top: 4px; }
+.modal.areg-ai-exit h3 { border: 0; padding: 24px 24px 0; }
+.modal.areg-ai-exit .body { padding: 16px 24px 24px; }
+.areg-ai-exit .body p { position: relative; padding: 12px 12px 12px 36px; font-size: 14px; }
+.modal.areg-ai-exit .foot { padding: 16px 24px; }
+.areg-ai-exit .foot .btn { height: 40px; min-width: 72px; justify-content: center; }
 
 /* 소분류 변경 모달 — 분류 관리 모달과 같은 대분류/소분류 트리를 라디오 단일선택으로 재구성 */
 .submove-group { margin-bottom: 16px; }
