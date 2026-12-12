@@ -2275,7 +2275,7 @@
       reset:()=>applyOverviewCase('default'),
       sections:[
         {title:'데이터·빈 상태',items:[item('default','기본 데이터','명세 5·6·14'),item('no-assets','등록된 자산 없음','Case 14-2'),item('no-results','검색 결과 없음','Case 14-3'),item('filter-chips','필터 적용·선택값 칩','명세 10'),item('many-rows','다수 데이터·페이지네이션','명세 16')]},
-        {title:'권한에 따른 표시',items:[item('state-only','조회·상태 관리 가능','추가·삭제 숨김 / 배정 가능'),item('view-only','조회만 가능','추가·배정·일괄 작업·삭제 숨김'),item('partial-view','일부 소분류만 조회 가능','조회 범위·통계·목록 축소'),item('no-view','조회 가능한 소분류 없음','Case 14-1'),item('private-expiry','유효기한 비공개·조회 제한','명세 6·14-2')]},
+        {title:'권한에 따른 표시',items:[item('state-only','조회·배정 및 상태 관리 가능','추가·삭제 숨김 / 배정 가능'),item('view-only','조회만 가능','추가·배정·일괄 작업·삭제 숨김'),item('partial-view','일부 소분류만 조회 가능','조회 범위·통계·목록 축소'),item('no-view','조회 가능한 소분류 없음','Case 14-1'),item('private-expiry','유효기한 비공개·조회 제한','명세 6·14-2')]},
         {title:'목록의 상태·정보 표현',items:[...Object.entries(STATUS_LABEL).map(([key,value])=>item(`status:${key}`,`${value[0]} 자산만 표시`,'명세 14-2 상태')),...[['valid','유효'],['soon','만료 예정'],['over','만료'],['none','미설정']].map(([key,label])=>item(`expiry:${key}`,`유효기한: ${label}`,'명세 6·14-2')),item('row-variants','사진 없음·태그 넘침·메모 유무','명세 14-2')]},
         {title:'선택·입력 상태',items:[item('selected-one','자산 1개 선택·부분 체크','명세 14-2·15'),item('selected-all','현재 페이지 전체 선택','명세 14-2·15'),item('search-focus','검색창 포커스·확장','명세 11')]}
       ]

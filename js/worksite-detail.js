@@ -101,7 +101,7 @@
       render();
     };
     window.PrototypeCases.fixture({id:'target-detail',title:'근무지 상세 > 자산',reference:'Web28',matches:()=>true,reset:()=>apply('default'),cases:[
-      ['default','기본 배정 목록','7번',()=>apply('default')],['empty','배정된 자산 없음','7번',()=>apply('empty')],['many','다수 자산·페이지네이션','12번',()=>apply('many')],['view','조회만 가능·행 관리 숨김','5·9번',()=>apply('view')],['state','상태 관리 가능·이동·반납','9번',()=>apply('state')],['inactive','비활성 대상·신규 배정 숨김','5번',()=>apply('inactive')]
+      ['default','기본 배정 목록','7번',()=>apply('default')],['empty','배정된 자산 없음','7번',()=>apply('empty')],['many','다수 자산·페이지네이션','12번',()=>apply('many')],['view','조회만 가능·행 관리 숨김','5·9번',()=>apply('view')],['state','배정 및 상태 관리 가능·이동·반납','9번',()=>apply('state')],['inactive','비활성 대상·신규 배정 숨김','5번',()=>apply('inactive')]
     ]});
   }
   window.WorksiteDetailScreen = {

@@ -893,7 +893,7 @@
         const cutCount = plan.cutVisible.length + plan.cutHidden, others = plan.move.filter(b => b.id !== a.id);
         area.querySelector("[data-tg-body]").innerHTML = mode === "all" ? `
           ${others.length ? `<div class="tg-sec"><div class="tg-sec-head">함께 ${verb}될 자산 <b>${others.length}</b>건</div><div class="link-list">${rows(others)}</div></div>` : ""}${kind === "return" ? '<p class="muted" style="margin-top:6px">반납 시 연결은 모두 해제됩니다.</p>' : ""}
-          ${cutCount ? `<div class="tg-sec"><div class="tg-sec-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">상태 관리 권한이 없습니다.</p><div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="muted">${kind === "return" ? "반납 시 연결은 모두 해제됩니다." : "이 자산에 연결된 자산들은 해제됩니다."}</p>`;
+          ${cutCount ? `<div class="tg-sec"><div class="tg-sec-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="muted">${kind === "return" ? "반납 시 연결은 모두 해제됩니다." : "이 자산에 연결된 자산들은 해제됩니다."}</p>`;
       };
       area.querySelectorAll('[name="tg-mode"]').forEach(r => r.onchange = () => { mode = r.value; draw(); });
       draw();
@@ -1384,7 +1384,7 @@
         const n=key==='links-many'?50:3;
         // Access is selected independently above; linked fixtures preserve it.
         for(let i=0;i<n;i++){
-          const b=C.clone(a);b.id='DESIGN-LINK-'+i;b.assetNo='DESIGN-LINK-'+String(i+1).padStart(3,'0');b.product=['함께 처리할 자산','상태 관리 불가 자산','조회 불가 자산'][i%3];b._activityLog=[];
+          const b=C.clone(a);b.id='DESIGN-LINK-'+i;b.assetNo='DESIGN-LINK-'+String(i+1).padStart(3,'0');b.product=['함께 처리할 자산','배정 및 상태 관리 불가 자산','조회 불가 자산'][i%3];b._activityLog=[];
           if(key==='links-mixed'&&i>0){b.sub='디자인 권한 '+i;D.categories.push({...C.clone(D.categories.find(c=>c.group===a.group&&c.sub===a.sub)),sub:b.sub,view:i===2?'관리자만':'회사의 모든 구성원',assign:'관리자만',edit:'관리자만'});}
           assets.push(b);D.links.push([a.id,b.id]);
         }

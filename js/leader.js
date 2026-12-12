@@ -511,7 +511,7 @@
   }
   function addDraftValid(draft) {
     const cat = addCategory(draft);
-    if (!cat || !catViewPermission(cat) || !draft.product.trim() || draft.nameDupKey || window.AssetExtra.visible(cat,"expiry") && parseAddExpiry(draft.expiry) === null) return !1;
+    if (!cat || !catViewPermission(cat) || !window.AssetProducts.matches(draft.productId, draft.product, cat) || draft.nameDupKey || window.AssetExtra.visible(cat,"expiry") && parseAddExpiry(draft.expiry) === null) return !1;
     if (draft.editingId) {
       const asset = assets.find(a => a.id === draft.editingId);
       if (!asset || !canEditInfo(asset) || asset.type !== cat.type) return !1;
@@ -526,8 +526,8 @@
       ${opts.hint ? `<p class="hint">${esc(opts.hint)}</p>` : ""}${opts.error ? `<p class="field-err" data-add-error hidden>${opts.error}</p>` : ""}</div>`;
   }
   function addProductFieldHtml(draft) {
-    return `<div class="mapp-add-field"><label for="mapp-add-product">품목명 <span class="req">*</span></label>
-      <div class="mapp-add-input-wrap"><input id="mapp-add-product" data-add-field="product" type="text" maxlength="50" value="${esc(draft.product)}" placeholder="입력" autocomplete="off" aria-describedby="mapp-add-product-error">
+    return `<div class="mapp-add-field"><div class="mapp-add-field-label"><label for="mapp-add-product">품목명 <span class="req">*</span></label>${hasAssetManagePermission() ? '<button type="button" data-mobile-manage-products>품목 관리</button>' : ''}</div>
+      <div class="mapp-add-input-wrap"><input id="mapp-add-product" data-add-field="product" type="text" maxlength="50" value="${esc(draft.product)}" placeholder="검색" autocomplete="off" aria-describedby="mapp-add-product-error">
         <div class="mapp-add-suggest" data-add-product-menu hidden></div></div>
       <p id="mapp-add-product-error" class="field-err" data-add-product-error hidden>동일한 명칭이 이미 등록되어 있습니다.</p></div>`;
   }
@@ -1099,6 +1099,7 @@
         sub: a.sub
       }),
       editingId: a.id,
+      productId: a.productId,
       registrationCurrency: a.registrationCurrency,
       extraValues:{...(a.extraValues||{})},
       product: a.product,
@@ -2293,10 +2294,16 @@
           },
           renderProductMenu2 = function () {
             if(productInput.readOnly)return;
-            const query = productInput.value.trim().toLowerCase(),
-              options = query ? productNames.filter(name => name.toLowerCase().includes(query)) : productNames;
-            productMenu.innerHTML = options.map(name => `<button type="button" data-add-product-pick="${esc(name)}">${esc(name)}</button>`).join(""), productMenu.hidden = !options.length, productMenu.querySelectorAll("[data-add-product-pick]").forEach(button => button.onclick = () => {
-              productInput.value = button.dataset.addProductPick, draft.product = productInput.value, productMenu.hidden = !0, updateAddValidity2();
+            const options = window.AssetProducts.search(productInput.value, addCategory(draft));
+            productMenu.innerHTML = options.map(p => `<button type="button" data-add-product-pick="${esc(p.id)}">${esc(p.name)}</button>`).join("") || '<div class="mapp-add-suggest-empty">검색 결과가 없습니다.</div>';
+            productMenu.hidden = false;
+            productMenu.querySelectorAll("button").forEach((button,i) => button.onclick = () => {
+              syncAddDraft2();
+              const picked = options[i];
+              draft.category = `${picked.group}|${picked.sub}`;
+              draft.productId = picked.id;
+              draft.product = picked.name;
+              draw();
             });
           },
           renderSelectedTags2 = function () {
@@ -2347,9 +2354,25 @@
         });
         const productInput = field("product"),
           productMenu = root.querySelector("[data-add-product-menu]"),
-          currentCat = addCategory(draft),
-          productNames = currentCat ? window.AssetProducts.list(currentCat.group,currentCat.sub).map(p=>p.name) : [];
-        productInput.addEventListener("focus", renderProductMenu2), productInput.addEventListener("input", renderProductMenu2), productInput.addEventListener("blur", () => setTimeout(() => {
+          manageProducts = root.querySelector('[data-mobile-manage-products]');
+        if (manageProducts) manageProducts.onclick = () => {
+          syncAddDraft2();
+          window.openAssetProductManageModal(() => {
+            if (draft.productId) {
+              const current = window.AssetProducts.byId(draft.productId);
+              draft.product = current && !current.deleted ? current.name : '';
+              if (!draft.product) draft.productId = null;
+            }
+            draw();
+          }, addCategory(draft));
+        };
+        productInput.addEventListener("focus", renderProductMenu2);
+        productInput.addEventListener("input", () => {
+          draft.productId = null;
+          updateAddValidity2();
+          renderProductMenu2();
+        });
+        productInput.addEventListener("blur", () => setTimeout(() => {
           productMenu.hidden = !0;
         }, 120));
         const tagSearch = root.querySelector("[data-add-tag-search]"),
@@ -2464,7 +2487,7 @@
           }), root.querySelector("[data-add-category-empty]").hidden = shown > 0;
         }), [...root.querySelectorAll("[data-add-category-pick]")].forEach(row => row.onclick = () => {
           const previous = state.addDraft,
-            product = previous.product,
+            changed = previous.category !== row.dataset.addCategoryPick,
             category = addCategory({
               category: row.dataset.addCategoryPick
             });
@@ -2488,9 +2511,13 @@
                 state.addDraft = cache.has(row.dataset.addCategoryPick)
                   ? copyCategoryDraft(cache.get(row.dataset.addCategoryPick))
                   : emptyAddDraft(category);
-                state.addDraft.product = product;
+
                 state.addDraft._categoryDrafts = cache;
               }
+            }
+            if (changed) {
+              state.addDraft.productId = null;
+              state.addDraft.product = '';
             }
             state.screen = "asset-add", draw();
           }
