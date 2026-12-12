@@ -240,6 +240,8 @@
   }
   function thumb(a) {
     const ph = window.assetPhotos(a);
+    const primary = ph[a._primary || 0];
+    if (primary?.src) return '<span class="thumb"><img class="areg-photo-preview" src="' + bulkEsc(primary.src) + '" alt=""></span>';
     return ph.length ? `<span class="thumb" style="background:${ph[a._primary || 0].color}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg></span>` : '<span class="thumb empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 4-4 5 4"/></svg></span>';
   }
   function prodCell(a) {

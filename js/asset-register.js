@@ -256,10 +256,10 @@
       back.querySelector("[data-cp-apply]").disabled || (back.remove(), onApply(selected));
     }, back;
   }
-  const TODAY = /* @__PURE__ */new Date("2026-09-04");
   function todayStr() {
-    const p = n => String(n).padStart(2, "0");
-    return `${TODAY.getFullYear()}-${p(TODAY.getMonth() + 1)}-${p(TODAY.getDate())}`;
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric", month: "2-digit", day: "2-digit", timeZone: window.AssetPrototypeActor.timeZone
+    }).format(new Date());
   }
   function openCategoryMoveModal(categories, currentGroup, currentSub, currentType, onApply) {
     let picked = {
@@ -430,10 +430,11 @@
             <div class="field" id="areg-photo-field">
               <label>사진</label>
               <div class="areg-photo-row" id="areg-photo-row"></div>
+              <input type="file" data-photo-files hidden multiple accept=".jpg,.jpeg,.png,image/jpeg,image/png">
             </div>
             <div class="field" id="areg-assetno"><label>고유관리번호${opts.asset ? ' <span class="req">*</span>' : ""}</label><input type="text" id="areg-assetno-input" placeholder="입력" maxlength="30">
               ${opts.asset ? "" : `<p class="hint">${window.ASSET_NUMBER_GUIDE}</p>`}
-              <p class="field-err" data-assetno-err hidden>동일한 명칭이 존재합니다.</p>
+              <p class="field-err" data-assetno-err hidden>이미 등록된 번호입니다.</p>
             </div>
             <div class="field" id="areg-expiry-field"><label>유효기한</label>${dateFieldHtml()}
               <p class="field-err" data-date-err hidden>유효한 날짜가 아닙니다.</p>
@@ -452,12 +453,12 @@
             <div class="field" id="areg-serial-field"><label>S/N</label><input type="text" id="areg-serial-input" placeholder="입력" maxlength="40"></div>
             <div class="field" id="areg-imei-field"><label>IMEI</label><input type="text" id="areg-imei-input" placeholder="입력" maxlength="40"></div>
             <div class="field" id="areg-manufactured-field"><label>제조연월</label>${monthFieldHtml()}
-              <p class="field-err" data-date-err hidden>유효한 날짜가 아닙니다.</p>
+              <p class="field-err" data-date-err hidden>유효한 연월이 아닙니다.</p>
             </div>
             <div class="field" id="areg-purchasedate-field"><label>구매연월</label>${monthFieldHtml()}
-              <p class="field-err" data-date-err hidden>유효한 날짜가 아닙니다.</p>
+              <p class="field-err" data-date-err hidden>유효한 연월이 아닙니다.</p>
             </div>
-            <div class="field" id="areg-purchaseprice-field"><label>구매가격 (<span data-price-currency>${opts.asset?.registrationCurrency || window.CLIENT_CURRENCY}</span>)</label><input type="text" inputmode="decimal" id="areg-purchaseprice-input" placeholder="입력" maxlength="21"></div>
+            <div class="field" id="areg-purchaseprice-field"><label>구매가격${opts.asset ? " (" + (opts.asset.registrationCurrency || window.CLIENT_CURRENCY) + ")" : ""}</label><input type="text" inputmode="decimal" id="areg-purchaseprice-input" placeholder="입력" maxlength="21"></div>
             <div class="field" id="areg-note-field"><label>메모</label><textarea id="areg-note-input" placeholder="입력" maxlength="500"></textarea></div>
           </div>
         </div>
@@ -659,7 +660,7 @@
  serialField.style.display='none';imeiField.style.display='none';
  const rows=[['expiry',expiryField],['manufactured',manufacturedField],['purchaseDate',purchaseDateField],['purchasePrice',purchasePriceField]];
  let section=back.querySelector('[data-extra-section]');
- if(!section){section=document.createElement('section');section.className='extra-info-section';section.dataset.extraSection='';section.innerHTML='<h4>추가 정보</h4><div data-custom-inputs></div>';rightCol.appendChild(section);}
+ if(!section){section=document.createElement('section');section.className='extra-info-section';section.dataset.extraSection='';section.innerHTML=(opts.asset ? '<h4>추가 정보</h4>' : '') + '<div data-custom-inputs></div>';rightCol.appendChild(section);}
  // 기본 정보의 마지막은 메모. 날짜·가격은 기본 정보로 유지한다.
  for(const [id,field] of rows){field.style.display=!cat||window.AssetExtra.visible(cat,id,manage)?'':'none';field.querySelectorAll('input,button').forEach(el=>el.disabled=false);rightCol.insertBefore(field,noteField);}
  rightCol.insertBefore(tagFieldEl,expiryField);
@@ -786,10 +787,66 @@
     }), document.addEventListener("click", e => {
       menu && !menu.contains(e.target) && e.target !== tagInput && closeMenu();
     });
+    const photoInput = back.querySelector("[data-photo-files]");
+    function previewImage(photo) {
+      return photo.src ? '<img class="areg-photo-preview" src="' + window.AssetExtra.esc(photo.src) + '" alt="">' : "";
+    }
+    async function readPhoto(file) {
+      const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
+      const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => signature[i] === byte);
+      if (!jpeg && !png) throw new Error("Unsupported image");
+      const src = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(new Blob([file], {type: jpeg ? "image/jpeg" : "image/png"}));
+      });
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const time = new Date().toLocaleTimeString("en-GB", {
+        timeZone: window.AssetPrototypeActor.timeZone, hour: "2-digit", minute: "2-digit"
+      });
+      return {id: window.assetPhotoId(), src, color: PHOTO_COLORS[0], at: todayStr() + " " + time, by: "dana"};
+    }
+    photoInput.onchange = async () => {
+      const files = Array.from(photoInput.files);
+      photoInput.value = "";
+      if (!files.length || modalEl.inert) return;
+      const remaining = window.ASSET_PHOTO_MAX_COUNT - photos.length;
+      const selected = files.slice(0, remaining);
+      const withinSize = selected.filter(file => file.size <= 20 * 1024 * 1024);
+      let error = files.length > remaining ? "파일은 최대 10개까지 첨부할 수 있습니다." :
+        withinSize.length < selected.length ? "20MB 이하의 jpg, jpeg, png 파일만 업로드할 수 있습니다." : "";
+      modalEl.inert = true;
+      modalEl.setAttribute("aria-busy", "true");
+      const simulateFailure = registrationReview?.active === "photo-upload-failed";
+      const draftPhotos = photos;
+      const category = catValue;
+      try {
+        const accepted = [];
+        for (const file of withinSize) {
+          try {
+            accepted.push(await readPhoto(file));
+          } catch {
+            error ||= "지원되지 않는 파일 형식이거나 파일이 손상되어 불러올 수 없습니다.";
+          }
+        }
+        if (!back.isConnected || photos !== draftPhotos || catValue !== category) return;
+        if (simulateFailure && accepted.length) error ||= "파일 업로드에 실패하였습니다.";
+        else photos.push(...accepted.slice(0, window.ASSET_PHOTO_MAX_COUNT - photos.length));
+        renderPhotos();
+        if (error) toast(error);
+      } finally {
+        modalEl.inert = false;
+        modalEl.removeAttribute("aria-busy");
+      }
+    };
     function renderPhotos() {
       const tiles = photos.map((p, i) => `
         <button type="button" class="areg-photo-tile${i === primaryIdx ? " primary" : ""}" data-photo-i="${i}" style="background:${p.color}" aria-label="사진 ${i + 1}${i === primaryIdx ? " (대표)" : ""}">
-          ${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
+          ${previewImage(p)}${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
           <span class="areg-photo-del" data-photo-del="${i}" aria-label="삭제">${CLOSE_ICON_SM}</span>
         </button>`).join(""),
         addTile = `<button type="button" class="areg-photo-add" id="areg-photo-add-btn" aria-label="사진 추가" ${photos.length >= window.ASSET_PHOTO_MAX_COUNT ? "disabled" : ""}>+</button>`;
@@ -801,14 +858,8 @@
         photos.splice(i, 1), !photos.length || primaryIdx === i ? primaryIdx = 0 : primaryIdx > i && (primaryIdx -= 1), renderPhotos();
       });
       const addBtn = photoRow.querySelector("#areg-photo-add-btn");
-      addBtn && (addBtn.onclick = () => {
-        photos.push({
-          id: window.assetPhotoId(),
-          color: PHOTO_COLORS[photos.length % PHOTO_COLORS.length],
-          at: `${todayStr()} 00:00`,
-          by: "dana"
-        }), photos.length === 1 && (primaryIdx = 0), renderPhotos();
-      }), checkValid();
+      addBtn.onclick = () => photoInput.click();
+      checkValid();
     }
     renderPhotos();
     function aiPhoto(offset) {
@@ -925,7 +976,7 @@
       function renderAiPhotos() {
         const existingTiles = photos.map((photo, i) => `
           <span class="areg-ai-photo" style="background:${photo.color}" aria-label="사진 ${i + 1}">
-            ${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
+            ${previewImage(photo)}${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
           </span>`).join(""),
           newTiles = newPhotos.map((photo, i) => `
           <span class="areg-ai-photo" style="background:${photo.color}" aria-label="새 사진 ${i + 1}">
@@ -1003,6 +1054,7 @@
         ['duplicate-on-save','기존 고유관리번호 입력·저장 검증 대기',opts.asset?'13번':'14번',()=>{fill();assetNoInput.value=window.DATA.assets.find(a=>a!==opts.asset&&!a.deleted_at)?.assetNo||'';checkValid();}]
       ];
       if (!opts.asset) {
+        cases.push(['photo-upload-failed','사진 선택 후 업로드 실패','Case 4-4',()=>{}]);
         cases.push(['save-response-lost','고유관리번호 미입력 · 저장 시 응답 유실','Case 14-6',() => {
           fill();
           assetNoInput.value = '';
