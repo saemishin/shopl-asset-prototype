@@ -26,6 +26,7 @@
   }
   function toast(msg) {
     const t = document.createElement("div");
+    t.setAttribute("role", "status");
     t.textContent = msg, t.style.cssText = "position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:300;box-shadow:0 8px 24px rgba(0,0,0,.25)", document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
   const CLOSE_ICON_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -205,7 +206,7 @@
     const back = document.createElement("div");
     back.className = "modal-back", back.innerHTML = `
       <div class="modal sm">
-        <h3>분류</h3>
+        <h3>분류 선택</h3>
         <div class="body">
           <input type="text" class="picker-search" data-cp-search placeholder="검색" autocomplete="off">
           <div class="catpick-list" data-cp-list></div>
@@ -260,68 +261,6 @@
     return new Intl.DateTimeFormat("en-CA", {
       year: "numeric", month: "2-digit", day: "2-digit", timeZone: window.AssetPrototypeActor.timeZone
     }).format(new Date());
-  }
-  function openCategoryMoveModal(categories, currentGroup, currentSub, currentType, onApply) {
-    let picked = {
-        group: currentGroup,
-        sub: currentSub
-      },
-      query = "";
-    const groupMap = {},
-      order = [];
-    categories.forEach(c => {
-      groupMap[c.group] || (groupMap[c.group] = [], order.push(c.group)), groupMap[c.group].push(c);
-    });
-    const groups = order.map(group => ({
-        group,
-        subs: groupMap[group]
-      })),
-      back = document.createElement("div");
-    back.className = "modal-back", back.innerHTML = `
-      <div class="modal picker-modal">
-        <h3>분류</h3>
-        <div class="body" style="display:flex;flex-direction:column;max-height:60vh">
-          <input type="text" class="picker-search" data-move-search placeholder="검색" autocomplete="off">
-          <div data-body style="flex:1;min-height:0;overflow-y:auto;margin-top:8px"></div>
-        </div>
-        <div class="foot">
-          <button type="button" class="btn" data-cancel>취소</button>
-          <button type="button" class="btn primary" data-apply>적용</button>
-        </div>
-      </div>`, document.body.appendChild(back);
-    const body = back.querySelector("[data-body]"),
-      applyBtn = back.querySelector("[data-apply]"),
-      searchInput = back.querySelector("[data-move-search]");
-    function draw() {
-      const q = query.trim().toLowerCase(),
-        html = groups.map(g => {
-          const groupMatches = !q || g.group.toLowerCase().includes(q),
-            subs = g.subs.filter(c => groupMatches || c.sub.toLowerCase().includes(q));
-          return subs.length ? `
-        <div class="submove-group">
-          <div class="submove-group-name">${g.group}</div>
-          ${subs.map(c => {
-            const checked = picked && picked.group === g.group && picked.sub === c.sub;
-            return `
-            <label class="radio-row">
-              <input type="radio" name="catmove" data-group="${g.group}" data-sub="${c.sub}"${checked ? " checked" : ""}>
-              <span>${c.sub}</span>
-            </label>`;
-          }).join("")}
-        </div>` : "";
-        }).join("");
-      body.innerHTML = html || '<p class="tag-manage-empty">결과가 없습니다.</p>', body.querySelectorAll('input[name="catmove"]').forEach(r => r.onchange = () => {
-        picked = {
-          group: r.dataset.group,
-          sub: r.dataset.sub
-        }, applyBtn.disabled = !1;
-      }), applyBtn.disabled = !picked;
-    }
-    draw(), searchInput.addEventListener("input", () => {
-      query = searchInput.value, draw();
-    }), back.querySelector("[data-cancel]").onclick = () => back.remove(), applyBtn.onclick = () => {
-      picked && (back.remove(), onApply(picked));
-    };
   }
   window.openAssetAddModal = function (opts) {
     opts = opts || {};
@@ -458,7 +397,7 @@
             <div class="field" id="areg-purchasedate-field"><label>구매연월</label>${monthFieldHtml()}
               <p class="field-err" data-date-err hidden>유효한 연월이 아닙니다.</p>
             </div>
-            <div class="field" id="areg-purchaseprice-field"><label>구매가격${opts.asset ? " (" + (opts.asset.registrationCurrency || window.CLIENT_CURRENCY) + ")" : ""}</label><input type="text" inputmode="decimal" id="areg-purchaseprice-input" placeholder="입력" maxlength="21"></div>
+            <div class="field" id="areg-purchaseprice-field"><label>구매가격</label><input type="text" inputmode="decimal" id="areg-purchaseprice-input" placeholder="입력" maxlength="21"></div>
             <div class="field" id="areg-note-field"><label>메모</label><textarea id="areg-note-input" placeholder="입력" maxlength="500"></textarea></div>
           </div>
         </div>
@@ -500,7 +439,7 @@
       getManufactured = wireMonthField(manufacturedField, todayStr()),
       getPurchaseDate = wireMonthField(purchaseDateField, todayStr());
     function assetNoDup(v) {
-      return v ? (window.DATA.assets || []).some(a => a !== opts.asset && !a.deleted_at && a.assetNo && a.assetNo === v) : !1;
+      return v ? (window.DATA.assets || []).some(a => a.id !== opts.asset?.id && !a.deleted_at && a.assetNo && a.assetNo === v) : !1;
     }
     function dateFieldValid(fieldEl, getValue) {
       if (fieldEl.style.display === "none") return !0;
@@ -515,7 +454,8 @@
       return {
         category: catValue,
         extraValues:window.AssetExtra.readInputs(back),
-        name: nameInput.value.trim(),
+        productId: selectedProductId,
+        search: selectedProductId ? "" : nameInput.value.trim(),
         assetNo: assetNoInput.value.trim(),
         expiry: dateValue(expiryField, getExpiry),
         manufactured: dateValue(manufacturedField, getManufactured),
@@ -609,6 +549,8 @@
           nameInput.value = p && !p.deleted ? p.name : '';
           if (!nameInput.value) selectedProductId = null;
         }
+        // A saved rename belongs to the catalog. The same product ID is still selected.
+        if (opts.asset) opts.onRefresh?.();
         checkValid();
         nameInput.focus();
       }, findCat(catValue));
@@ -661,7 +603,7 @@
  serialField.style.display='none';imeiField.style.display='none';
  const rows=[['expiry',expiryField],['manufactured',manufacturedField],['purchaseDate',purchaseDateField],['purchasePrice',purchasePriceField]];
  let section=back.querySelector('[data-extra-section]');
- if(!section){section=document.createElement('section');section.className='extra-info-section';section.dataset.extraSection='';section.innerHTML=(opts.asset ? '<h4>추가 정보</h4>' : '') + '<div data-custom-inputs></div>';rightCol.appendChild(section);}
+ if(!section){section=document.createElement('section');section.className='extra-info-section';section.dataset.extraSection='';section.innerHTML='<div data-custom-inputs></div>';rightCol.appendChild(section);}
  // 기본 정보의 마지막은 메모. 날짜·가격은 기본 정보로 유지한다.
  for(const [id,field] of rows){field.style.display=!cat||window.AssetExtra.visible(cat,id,manage)?'':'none';field.querySelectorAll('input,button').forEach(el=>el.disabled=false);rightCol.insertBefore(field,noteField);}
  rightCol.insertBefore(tagFieldEl,expiryField);
@@ -743,7 +685,7 @@
     }
     catWrap.addEventListener("click", () => {
       if(opts.asset&&!hasAssetManagePermission())return;
-      opts.asset ? openCategoryMoveModal(categories, opts.asset.group, opts.asset.sub, opts.asset.type, v => selectCat(`${v.group}|${v.sub}`)) : openCategoryPickModal(categories, catValue, v => selectCat(v));
+      openCategoryPickModal(categories, catValue, selectCat);
     }), renderCatDisplay(), applyFieldVisibility();
     const tagWrap = back.querySelector("#areg-tagwrap"),
       tagInput = tagWrap.querySelector("[data-taginput]"),
@@ -1146,6 +1088,51 @@
       closeBtn.focus();
     }
 
+    function lostFieldAccess(cat) {
+      const draft = editValues();
+      const fixed = [
+        ["expiry", expiryField], ["manufactured", manufacturedField],
+        ["purchaseDate", purchaseDateField], ["price", purchasePriceField]
+      ];
+      // Fields hidden by a deliberate category change are preserved, not submitted.
+      return fixed.some(([key, field]) => fieldIsShown(field) &&
+        draft[key] !== initialEditValues[key] && !window.AssetExtra.visible(cat, key)) ||
+        Object.entries(draft.extraValues).some(([key, value]) =>
+          value !== (initialEditValues.extraValues[key] ?? opts.asset.extraValues?.[key] ?? "") &&
+          !window.AssetExtra.visible(cat, key));
+    }
+
+    // Web09 uses the same form as Web06, but rechecks the live asset before committing the draft.
+    function currentEditTarget() {
+      const asset = window.DATA.assets.find(a => a.id === opts.asset.id);
+      const scenario = registrationReview?.active;
+      const missing = !asset || asset.deleted_at || scenario === "edit-deleted";
+      if (missing || !window.AssetAccess.canView(asset) || scenario === "edit-view-lost") {
+        back.remove();
+        opts.onUnavailable?.(missing ? "deleted" : "view");
+        return null;
+      }
+      const cat = window.DATA.categories.find(c => !c.deleted && !c.deleted_at && catValue === `${c.group}|${c.sub}`);
+      const managerRequired = catValue !== `${asset.group}|${asset.sub}` ||
+        nameInput.value.trim() !== asset.product || assetNoInput.value.trim() !== asset.assetNo;
+      const lostAccess = !window.AssetAccess.canInfo(asset) ||
+        (!hasAssetManagePermission() && managerRequired);
+      if (!cat || lostAccess || lostFieldAccess(cat) || scenario === "edit-permission-lost" || scenario === "edit-disposed" ||
+          (scenario === "edit-category-removed" && catValue !== initialEditValues.category)) {
+        back.remove();
+        opts.onRefresh?.(scenario);
+        toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+        return null;
+      }
+      if (scenario === "edit-system-error") {
+        registrationReview.active = "";
+        window.PrototypeCases?.refresh();
+        toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+        return null;
+      }
+      return { asset, cat };
+    }
+
     let registrationReview;
     if(window.DashboardCases){
       const samplePhoto=i=>({id:'design-photo-'+i,color:['#d8e7ff','#ffe6d5','#def4e5'][i%3],at:'2026-09-01 10:00',by:'dana'});
@@ -1157,17 +1144,47 @@
         ['photos-none','사진 미첨부',opts.asset?'3번':'4번',()=>{photos.splice(0);primaryIdx=0;renderPhotos();}],
         ['photos-full','사진 10장·추가 비활성',opts.asset?'3번':'4번',()=>{photos.splice(0,photos.length,...Array.from({length:10},(_,i)=>samplePhoto(i)));primaryIdx=0;renderPhotos();}],
         ['tags-full','태그 10개 선택',opts.asset?'5번':'6번',()=>{tags.splice(0,tags.length,...(window.DATA.tags||[]).slice(0,10));renderChips();checkValid();}],
-        ['duplicate-on-save','기존 고유관리번호 입력·저장 검증 대기',opts.asset?'13번':'14번',()=>{fill();assetNoInput.value=window.DATA.assets.find(a=>a!==opts.asset&&!a.deleted_at)?.assetNo||'';checkValid();}]
+        ['duplicate-on-save','기존 고유관리번호 입력·저장 검증 대기',opts.asset?'Case 13-2':'Case 14-2',()=>{if(!opts.asset)fill();assetNoInput.value=window.DATA.assets.find(a=>a.id!==opts.asset?.id&&!a.deleted_at&&a.assetNo)?.assetNo||'';checkValid();}]
       ];
-      if (!opts.asset) {
-        cases.push(['photo-upload-failed','사진 선택 후 업로드 실패','Case 4-4',()=>{}]);
+      cases.push(['photo-upload-failed','사진 선택 후 업로드 실패','Web06 · Case 4-4',()=>{}]);
+      if (opts.asset) {
+        const prepareEdit = () => {
+          if (editDirty()) return;
+          if (photos.length > 1) {
+            primaryIdx = (primaryIdx + 1) % photos.length;
+            renderPhotos();
+          } else {
+            if (tags.length) tags.pop();
+            else if (window.DATA.tags?.length) tags.push(window.DATA.tags[0]);
+            renderChips();
+          }
+          checkValid();
+        };
+        cases.push(
+          ['edit-permission-lost','저장 시 수정 권한 상실','Case 13-3',prepareEdit],
+          ['edit-deleted','저장 시 자산 삭제','Case 13-5',prepareEdit],
+          ['edit-view-lost','저장 시 조회 권한 상실','Web 공통05 · Case 1-2',prepareEdit],
+          ['edit-disposed','저장 시 자산 폐기','Case 13-6',prepareEdit],
+          ['edit-system-error','첫 저장 실패 후 재시도','Case 13-7',prepareEdit]
+        );
+        if (hasAssetManagePermission()) {
+          cases.push(['edit-category-removed','저장 시 이동할 소분류 삭제','Case 13-4',()=>{
+            const product = window.AssetProducts.search('').find(p => `${p.group}|${p.sub}` !== initialEditValues.category);
+            if (product) pickProduct(product);
+          }]);
+        }
+      } else {
         cases.push(['save-response-lost','고유관리번호 미입력 · 저장 시 응답 유실','Case 14-6',() => {
           fill();
           assetNoInput.value = '';
           checkValid();
         }]);
       }
-      window.DashboardCases.attach(back,{reference:ref,cases});
+      const managerOnly = new Set(['product-no-result','form-minimum','duplicate-on-save']);
+      window.DashboardCases.attach(back, {
+        reference: ref,
+        cases: hasAssetManagePermission() ? cases : cases.filter(([id]) => !managerOnly.has(id))
+      });
       registrationReview = window.DashboardCases.modal(back);
     }
     const aiInputBtn = back.querySelector("[data-ai-input]");
@@ -1186,13 +1203,22 @@
           const r = renamed.find(rn => rn.from === tags[i]);
           r && (tags[i] = r.to, changed = !0);
         }
-        initialEditValues && (initialEditValues.tags = [...(opts.asset.labels || [])].sort()), changed && renderChips(), checkValid();
+        if (initialEditValues) {
+          initialEditValues.tags = [...(opts.asset.labels || [])].sort();
+          if (changed) opts.onRefresh?.();
+        }
+        if (changed) renderChips();
+        checkValid();
       });
     }, saveBtn.addEventListener("click", () => {
-      if (checkValid(), !saveBtn.disabled) if (closeMenu(), opts.asset) {
-        const asset = opts.asset;
-        if(!window.AssetAccess.canInfo(asset)){toast('자산 관리 권한이 없습니다.');return;}
-        if(!hasAssetManagePermission() && (catValue!==`${asset.group}|${asset.sub}` || nameInput.value.trim()!==asset.product || assetNoInput.value.trim()!==asset.assetNo)){toast('자산 관리 권한이 없습니다.');return;}
+      closeMenu();
+      closeProdMenu();
+      const target = opts.asset ? currentEditTarget() : null;
+      if (opts.asset && !target) return;
+      checkValid();
+      if (saveBtn.disabled) return;
+      if (opts.asset) {
+        const { asset, cat } = target;
         if(assetNoDup(assetNoInput.value.trim())) {
           savedNumberError = assetNoInput.value.trim();
           checkValid();
@@ -1205,8 +1231,7 @@
               before,
               after
             });
-          },
-          cat = findCat(catValue);
+          };
         if (cat && (cat.group !== asset.group || cat.sub !== asset.sub)) {
           const before = `${asset.group} › ${asset.sub}`,
             after = `${cat.group} › ${cat.sub}`;
@@ -1214,7 +1239,7 @@
         }
         const dateFmt = d => d ? window.fmtDate(d) : "",
           setIf = (script, key, val, format) => {
-            if (key === "price" ? window.normalizePurchasePrice(asset[key]) === window.normalizePurchasePrice(val) : asset[key] === val) return;
+            if (key === "price" ? window.normalizePurchasePrice(asset[key]) === window.normalizePurchasePrice(val) : (asset[key] ?? "") === (val ?? "")) return;
             const setting=key==="price"?"purchasePrice":key;
             if(!window.AssetAccess.canField(asset,setting) || (window.AssetExtra.fixed.some(f=>f.id===setting) && !window.AssetExtra.enabled(cat,setting)))return;
             const fmt = format || (v => v || "");
@@ -1222,16 +1247,30 @@
           };
         setIf("품목명 수정", "product", nameInput.value.trim()), setIf("고유관리번호 수정", "assetNo", assetNoInput.value.trim());
         const newTags = [...tags];
-        window.AssetAccess.canField(asset,"tags") && JSON.stringify(newTags) !== JSON.stringify(asset.labels || []) && (logChange("태그 수정", (asset.labels || []).join(", "), newTags.join(", ")), asset.labels = newTags);
-        const expiry = getExpiry();
-        expiry !== null && setIf("유효기한 변경", "expiry", expiry || void 0, dateFmt);
-        const monthFmt = d => d ? window.fmtMonth(d) : "",
-          manufactured = getManufactured();
-        fieldIsShown(manufacturedField) && manufactured !== null && (manufactured || "").slice(0, 7) !== (asset.manufactured || "").slice(0, 7) && (logChange("제조연월 변경", monthFmt(asset.manufactured), monthFmt(manufactured)), asset.manufactured = manufactured || void 0);
-        const purchaseDate = getPurchaseDate();
-        fieldIsShown(purchaseDateField) && purchaseDate !== null && (purchaseDate || "").slice(0, 7) !== (asset.purchaseDate || "").slice(0, 7) && (logChange("구매연월 변경", monthFmt(asset.purchaseDate), monthFmt(purchaseDate)), asset.purchaseDate = purchaseDate || void 0);
-        const price = window.normalizePurchasePrice(purchasePriceInput.value);
-        setIf("구매가격 변경", "price", price || void 0, v => v != null ? window.formatPrice(v, asset.registrationCurrency) : ""), setIf("메모 수정", "note", noteInput.value.trim() || void 0), window.AssetExtra.applyCustom(asset,window.AssetExtra.readInputs(back),e=>pending.push(e)), pending.push(...window.assetPhotoActivities(window.assetPhotos(asset), asset._primary || 0, photos, primaryIdx)), window.AssetProducts.reconcile(), opts.logActivity && window.logAssetActivities(pending, e => opts.logActivity(e)), asset._photos = photos, asset._primary = primaryIdx, back.remove(), toast("저장되었습니다."), opts.onSaved && opts.onSaved();
+        window.AssetAccess.canField(asset,"tags") && JSON.stringify([...newTags].sort()) !== JSON.stringify([...(asset.labels || [])].sort()) && (logChange("태그 수정", (asset.labels || []).join(", "), newTags.join(", ")), asset.labels = newTags);
+        if (fieldIsShown(expiryField)) setIf("유효기한 변경", "expiry", getExpiry() || undefined, dateFmt);
+        for (const [field, key, label, value] of [
+          [manufacturedField, "manufactured", "제조연월 변경", getManufactured()],
+          [purchaseDateField, "purchaseDate", "구매연월 변경", getPurchaseDate()]
+        ]) {
+          if (fieldIsShown(field) && (value || "").slice(0, 7) !== (asset[key] || "").slice(0, 7)) {
+            setIf(label, key, value || undefined, d => d ? window.fmtMonth(d) : "");
+          }
+        }
+        if (fieldIsShown(purchasePriceField)) {
+          const price = window.normalizePurchasePrice(purchasePriceInput.value);
+          setIf("구매가격 변경", "price", price || undefined, v => v != null ? window.formatPrice(v, asset.registrationCurrency) : "");
+        }
+        setIf("메모 수정", "note", noteInput.value.trim() || undefined);
+        window.AssetExtra.applyCustom(asset, window.AssetExtra.readInputs(back), e => pending.push(e));
+        pending.push(...window.assetPhotoActivities(window.assetPhotos(asset), asset._primary || 0, photos, primaryIdx));
+        window.AssetProducts.reconcile();
+        if (opts.logActivity) window.logAssetActivities(pending, e => opts.logActivity(e, asset));
+        asset._photos = photos;
+        asset._primary = primaryIdx;
+        back.remove();
+        toast("저장되었습니다.");
+        opts.onSaved?.();
       } else {
         const cat = findCat(catValue),
           draft = {

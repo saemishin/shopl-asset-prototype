@@ -308,6 +308,37 @@
       if (after) { cb.remove(); toast("삭제되었습니다."); after(); } else { sessionStorage.setItem("justDeletedAssetRecord", JSON.stringify(deleted)), sessionStorage.setItem("justDeletedAssetId", a.id), sessionStorage.setItem("pendingToast", "삭제되었습니다."), location.href = "assets.html"; }
     }, document.body.appendChild(cb), input.focus();
   }
+  function showUnavailableAfterEdit(reason) {
+    historyObserver?.disconnect();
+    document.getElementById("content").replaceChildren();
+    const deleted = reason === "deleted";
+    const back = document.createElement("div");
+    back.className = "modal-back";
+    back.innerHTML = `<div class="modal sm" role="dialog" aria-modal="true" aria-describedby="edit-unavailable">
+      <div class="body" id="edit-unavailable">${deleted ? "자산을 조회할 수 없습니다." : "설정이 변경되었습니다. 잠시 후 다시 시도해주세요."}</div>
+      <div class="foot"><button type="button" class="btn primary" data-confirm-unavailable>확인</button></div>
+    </div>`;
+    document.body.appendChild(back);
+    window.DashboardCases?.attach(back, {title:"조회 불가 안내", reference: "Web 공통05 · Case " + (deleted ? "1-1" : "1-2")});
+    const confirm = back.querySelector("[data-confirm-unavailable]");
+    back.addEventListener("keydown", event => {
+      if (event.key === "Tab" || event.key === "Escape") {
+        event.preventDefault();
+        confirm.focus();
+      }
+    });
+    confirm.onclick = () => {
+      const nav = window.navigation;
+      const previous = nav ? nav.entries()[nav.currentEntry.index - 1]?.url : history.length > 1 && document.referrer;
+      const url = previous && new URL(previous);
+      if (url && url.origin === location.origin && url.pathname === new URL("assets.html", location.href).pathname) {
+        history.back();
+      } else {
+        location.replace("assets.html");
+      }
+    };
+    confirm.focus();
+  }
   function moreDropdown(anchor, items, a) {
     document.querySelectorAll(".dropdown-menu").forEach(m => m.remove());
     const menu = document.createElement("div");
@@ -318,7 +349,14 @@
       const label = items[+b.dataset.i];
       label === "자산 삭제" ? openDeleteAssetModal(a) : label === "자산 수정" ? window.openAssetAddModal({
         asset: a,
-        logActivity: entry => logActivity(a, entry),
+        logActivity: (entry, asset) => logActivity(asset, entry),
+        onUnavailable: showUnavailableAfterEdit,
+        onRefresh: scenario => {
+          // Only the review panel simulates a server-side change in the page's sample data.
+          if (scenario === "edit-permission-lost") window.DashboardCases.access("view");
+          if (scenario === "edit-disposed") a.status = "disposed";
+          render();
+        },
         onSaved: () => render()
       }) : toast(`"${label}" — 이후 단계에서 정의`);
     }), setTimeout(() => {
