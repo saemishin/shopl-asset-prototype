@@ -20,6 +20,8 @@ MIT 라이선스: Tiptap 및 ProseMirror. 번들 재생성 시 패키지 버전�
 
 ## 구현 명세
 
+앱에서는 입력과 붙여넣기에 글자 수 상한을 두지 않는다. 실시간 글자 수가 500자를 넘으면 오류 상태를 표시하고 저장을 막는다. 대시보드는 기존 CharacterCount 제한을 유지한다.
+
 확정 정책은 `asset-memo.source.js` 상단 주석에 명시한다. 본문 500자, 공통 빈 값 판정, 폼 직접 편집과 상세 팝업, 내용·서식 변경 감지, 수정 중단 확인, 링크 및 붙여넣기 기준을 적용한다. UI 통합 파일은 `asset-register.js`, `detail.js`, `app.js`, `leader.js`이며 목록 판정은 `assets.js`, `mapp-asset-filter.js`에서 같은 어댑터를 사용한다.
 
 근거: 현재 대시보드 웹 main `9c9ebeea7cf18b14fdbc3be0dcdbfb949382bf60`의 Tiptap 3.29.2 에디터와 사용자가 확정한 자산 메모 정책. 운영 서비스 배포 커밋과의 일치는 별도 확인 대상이다. 보고서 전용 접기 헤더·설명은 적용하지 않는다.

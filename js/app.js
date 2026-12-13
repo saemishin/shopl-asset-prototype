@@ -421,7 +421,7 @@
   const THUMB_EMPTY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 4-4 5 4"/></svg>';
   function cardThumb(a) {
     const photos = window.assetPhotos(a);
-    return photos.length ? `<span class="mapp-thumb" style="background:${photos[a._primary || 0].color}"></span>` : `<span class="mapp-thumb empty">${THUMB_EMPTY}</span>`;
+    return photos.length ? `<span class="mapp-thumb" style="background:${photos[a._primary || 0].color}">${MappAssetForm.photoImage(photos[a._primary || 0])}</span>` : `<span class="mapp-thumb empty">${THUMB_EMPTY}</span>`;
   }
   function cardThumbBtn(a) {
     return `<button type="button" class="mapp-card-thumb-btn" data-card-thumb data-asset-id="${a.id}" aria-label="사진 보기">${cardThumb(a)}</button>`;
@@ -1460,7 +1460,11 @@
           const {
             idx
           } = findRecord(a, target);
-          if(key === "edit"){if(!canEditInfo(a))return;window.MappAssetEdit.open({asset:a,me:ME,toast,activityLog,logActivity,onSaved:draw});return;}
+          if(key === "edit"){if(!canEditInfo(a))return;window.MappAssetEdit.open({asset:a,me:ME,avatar:avatarColor,toast,activityLog,logActivity,onSaved:draw,onAccessLost:()=>{
+            if(state.detailFrom) {Object.assign(state,state.detailFrom);delete state.detailFrom;}
+            else {state.screen="assets";state.assetTab="mine";}
+            draw();
+          }});return;}
           if (window.MappAssetStatus.open(key, a.id, {
             root, state, me: ME, statusActions, labels: STATUS_LABEL, activeStatus: derivedActiveStatus,
             activityLog, log: logActivity, toast, after: afterMutate

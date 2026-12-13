@@ -1,4 +1,4 @@
-// 직원모드 자산 수정 전체 화면(App(E,L)_dc_05). 리더모드(js/leader.js) 자산 추가·수정 폼과 같은 화면·동작을 쓴다.
+// 직원모드 자산 수정 전체 화면(App(E,L)_dc_01). 리더모드(js/leader.js) 자산 추가·수정 폼과 같은 화면·동작을 쓴다.
 (function () {
   let ME = "김민수", toast = () => {}, activityLog = a => (a._activityLog ||= []), logActivity = () => {};
   const PHOTO_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
@@ -97,10 +97,10 @@
     });
   }
   function openAddMonthSheet(title, initialMonth, onApply) {
-    const base = initialMonth || todayStr().slice(0, 7);
+    const base = initialMonth || MappAssetForm.month();
     let viewY = Number(base.slice(0, 4)),
       selected = initialMonth || "";
-    const maxMonth = todayStr().slice(0, 7),
+    const maxMonth = MappAssetForm.month(),
       back = mappOverlay("mapp-sheet-back", 120);
     back.innerHTML = `<div class="mapp-sheet mapp-add-month-sheet" role="dialog" aria-modal="true" aria-label="${title}">
       ${initialMonth ? '<div class="mapp-add-month-reset"><button type="button" data-add-date-reset>초기화</button></div>' : ""}
@@ -154,6 +154,7 @@
     };
   }
   function hasAddInput(draft) {
+    if(Object.values(draft.extraValues || {}).some(v=>String(v ?? "").trim())) return true;
     return (!!draft.category && draft.category !== draft._presetCategory) || !!(draft._categoryDrafts && draft._categoryDrafts.size) || ["product", "assetNo", "expiry", "serial", "imei", "manufactured", "purchaseDate", "purchasePrice", "note"].some(key => String(draft[key] || "").trim()) || draft.photos.length > 0 || draft.labels.length > 0;
   }
   function confirmAddExit(onLeave, editing = !1) {
@@ -187,9 +188,12 @@
   }
   function addExpiryFieldHtml(draft) {
     const value = draft.expiry || "";
-    return `<div class="mapp-add-field"><label>유효기한</label><button type="button" class="mapp-add-date${value ? " selected" : ""}" data-add-date="expiry" data-add-date-mode="day"><span>${value || "선택"}</span>${CAL_ICON}</button></div>`;
+    return `<div class="mapp-add-field"><label>유효기한</label><button type="button" class="mapp-add-date${value ? " selected" : ""}" data-add-date="expiry" data-add-date-mode="day"><span>${MappAssetForm.expiryLabel(value)}</span>${CAL_ICON}</button></div>`;
   }
-  function addDraftValid(draft) {
+  function addDraftValid(draft, memoInput) {
+    if (window.AssetMemo.overLimit(draft.note, memoInput)) return false;
+    if (draft.readingFiles || MappAssetForm.pending(draft)) return false;
+    if ([draft.manufactured,draft.purchaseDate].some(v=>v && v>MappAssetForm.month())) return false;
     const cat = addCategory(draft);
     if (!cat || !catViewPermission(cat) || !window.AssetProducts.matches(draft.productId, draft.product, cat) || draft.nameDupKey || window.AssetExtra.visible(cat,"expiry") && parseAddExpiry(draft.expiry) === null) return !1;
     if (draft.editingId) {
@@ -197,7 +201,7 @@
       if (!asset || !canEditInfo(asset) || asset.type !== cat.type) return !1;
     }
     const assetNo = draft.assetNo.trim();
-    return (!draft.editingId || !!assetNo) && (draft.editingId ? !assets.some(a => !a.deleted_at && a.id !== draft.editingId && a.assetNo === assetNo) : !draft.assetNoDupValue);
+    return (!draft.editingId || !!assetNo) && !draft.assetNoDupValue;
   }
   function addInputHtml(label, key, draft, options) {
     const opts = options || {};
@@ -206,9 +210,10 @@
       ${opts.hint ? `<p class="hint">${esc(opts.hint)}</p>` : ""}${opts.error ? `<p class="field-err" data-add-error hidden>${opts.error}</p>` : ""}</div>`;
   }
   function addProductFieldHtml(draft) {
-    return `<div class="mapp-add-field"><div class="mapp-add-field-label"><label for="mapp-add-product">품목명 <span class="req">*</span></label>${hasAssetManagePermission() ? '<button type="button" data-mobile-manage-products>품목 관리</button>' : ''}</div>
-      <div class="mapp-add-input-wrap"><input id="mapp-add-product" data-add-field="product" type="text" maxlength="50" value="${esc(draft.product)}" placeholder="검색" autocomplete="off" aria-describedby="mapp-add-product-error">
+    return `<div class="mapp-add-field"><div class="mapp-add-field-label"><label for="mapp-add-product">품목명 <span class="req">*</span></label></div>
+      <div class="dc01-product-row"><div class="mapp-add-input-wrap"><input id="mapp-add-product" data-add-field="product" type="text" maxlength="50" value="${esc(draft.product)}" placeholder="검색" autocomplete="off" aria-describedby="mapp-add-product-error">
         <div class="mapp-add-suggest" data-add-product-menu hidden></div></div>
+        ${hasAssetManagePermission() ? `<button type="button" data-mobile-manage-products aria-label="품목 관리" title="품목 관리">${MappAssetForm.gear}</button>` : ''}</div>
       <p id="mapp-add-product-error" class="field-err" data-add-product-error hidden>동일한 명칭이 이미 등록되어 있습니다.</p></div>`;
   }
   function addDateSelectHtml(label, key, draft, mode) {
@@ -224,7 +229,7 @@
   }
   function assetAddTagManageScreenHtml(draft) {
     return `<div class="mapp-add-category-popup"><div class="mapp-topbar mapp-add-category-head"><span class="mapp-topbar-title">태그 관리</span><button type="button" class="mapp-add-category-close" data-add-tag-manage-close aria-label="닫기">×</button></div>
-      <div class="mapp-add-tag-manage-body"><div class="mapp-add-tag-create"><input type="text" data-add-tag-create placeholder="입력" maxlength="20"><button type="button" class="btn primary" data-add-tag-create-btn>+ 추가</button></div><p class="field-err" data-add-tag-create-error hidden>동일한 명칭이 존재합니다.</p>
+      <div class="mapp-add-tag-manage-body"><div class="mapp-add-tag-create"><input type="text" data-add-tag-create placeholder="입력" maxlength="20"><button type="button" class="btn primary" data-add-tag-create-btn aria-label="태그 추가">✓</button></div><p class="field-err" data-add-tag-create-error hidden>동일한 명칭이 존재합니다.</p>
         <div class="mapp-add-tag-manage-list" data-add-tag-manage-list>${draft.map((tag, index) => `<div class="mapp-add-tag-manage-row"><div class="tag-manage-name-field"><input type="text" value="${esc(tag.name)}" maxlength="20" data-add-tag-rename="${index}" aria-describedby="mapp-tag-name-required-${index}"><p class="field-err" id="mapp-tag-name-required-${index}" data-add-tag-required="${index}" hidden>명칭은 필수로 입력해야 합니다.</p></div><button type="button" data-add-tag-delete="${index}" aria-label="태그 삭제">×</button></div>`).join("")}</div>
         ${draft.length ? "" : '<p class="mapp-empty">등록된 태그가 없습니다.</p>'}<p class="field-err" data-add-tag-list-error hidden>동일한 명칭이 존재합니다.</p></div>
       <div class="mapp-add-foot"><button type="button" class="btn primary" data-add-tag-manage-save disabled>저장</button></div></div>`;
@@ -233,10 +238,7 @@
     const cat = addCategory(draft),
       hidden = cat ? cat.hiddenFields || [] : [],
       categoryLabel = cat ? `${cat.group} › ${cat.sub}` : "선택",
-      photoTiles = draft.photos.map((photo, i) => `<div class="mapp-add-photo-tile${i === draft.primaryPhoto ? " primary" : ""}" style="background:${photo.color}">
-      <button type="button" data-add-photo-primary="${i}" aria-label="사진 ${i + 1}${i === draft.primaryPhoto ? " 대표" : ""}">${i === draft.primaryPhoto ? "★" : ""}</button>
-      <button type="button" class="mapp-add-photo-delete" data-add-photo-delete="${i}" aria-label="사진 삭제">×</button>
-    </div>`).join("");
+      photoTiles = MappAssetForm.tiles(draft);
     return `
       <div class="mapp-topbar mapp-add-topbar">
         <button type="button" class="mapp-back" data-mapp-back aria-label="뒤로">←</button>
@@ -249,21 +251,27 @@
         </div>
         ${addProductFieldHtml(draft)}
         ${`
-          <div class="mapp-add-field"><label>사진</label><div class="mapp-add-photos">${photoTiles}<button type="button" class="mapp-add-photo-plus" data-add-photo aria-label="사진 추가">+</button></div></div>
+          <div class="mapp-add-field"><div class="mapp-add-field-label"><label>사진</label><button type="button" class="mapp-add-photo-plus" data-add-photo aria-label="사진 추가">+</button></div><div class="mapp-add-photos">${photoTiles}</div></div>
           ${addInputHtml("고유관리번호", "assetNo", draft, {
       required: !!draft.editingId,
       hint: draft.editingId ? "" : window.ASSET_NUMBER_GUIDE,
       maxlength: 30,
-      error: "동일한 고유관리번호가 존재합니다."
+      error: "이미 등록된 번호입니다."
     })}${draft.editingId, ""}
 
-          <div class="mapp-add-field"><div class="mapp-add-field-label"><label>태그</label><button type="button" data-add-tag-manage>태그 관리</button></div><p class="hint mapp-add-tag-hint">최대 10개까지 선택할 수 있습니다.</p>
-            <div class="mapp-add-tag-picker"><div class="tag-input-wrap"><div class="tag-chips" data-add-tag-chips>${addTagChipsHtml(draft.labels)}</div><input type="text" data-add-tag-search placeholder="${draft.labels.length ? "" : "검색"}" autocomplete="off"${draft.labels.length >= window.ASSET_TAG_MAX_COUNT ? " disabled" : ""}></div><div class="mapp-add-suggest" data-add-tag-menu hidden></div></div></div>
+          <div class="mapp-add-field mapp-tag-card"><label>태그</label>
+            <div class="mapp-add-tag-picker"><div class="tag-input-wrap"><input type="text" data-add-tag-search placeholder="검색" autocomplete="off"${draft.labels.length >= window.ASSET_TAG_MAX_COUNT ? " disabled" : ""}></div>
+              <button type="button" data-add-tag-manage aria-label="태그 관리" title="태그 관리">${MappAssetForm.gear}</button>
+              <div class="mapp-add-suggest" data-add-tag-menu hidden></div>
+            </div>
+            <div class="tag-chips" data-add-tag-chips>${addTagChipsHtml(draft.labels)}</div>
+            <p class="hint mapp-add-tag-hint">최대 10개까지 선택할 수 있습니다.</p>
+          </div>
           <fieldset class="asset-fixed-inputs">
           ${cat && !window.AssetExtra.visible(cat,"expiry",hasAssetManagePermission()) ? "" : addExpiryFieldHtml(draft)}
           ${cat && !window.AssetExtra.visible(cat,"manufactured") ? "" : addDateSelectHtml("제조연월", "manufactured", draft, "month")}
           ${cat && !window.AssetExtra.visible(cat,"purchaseDate") ? "" : addDateSelectHtml("구매연월", "purchaseDate", draft, "month")}
-          ${cat && !window.AssetExtra.visible(cat,"purchasePrice") ? "" : addInputHtml(`구매가격 (${draft.registrationCurrency || window.CLIENT_CURRENCY})`, "purchasePrice", draft, {
+          ${cat && !window.AssetExtra.visible(cat,"purchasePrice") ? "" : addInputHtml("구매가격", "purchasePrice", draft, {
       inputmode: "decimal",
       maxlength: 21
     })}
@@ -294,9 +302,9 @@
       <div class="mapp-add-category-body">
         ${groups.length ? `<div class="mapp-directory-search"><input type="search" data-add-category-search placeholder="검색" aria-label="분류 검색" autocomplete="off"></div>
         <div data-add-category-list>${groups.map(group => `<section class="mapp-add-category-group" data-add-category-group data-group-name="${esc(group.name)}">
-          <h2>${esc(group.name)}</h2>${group.items.map(cat => { const cur = `${cat.group}|${cat.sub}` === draft.category; return `<button type="button" data-add-category-pick="${esc(`${cat.group}|${cat.sub}`)}" data-sub-name="${esc(cat.sub)}" aria-pressed="${cur}"${cur ? ' style="color:#1f6feb;font-weight:600"' : ""}><span>${esc(cat.sub)}</span>${cur ? '<span aria-hidden="true" style="margin-left:auto">✓</span>' : ""}</button>`; }).join("")}
+          <h2>${esc(group.name)}</h2>${group.items.map(cat => `<button type="button" data-add-category-pick="${esc(`${cat.group}|${cat.sub}`)}" data-sub-name="${esc(cat.sub)}"><span>${esc(cat.sub)}</span></button>`).join("")}
         </section>`).join("")}</div>
-        <p class="mapp-ws-empty" data-add-category-empty hidden>결과가 없습니다.</p>` : '<p class="mapp-ws-empty">표시할 목록이 없습니다.</p>'}
+        <p class="mapp-ws-empty" data-add-category-empty hidden>결과가 없습니다.</p>` : '<p class="mapp-ws-empty">결과가 없습니다.</p>'}
       </div>
       </div>`;
   }
@@ -316,6 +324,7 @@
         sub: a.sub
       }),
       editingId: a.id,
+      managedAtOpen: hasAssetManagePermission(),
       productId: a.productId,
       registrationCurrency: a.registrationCurrency,
       extraValues:{...(a.extraValues||{})},
@@ -337,6 +346,7 @@
   }
   function draftSnapshot(draft) {
     return JSON.stringify({
+      productId:draft.productId,
       extraValues:draft.extraValues||{},
       category: draft.category,
       product: draft.product.trim(),
@@ -354,13 +364,15 @@
     });
   }
   function editDirty(draft) {
-    return !draft.editingId || draftSnapshot(draft) !== draftSnapshot(editDraftFor(assets.find(a => a.id === draft.editingId)));
+    const original = assets.find(a => a.id === draft.editingId);
+    return !original || draftSnapshot(draft) !== draftSnapshot(editDraftFor(original));
   }
   function applyAssetEdit(a, draft) {
     if(!canEditInfo(a))return;
     if(!hasAssetManagePermission()){
       draft.category=`${a.group}|${a.sub}`;draft.product=a.product;draft.assetNo=a.assetNo;
     }
+    a.productId = draft.productId;
     if(!window.AssetAccess.canField(a,'tags',ME))draft.labels=[...(a.labels||[])];
     if(!window.AssetAccess.canField(a,'memo',ME))draft.note=a.note||'';
     activityLog(a);
@@ -481,7 +493,17 @@
     const state = { screen: "asset-add", addDraft: editDraftFor(asset), tagManageDraft: null };
     const back = mappOverlay("mapp-fullpage-back", 90);
     let root = back;
-    function close() { back.remove(); }
+    function close() { back.remove(); state.refreshPhotos=null; }
+    function exitForm(problem) {
+      close();
+      if (problem==='access' || !AssetAccess.canView(asset,ME)) {
+        opts.onAccessLost?.();
+        AssetShare.showAccessError(true);
+        return;
+      }
+      opts.onSaved?.();
+      toast(problem==='manage-lost'?MappAssetForm.denied:MappAssetForm.settings);
+    }
     function draw() {
       const html = state.screen === "asset-add-category" ? assetAddCategoryScreenHtml(state.addDraft) : state.screen === "asset-add-tags" ? assetAddTagManageScreenHtml(state.tagManageDraft) : assetAddScreenHtml(state.addDraft);
       back.innerHTML = `<div class="mapp-screen" style="position:absolute;inset:0;overflow:auto;background:#fff">${html}</div>`;
@@ -502,23 +524,22 @@
           },
           updateAddValidity2 = function () {
             syncAddDraft2();
-            const cat = addCategory(draft);
             draft.nameDupKey && draft.nameDupKey !== `${draft.category}|${draft.product.trim()}` && (draft.nameDupKey = null);
             const nameDuplicate = !!draft.nameDupKey,
               nameInput = field("product");
             root.querySelector("[data-add-product-error]").hidden = !nameDuplicate, nameInput.classList.toggle("has-err", nameDuplicate), nameInput.setAttribute("aria-invalid", String(nameDuplicate)), draft.assetNoDupValue !== draft.assetNo.trim() && (draft.assetNoDupValue = null);
-            const duplicate = cat && !0 && !!draft.assetNo.trim() && (draft.editingId ? assets.some(a => !a.deleted_at && a.id !== draft.editingId && a.assetNo === draft.assetNo.trim()) : !!draft.assetNoDupValue),
+            const duplicate = !!draft.assetNoDupValue,
               error = root.querySelector("[data-add-error]");
             error && (error.hidden = !duplicate);
             const assetNoInput = field("assetNo");
-            assetNoInput && assetNoInput.classList.toggle("has-err", duplicate);
+            if (assetNoInput) { assetNoInput.classList.toggle("has-err",duplicate); assetNoInput.setAttribute("aria-invalid",String(duplicate)); }
             const expiryInput2 = field("expiry");
             if (expiryInput2) {
               const showError = draft.expiryTouched && parseAddExpiry(draft.expiry) === null;
               root.querySelector("[data-add-expiry-error]").hidden = !showError, expiryInput2.classList.toggle("has-err", showError), expiryInput2.setAttribute("aria-invalid", String(!!showError));
             }
             const save2 = root.querySelector("[data-add-save]");
-            save2 && (save2.disabled = !addDraftValid(draft) || !editDirty(draft));
+            save2 && (save2.disabled = !addDraftValid(draft, field('note')) || !editDirty(draft));
           },
           renderProductMenu2 = function () {
             if(productInput.readOnly)return;
@@ -535,26 +556,14 @@
             });
           },
           renderSelectedTags2 = function () {
-            !tagChips || !tagSearch || (tagChips.innerHTML = addTagChipsHtml(draft.labels), tagSearch.disabled = draft.labels.length >= window.ASSET_TAG_MAX_COUNT, tagSearch.placeholder = draft.labels.length ? "" : "검색", tagChips.querySelectorAll("[data-add-tag-remove]").forEach(button => button.onclick = () => {
+            !tagChips || !tagSearch || (tagChips.innerHTML = addTagChipsHtml(draft.labels), tagSearch.disabled = draft.labels.length >= window.ASSET_TAG_MAX_COUNT, tagSearch.placeholder = "검색", tagChips.querySelectorAll("[data-add-tag-remove]").forEach(button => button.onclick = () => {
               draft.labels = draft.labels.filter(tag => tag !== button.dataset.addTagRemove), renderSelectedTags2(), updateAddValidity2(), tagMenu.hidden = !0;
             }));
-          },
-          renderTagMenu2 = function () {
-            if (!tagSearch || draft.labels.length >= window.ASSET_TAG_MAX_COUNT) {
-              tagMenu && (tagMenu.hidden = !0);
-              return;
-            }
-            const query = tagSearch.value.trim().toLowerCase(),
-              options = (window.DATA.tags || []).filter(tag => !draft.labels.includes(tag) && (!query || tag.toLowerCase().includes(query)));
-            tagMenu.innerHTML = options.length ? options.map(tag => `<button type="button" data-add-tag-pick="${esc(tag)}">${esc(tag)}</button>`).join("") : '<div class="mapp-add-suggest-empty">결과가 없습니다.</div>', tagMenu.hidden = !1, tagMenu.querySelectorAll("[data-add-tag-pick]").forEach(button => button.onclick = () => {
-              draft.labels.length < window.ASSET_TAG_MAX_COUNT && draft.labels.push(button.dataset.addTagPick), tagSearch.value = "", tagMenu.hidden = !0, renderSelectedTags2(), updateAddValidity2();
-            });
           };
         var syncAddDraft = syncAddDraft2,
           updateAddValidity = updateAddValidity2,
           renderProductMenu = renderProductMenu2,
-          renderSelectedTags = renderSelectedTags2,
-          renderTagMenu = renderTagMenu2;
+          renderSelectedTags = renderSelectedTags2;
         const draft = state.addDraft,
           field = key => root.querySelector(`[data-add-field="${key}"]`);
         root.querySelectorAll("[data-mobile-extra]").forEach(el=>el.addEventListener("input",updateAddValidity2));
@@ -583,16 +592,11 @@
         const productInput = field("product"),
           productMenu = root.querySelector("[data-add-product-menu]"),
           manageProducts = root.querySelector('[data-mobile-manage-products]');
+        if (manageProducts) manageProducts.disabled = !window.DATA.categories.some(catViewPermission);
         if (manageProducts) manageProducts.onclick = () => {
           syncAddDraft2();
-          window.openAssetProductManageModal(() => {
-            if (draft.productId) {
-              const current = window.AssetProducts.byId(draft.productId);
-              draft.product = current && !current.deleted ? current.name : '';
-              if (!draft.product) draft.productId = null;
-            }
-            draw();
-          }, addCategory(draft));
+          MappAssetForm.openProducts({draft,category:addCategory(draft),canView:catViewPermission,overlay:mappOverlay,
+            categoryHtml:assetAddCategoryScreenHtml,confirmExit:confirmAddExit,toast,exit:exitForm,draw});
         };
         productInput.addEventListener("focus", renderProductMenu2);
         productInput.addEventListener("input", () => {
@@ -606,12 +610,13 @@
         const tagSearch = root.querySelector("[data-add-tag-search]"),
           tagMenu = root.querySelector("[data-add-tag-menu]"),
           tagChips = root.querySelector("[data-add-tag-chips]");
-        tagSearch && (renderSelectedTags2(), tagSearch.addEventListener("focus", renderTagMenu2), tagSearch.addEventListener("input", renderTagMenu2), tagSearch.addEventListener("blur", () => setTimeout(() => {
-          tagMenu.hidden = !0;
-        }, 120)));
+        if (tagSearch) {
+          renderSelectedTags2();
+          MappAssetForm.bindTagPicker(root,draft,renderSelectedTags2,updateAddValidity2);
+        }
         const tagManage = root.querySelector("[data-add-tag-manage]");
         tagManage && (tagManage.onclick = () => {
-          syncAddDraft2(), state.tagManageOriginals = [...(window.DATA.tags || [])], state.tagManageDraft = state.tagManageOriginals.map(tag => ({
+          syncAddDraft2(), state.tagSaveCase = null, state.tagManageOriginals = [...(window.DATA.tags || [])], state.tagManageDraft = state.tagManageOriginals.map(tag => ({
             name: tag,
             orig: tag
           })), state.screen = "asset-add-tags", draw();
@@ -620,44 +625,21 @@
           const key = button.dataset.addDate,
             apply = value => {
               draft[key] = key === "expiry" ? value.replaceAll("-", ".") : value, updateAddValidity2();
-              const shown = value ? button.dataset.addDateMode === "month" ? value.replace("-", ".") : value.replaceAll("-", ".") : "선택";
+              const shown = value ? button.dataset.addDateMode === "month" ? value.replace("-", ".") : MappAssetForm.expiryLabel(value) : "선택";
               button.classList.toggle("selected", !!value), button.innerHTML = `<span>${shown}</span>${CAL_ICON}`;
             };
           key === "expiry" ? openDateSheet(parseAddExpiry(draft.expiry) || "", null, apply, {
             reset: !0
           }) : openAddMonthSheet(key === "manufactured" ? "제조연월" : "구매연월", draft[key], apply);
-        }), root.querySelectorAll("[data-add-photo-primary]").forEach(button => button.onclick = () => {
-          syncAddDraft2(), draft.primaryPhoto = +button.dataset.addPhotoPrimary, draw();
-        }), root.querySelectorAll("[data-add-photo-delete]").forEach(button => button.onclick = () => {
-          syncAddDraft2();
-          const index = +button.dataset.addPhotoDelete;
-          draft.photos.splice(index, 1), !draft.photos.length || draft.primaryPhoto === index ? draft.primaryPhoto = 0 : draft.primaryPhoto > index && (draft.primaryPhoto -= 1), draw();
         });
-        const addPhoto = root.querySelector("[data-add-photo]");
-        addPhoto && (addPhoto.onclick = () => {
-          if (draft.photos.length >= window.ASSET_PHOTO_MAX_COUNT) {
-            toast(`사진은 최대 ${window.ASSET_PHOTO_MAX_COUNT}개까지 등록할 수 있습니다.`);
-            return;
-          }
-          syncAddDraft2(), openAddDropdown(addPhoto, [{
-            key: "camera",
-            label: "카메라로 촬영하기"
-          }, {
-            key: "gallery",
-            label: "갤러리에서 불러오기"
-          }], () => {
-            draft.photos.push({
-              id: window.assetPhotoId(),
-              color: PHOTO_COLORS[draft.photos.length % PHOTO_COLORS.length],
-              at: `${todayStr()} 00:00`,
-              by: ME
-            }), draw();
-          });
-        });
+        MappAssetForm.bindPhotos({root,state,draft,me:ME,avatar:opts.avatar,toast,overlay:mappOverlay,dropdown:openAddDropdown,sync:syncAddDraft2,validate:updateAddValidity2});
         if(draft.editingId)window.AssetAccess.protectForm(root,assets.find(a=>a.id===draft.editingId),true);
         const save = root.querySelector("[data-add-save]");
         save && (save.onclick = () => {
-          if (updateAddValidity2(), !addDraftValid(draft) || !editDirty(draft)) return;
+          syncAddDraft2();
+          if(MappAssetForm.blocked({draft,category:addCategory(draft),me:ME,exit:exitForm,toast,validate:updateAddValidity2,root}))return;
+          updateAddValidity2();
+          if(!addDraftValid(draft, field('note')) || !editDirty(draft))return;
           applyAssetEdit(asset, draft), window.AssetProducts.reconcile(), close(), opts.onSaved && opts.onSaved(), toast("저장되었습니다.");
         }), updateAddValidity2();
       }
@@ -665,18 +647,8 @@
         root.querySelector("[data-add-category-close]").onclick = () => {
           state.screen = "asset-add", draw();
         };
-        const categorySearch = root.querySelector("[data-add-category-search]");
-        categorySearch && categorySearch.addEventListener("input", () => {
-          const q = categorySearch.value.trim().toLowerCase();
-          let shown = 0;
-          root.querySelectorAll("[data-add-category-group]").forEach(group => {
-            const groupMatches = !q || group.dataset.groupName.toLowerCase().includes(q);
-            let visible = 0;
-            group.querySelectorAll("[data-add-category-pick]").forEach(row => {
-              row.hidden = !(groupMatches || row.dataset.subName.toLowerCase().includes(q)), row.hidden || visible++;
-            }), group.hidden = !visible, shown += visible;
-          }), root.querySelector("[data-add-category-empty]").hidden = shown > 0;
-        }), [...root.querySelectorAll("[data-add-category-pick]")].forEach(row => row.onclick = () => {
+        MappAssetForm.bindCategories(root);
+        [...root.querySelectorAll("[data-add-category-pick]")].forEach(row => row.onclick = () => {
           const previous = state.addDraft,
             changed = previous.category !== row.dataset.addCategoryPick,
             category = addCategory({
@@ -716,11 +688,15 @@
       }
       if (state.screen === "asset-add-tags") {
         let duplicateNames2 = function () {
-            const counts = {};
-            return tagDraft.forEach(tag => {
+            const counts = Object.create(null);
+            const conflicts=new Set();
+            tagDraft.forEach(tag => {
               const name = normalizeTagName(tag.name);
-              name && (counts[name] = (counts[name] || 0) + 1);
-            }), new Set(Object.keys(counts).filter(name => counts[name] > 1));
+              if(tag.conflict && tag.conflict!==name)delete tag.conflict;
+              if(name) counts[name]=(counts[name]||0)+1;
+              if(tag.conflict || counts[name]>1)conflicts.add(name);
+            });
+            return conflicts;
           },
           tagManageDirty2 = function () {
             const next = [...new Set(tagDraft.map(tag => normalizeTagName(tag.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
@@ -770,10 +746,11 @@
         })), list.querySelectorAll("[data-add-tag-delete]").forEach(button => button.onclick = () => {
           tagDraft.splice(+button.dataset.addTagDelete, 1), draw(), toast("삭제 시 이 태그를 사용 중인 자산에서 모두 삭제됩니다.");
         }), root.querySelector("[data-add-tag-manage-close]").onclick = () => {
-          const leaveTagManage = () => { state.tagManageDraft = null, state.screen = "asset-add", draw(); };
+          const leaveTagManage = () => { delete state.tagSaveCase; state.tagManageDraft = null, state.screen = "asset-add", draw(); };
           tagManageDirty2() ? confirmAddExit(leaveTagManage, !0) : leaveTagManage();
         }, saveButton.onclick = () => {
           if (updateTagManageValidity2(), saveButton.disabled) return;
+          if(!MappAssetForm.tagCheck(state,normalizeTagName,exitForm,toast,updateTagManageValidity2))return;
           const finalNames = window.assetTagSaveNames(tagDraft, state.tagManageOriginals),
             remainingOriginals = new Set(tagDraft.filter(tag => tag.orig).map(tag => tag.orig)),
             deleted = state.tagManageOriginals.filter(tag => !remainingOriginals.has(tag)),
@@ -793,7 +770,7 @@
           }
           [...assets, ...(window.DATA.deletedAssets || [])].forEach(asset => {
             asset.labels = updateLabels(asset.labels);
-          }), state.addDraft.labels = updateLabels(state.addDraft.labels), master.length = 0, master.push(...finalNames), state.tagManageDraft = null, state.screen = "asset-add", draw(), toast("저장되었습니다.");
+          }), MappAssetForm.syncTags(state.addDraft,updateLabels), master.length = 0, master.push(...finalNames), state.tagManageDraft = null, state.screen = "asset-add", draw(), toast("저장되었습니다.");
         }, updateTagManageValidity2();
       }
     }

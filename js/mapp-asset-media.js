@@ -244,7 +244,10 @@
       ctx.after?.();
       ctx.toast(key === 'delete' ? '자산 사진이 삭제되었습니다.' : '자산 대표 사진으로 지정되었습니다.');
     }
+    // A form preview never mutates the stored asset.
+    if(ctx.draftOnly)more.style.visibility='hidden';
     more.onclick = () => {
+      if(ctx.draftOnly)return;
       const live = currentAsset(asset.id, ctx, close);
       if (!live) return;
       const photo = photos[cur],

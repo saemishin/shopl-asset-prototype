@@ -1,8 +1,8 @@
 // Standalone prototype adapter for the dashboard's Tiptap 3.29.2 editor.
 // Build: see js/asset-memo-build.md. The generated asset-memo.js has no CDN dependency.
-/* 자산 메모 확정 명세 (2026-10-13, 대시보드·직원·리더 공통)
- * - 선택 입력, 본문 최대 500자. HTML 태그 제외, CharacterCount 기본 UTF-16 집계 유지.
- *   일반 초과 입력은 차단, 붙여넣기 초과분은 제거(복잡한 구조가 계속 초과하면 전체 차단).
+/* 자산 메모 확정 명세 (2026-12-12, 대시보드·직원·리더)
+ * - 선택 입력, 저장 가능한 본문 최대 500자. HTML 태그 제외, CharacterCount 기본 UTF-16 집계 유지.
+ *   앱은 초과 초안을 유지하고 저장을 막는다. 대시보드는 일반 초과 입력은 차단, 붙여넣기 초과분은 제거(복잡한 구조가 계속 초과하면 전체 차단).
  * - 공백·줄바꿈·빈 문단만 남으면 빈 값 저장. 조회·필터·목록 아이콘도 같은 판정 사용.
  *   기존 이미지·구분선 노드는 콘텐츠로 유지하며 이미지 업로드/숨은 확장 툴바는 추가하지 않음.
  * - 추가/수정 폼은 직접 편집하고 자산 최종 저장 시 반영. 상세는 메모만 별도 저장:
@@ -104,13 +104,20 @@ function mobileLinkInput(editor, shell) {
   row.innerHTML='<label>URL 입력<input type="url" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" data-link-apply aria-label="링크 적용">✓</button><button type="button" data-link-cancel aria-label="링크 입력 취소">×</button>';
   shell.querySelector('.asset-memo-toolbar').before(row);
   const input=row.querySelector('input'),apply=row.querySelector('[data-link-apply]');
-  const close=()=>{row.remove();editor.chain().focus().setTextSelection(selection).run();};
+  const toggle=shell.querySelector('[data-memo-tool="link"]');
+  toggle.classList.add('active');toggle.setAttribute('aria-pressed','true');
+  const dismiss=()=>{
+    row.remove();
+    toggle.classList.toggle('active',editor.isActive('link'));
+    toggle.setAttribute('aria-pressed',String(editor.isActive('link')));
+  };
+  const close=()=>{dismiss();editor.chain().focus().setTextSelection(selection).run();};
   function submit(){
     if(apply.disabled)return;
     const href=input.value.trim();
     const command=editor.chain().setTextSelection(selection).extendMarkRange('link');
     if(!(href?command.setLink({href}):command.unsetLink()).run()){input.focus();return;}
-    row.remove();editor.commands.focus();
+    dismiss();editor.commands.focus();
   }
   input.value=previous;apply.disabled=!previous;
   input.oninput=()=>{apply.disabled=!input.value.trim()&&!previous;};
@@ -141,6 +148,12 @@ function openPreviewLinkInput(editor) {
   document.addEventListener('keydown',onKey,true);
   input.focus();input.select();
 }
+// During editing, use the visible counter, including whitespace that HTML normalization may discard.
+function overLimit(value, input) {
+  const live = mounted.get(input)?.editor;
+  if (live) return live.storage.characterCount.characters() > LIMIT;
+  return !!value && value.length > LIMIT && count(value) > LIMIT;
+}
 function mountTextarea(input) {
   if (!input || mounted.has(input)) return mounted.get(input);
   input.value = normalize(input.value);
@@ -156,6 +169,11 @@ function mountTextarea(input) {
   let releaseViewport=()=>{};
   if(mobile){
     const toolbar=shell.querySelector('.asset-memo-toolbar');
+    // SDG Rich Text Toolbar: keep history controls pinned while formatting tools scroll.
+    const scroll=document.createElement('div');
+    scroll.className='memo-tool-scroll';
+    scroll.append(...Array.from(toolbar.children).slice(1));
+    toolbar.append(scroll);
     shell.append(toolbar);
     const screen=shell.closest('.asset-memo-mobile,.mapp-screen') || shell;
     const viewport=window.visualViewport;
@@ -165,7 +183,7 @@ function mountTextarea(input) {
       const rect=screen.getBoundingClientRect();
       const bottom=Math.min(rect.bottom,viewport?viewport.offsetTop+viewport.height:innerHeight);
       const panel=screen.querySelector('.asset-memo-panel');
-      const footer=panel?.querySelector('footer');
+      const footer=panel?.querySelector('footer') || screen.querySelector('.mapp-add-foot');
       const keyboard=viewport && innerHeight-viewport.height>100;
       if(hadKeyboard&&!keyboard&&!shell.querySelector('.asset-memo-link-row')&&shell.contains(document.activeElement)){
         hadKeyboard=false;document.activeElement.blur();return;
@@ -177,21 +195,36 @@ function mountTextarea(input) {
       shell.style.setProperty('--memo-width',rect.width+'px');
       shell.style.setProperty('--memo-bottom',Math.max(0,innerHeight-bottom+space)+'px');
     };
-    const stop=()=>{screen.querySelector('.asset-memo-panel footer')?.removeAttribute('hidden');viewport?.removeEventListener('resize',position);viewport?.removeEventListener('scroll',position);window.removeEventListener('resize',position);};
+    const stop=()=>{screen.querySelector('.asset-memo-panel footer,.mapp-add-foot')?.removeAttribute('hidden');viewport?.removeEventListener('resize',position);viewport?.removeEventListener('scroll',position);window.removeEventListener('resize',position);};
     releaseViewport=stop;
-    shell.addEventListener('focusin',()=>{shell.classList.add('is-editing');position();viewport?.addEventListener('resize',position);viewport?.addEventListener('scroll',position);window.addEventListener('resize',position);});
+    shell.addEventListener('focusin',()=>{
+      shell.classList.add('is-editing');position();
+      const form=shell.closest('.mapp-add-body');
+      if(form)requestAnimationFrame(()=>{
+        if(!shell.isConnected)return;
+        const boundary=shell.querySelector('.asset-memo-link-row')||toolbar;
+        const gap=shell.getBoundingClientRect().bottom-boundary.getBoundingClientRect().top+8;
+        if(gap>0)form.scrollTop+=gap;
+      });
+      viewport?.addEventListener('resize',position);viewport?.addEventListener('scroll',position);window.addEventListener('resize',position);});
     shell.addEventListener('focusout',event=>{
       if(shell.contains(event.relatedTarget))return;
       requestAnimationFrame(()=>{if(!shell.contains(document.activeElement)&&!shell.querySelector('.asset-memo-link-row')){shell.classList.remove('is-editing');stop();}});
     });
   }
   const refresh = editor => {
-    shell.querySelector('[data-memo-count]').textContent = editor.storage.characterCount.characters();
+    const length = editor.storage.characterCount.characters();
+    shell.querySelector('[data-memo-count]').textContent = length;
+    if (mobile) {
+      const invalid = length > LIMIT;
+      shell.classList.toggle('is-over-limit', invalid);
+      shell.querySelector('[data-memo-content]')?.setAttribute('aria-invalid', String(invalid));
+    }
     shell.querySelectorAll('[data-memo-tool]').forEach(button => {
       const key = button.dataset.memoTool;
       if (key === 'undo' || key === 'redo') button.disabled = !editor.can()[key]();
       else {
-        const active = /^h[123]$/.test(key) ? editor.isActive('heading',{level:Number(key[1])})
+        const active = key==='link' && shell.querySelector('.asset-memo-link-row') ? true : /^h[123]$/.test(key) ? editor.isActive('heading',{level:Number(key[1])})
           : ['left','center','right','justify'].includes(key) ? editor.isActive({textAlign:key}) : editor.isActive(key);
         button.classList.toggle('active',active);
         button.setAttribute('aria-pressed',String(active));
@@ -200,12 +233,12 @@ function mountTextarea(input) {
   };
   const editor = new Editor({
     element: shell.querySelector('.asset-memo-body'),
-    extensions: [...base, Placeholder.configure({placeholder:'입력'}), CharacterCount.configure({limit:LIMIT,autoTrim:false})],
+    extensions: [...base, Placeholder.configure({placeholder:'입력'}), CharacterCount.configure({limit:mobile ? null : LIMIT,autoTrim:false})],
     content: input.value || '<p></p>',
     editorProps: { attributes: { role:'textbox', 'aria-label':'메모', 'aria-multiline':'true', 'data-memo-content':'' } },
     onUpdate: ({editor: instance}) => {
       const next = normalize(instance.getHTML());
-      if (next !== input.value) { input.value=next; input.dispatchEvent(new Event('input',{bubbles:true})); }
+      if (mobile || next !== input.value) { input.value=next; input.dispatchEvent(new Event('input',{bubbles:true})); }
     },
     onTransaction: ({editor:instance}) => refresh(instance),
   });
@@ -267,7 +300,7 @@ function open({value='',back,mobile=false,onSave}) {
     if(linkCancel)linkCancel.click();else if(confirm)confirm.remove();else requestClose();
   }
   function onKey(event){if(event.key!=='Escape'||document.querySelector('.asset-memo-link-back')||overlay.querySelector('.asset-memo-link-row'))return;event.preventDefault();event.stopImmediatePropagation();const confirm=overlay.querySelector('.asset-memo-discard');if(confirm)confirm.remove();else requestClose();}
-  input.addEventListener('input',()=>save.disabled=saving||!dirty()||count(input.value)>LIMIT);
+  input.addEventListener('input',()=>save.disabled=saving||!dirty()||overLimit(input.value,input));
   const cancel=overlay.querySelector('[data-cancel]');
   if(mobile)cancel.remove();else cancel.onclick=requestClose;
   const closeButton=overlay.querySelector('.asset-memo-close');
@@ -277,7 +310,7 @@ function open({value='',back,mobile=false,onSave}) {
   // Current screens save in memory. Real API callers must reject/return false on failure,
   // and update the asset/activity only after a confirmed successful save.
   save.onclick=async()=>{
-    if(save.disabled||saving)return;
+    if(save.disabled||saving||overLimit(input.value,input))return;
     const api=mounted.get(input);if(!api)return;
     const next=normalize(input.value);
     const controls=[...overlay.querySelectorAll('button')].map(button=>({button,disabled:button.disabled}));
@@ -297,7 +330,7 @@ function open({value='',back,mobile=false,onSave}) {
         overlay.removeAttribute('aria-busy');
         api.editor.setEditable(true);
         controls.forEach(({button,disabled})=>button.disabled=disabled);
-        save.disabled=!dirty()||count(input.value)>LIMIT;
+        save.disabled=!dirty()||overLimit(input.value,input);
       }
     }
   };
@@ -306,7 +339,7 @@ function open({value='',back,mobile=false,onSave}) {
   return overlay;
 }
 const syncTextarea=input=>{const api=mounted.get(input);if(api)api.setValue(input.value);};
-window.AssetMemo={normalize,plain,has,count,render,mountTextarea,syncTextarea,open};
+window.AssetMemo={normalize,plain,has,count,overLimit,render,mountTextarea,syncTextarea,open};
 // Seed notes are plain text; an explicit marker prevents interpreting literal '<...>' as HTML.
 for(const asset of window.DATA?.assets || []) {
   if(asset.note)asset.note=normalize(asset.note,asset._noteFormat==='html');

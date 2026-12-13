@@ -129,6 +129,18 @@
     }
     function formCases(formState=state,render=redraw){
       const d=formState.addDraft;if(!d)return[];
+      const productField = '[data-add-field="product"]';
+      function showProducts(empty) {
+        const input = document.querySelector(productField);
+        if (!input || input.readOnly || input.disabled) return;
+        const category = D.categories.find(c=>c.group+'|'+c.sub===d.category);
+        const products = window.AssetProducts.search('',category);
+        // Search the current category through the same input the user edits.
+        const prefix = products.find(p=>p.name.startsWith('맥'))?.name || products[0]?.name || '';
+        const query = empty ? '검색결과없는품목' : Array.from(prefix)[0] || '';
+        input.focus();
+        setInput(document,productField,query);
+      }
       function setTagCount(count) {
         const draft = baseline.tags.slice(0, count).map(name => ({name, orig:name}));
         let i=1;
@@ -139,21 +151,74 @@
         while(draft.some(tag=>tag.name===nextName))nextName='새 태그 '+suffix++;
         setInput(document,'[data-add-tag-create]',nextName);
       }
-      if(formState.screen==='asset-add-tags')return[group('태그 목록',[
+      // Arm a save response only for this draft. Opening the form must not change permission fixtures.
+      const arm=(key,tag=false)=>{
+        if(tag){
+          formState.tagSaveCase=key;
+          if(!formState.tagManageDraft.some(t=>t.orig!==t.name)){
+            const names=new Set(formState.tagManageDraft.map(t=>t.name));
+            let name='추가 예시',i=1;
+            while(names.has(name))name='추가 예시 '+i++;
+            if(names.size>=window.ASSET_COMPANY_TAG_MAX_COUNT)formState.tagManageDraft[0].name=name;
+            else formState.tagManageDraft.unshift({name,orig:null});
+          }
+        }else{
+          d.saveCase=key;
+          if(d.editingId) d.note='<p>인수 시 외관 확인 완료</p>';
+          else if(!AssetProducts.matches(d.productId,d.product,D.categories.find(c=>c.group+'|'+c.sub===d.category))){
+            const selected=D.categories.find(c=>c.group+'|'+c.sub===d.category);
+            const pick=AssetProducts.search('',selected)[0];
+            if(pick){d.category=pick.group+'|'+pick.sub;d.productId=pick.id;d.product=pick.name;}
+          }
+        }
+        render();
+      };
+      if(formState.screen==='asset-add-tags')return[group('태그 저장 시점',[
+        item('form-tag-conflict','다른 사용자가 같은 태그 등록',shared(1)+' · 16-3-2번',()=>arm('duplicate',true)),
+        item('form-tag-denied','자산 관리 권한 상실',shared(1)+' · 16-3-3번',()=>arm('manage-lost',true)),
+        item('form-tag-error','일시 오류 · 재시도',shared(1)+' · 16-3-4번',()=>arm('error',true))
+      ]),group('태그 목록',[
         item('tags-99','99개 · 추가 가능',shared(1)+' · 16-1번',()=>setTagCount(99)),
         item('tags-limit','100개 · 추가 불가',shared(1)+' · 16-1번',()=>setTagCount(window.ASSET_COMPANY_TAG_MAX_COUNT)),
         item('tags-concurrent-limit','동시 추가 · 저장 시 상한 초과',shared(1)+' · 16-3-5번',()=>{setTagCount(99);formState.tagManageDraft.unshift({name:'내가 추가한 태그',orig:null});D.tags.push('다른 사용자가 추가한 태그');render();}),
         item('tags-none','등록 태그 없음',shared(1)+' · 16번',()=>{formState.tagManageDraft=[];render();}),
         item('tags-duplicate','기등록 태그명 중복',shared(1)+' · 16번',()=>{const t=formState.tagManageDraft;if(t.length<2)return;t[1].name=t[0].name;render();},formState.tagManageDraft.length<2)])];
       if(formState.screen==='asset-add-category')return[group('분류 후보',[
-        item('cat-none','선택 가능한 분류 없음',shared(1)+' · 15번',()=>{api.managed=false;D.categories.forEach(c=>c.view='관리자만');render();})])];
+        item('cat-none','선택 가능한 분류 없음',shared(1)+' · 15-2번',()=>{api.managed=false;D.categories.forEach(c=>c.view='관리자만');render();})])];
+      const canSearch = !d.editingId || window.hasPrototypeAssetManagePermission();
       return[group('입력 상태',[
-        item('form-photo0','사진 없음',shared(1)+' · 4번',()=>{d.photos=[];render();}),
+        item('form-product-search','품목 검색 · 후보 목록',shared(1)+' · 3번',()=>showProducts(false),!canSearch),
+        item('form-product-none','품목 검색 · 결과 없음',shared(1)+' · 3번',()=>showProducts(true),!canSearch),
+        item('form-photo0','사진 없음',shared(1)+' · 4번',()=>{d.photos=[];d.primaryPhoto=0;render();}),
+        item('form-upload-error','사진 업로드 실패 · 재시도 아이콘',shared(1)+' · 4-2번',()=>{
+          delete d.failNextRetry;
+          d.photos=[{id:assetPhotoId(),color:'#607db8',at:'2026-12-12 10:00',by:me},{id:assetPhotoId(),color:'#9278cc',at:'2026-12-12 10:01',by:me,upload:'failed'}];
+          d.primaryPhoto=0;render();
+        }),
+        item('form-retry-error','다음 재시도 1회 실패',shared(1)+' · 4-2번',()=>{d.failNextRetry=true;},!d.photos.some(p=>p.upload==='failed')),
+        item('form-upload-next','다음 첨부 1장 업로드 실패',shared(1)+' · 4-2번',()=>{d.failNextUpload=true;render();},d.photos.length>=10),
         item('form-photo10','사진 10장',shared(1)+' · 4번',()=>{d.photos=Array.from({length:10},(_,i)=>({id:'form-photo-'+i,color:'#4b7bec',at:'2026-11-05 10:00',by:me}));d.primaryPhoto=0;render();}),
-        item('form-expiry','유효기한 형식 오류',shared(1)+' · 8번',()=>{d.expiry='2026.13.40';d.expiryTouched=true;render();}),
-        item('form-price','구매가격 입력',shared(1)+' · 10번',()=>{d.purchasePrice='1234567';render();}),
+        item('form-expiry','유효기한 선택',shared(1)+' · 8번',()=>{d.expiry='2027.03.10';render();}),
+        item('form-price','구매가격 직접 입력',shared(1)+' · 10번',()=>{d.purchasePrice=window.formatPurchasePriceInput('1234567');render();}),
+        item('form-tag-search','태그 검색 · 적용과 취소',shared(1)+' · 6번',()=>{
+          const search=document.querySelector('[data-add-tag-search]');
+          if(search&&!search.disabled)search.focus();
+        },d.labels.length>=window.ASSET_TAG_MAX_COUNT),
         item('form-number','고유관리번호 미입력',shared(1)+' · 5번',()=>{if(!d.editingId){d.assetNo='';render();}},!!d.editingId),
-        item('form-note','메모 500자',shared(1)+' · 11번',()=>{d.note='메모 '.repeat(166)+'완료';render();})])];
+        ...[500,501].map(n=>item(n===500?'form-note':'form-note-over',n===500?'메모 500자':'메모 501자 · 저장 불가',shared(1)+' · 11·14번',()=>{
+          d.note='<p>'+'가'.repeat(n)+'</p>';render();
+          document.querySelector('.mapp-add-body .asset-memo-app-editor')?.scrollIntoView({block:'center'});
+        }))
+      ]),group('저장 시점',[
+        ...(d.editingId?[
+          item('form-info-lost','정보 수정 권한 상실',shared(1)+' · 14-5번',()=>arm('info-lost')),
+          item('form-disposed','자산 폐기',shared(1)+' · 14-5번',()=>arm('disposed')),
+          item('form-deleted','자산 삭제',shared(1)+' · 14-6번',()=>arm('deleted')),
+          item('form-view-lost','조회 권한 상실',shared(1)+' · 14-6번',()=>arm('view-lost'))
+        ]:[item('form-manage-lost','자산 관리 권한 상실',shared(1)+' · 14-4번',()=>arm('manage-lost'))]),
+        item('form-category-lost','소분류 삭제',shared(1)+' · 14-5번',()=>arm('category-lost')),
+        item('form-save-error','일시 오류 · 재시도',shared(1)+' · 14-7번',()=>arm('error'))
+      ])];
     }
     api.formCases=formCases;
     function registration(a){return clone((a._activityLog||[]).find(e=>e.script==='자산 등록')||{d:(a.createdAt||'2026-09-01')+' 09:00',who:me,script:'자산 등록'});}
@@ -407,7 +472,8 @@
       const fillMemo=value=>{memo.value=value;window.AssetMemo.syncTextarea(memo);memo.dispatchEvent(new Event('input',{bubbles:true}));};
       if(root.matches('.asset-memo-mobile'))add('memo-ready','입력 완료 · 키보드 닫힘',shared(6)+' · 3-5번',()=>{fillMemo('텍스트 입력');root.querySelector('[data-save]')?.focus();});
       add('memo-empty','메모 없음',shared(6)+' · 3번',()=>fillMemo(''));
-      add('memo-limit','메모 500자',shared(6)+' · 3번',()=>fillMemo('가'.repeat(500)));
+      add('memo-limit','메모 500자',shared(6)+' · 3-3번',()=>fillMemo('가'.repeat(500)));
+      if(root.matches('.asset-memo-mobile'))add('memo-over','메모 501자 · 저장 불가',shared(6)+' · 3-3·3-5번',()=>fillMemo('가'.repeat(501)));
     }
     const boxes=[...root.querySelectorAll('input[type="checkbox"]')].filter(x=>!x.disabled&&!x.matches('[data-filter-all],[data-sp-all],[data-sp-group]'));
     if(boxes.length){
