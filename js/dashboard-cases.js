@@ -31,7 +31,6 @@
   ];
   function infer(root){
     let title=(root.querySelector('h3')?.textContent||root.querySelector('[role="dialog"]')?.getAttribute('aria-label')||root.querySelector('.body > p:first-child')?.textContent||(!root.querySelector('input,textarea')&&root.querySelector('.body')?.textContent?.trim().length<90?root.querySelector('.body').textContent:'')||'').trim();
-    if(root.querySelector('.catpick-list')&&!root.querySelector('[data-cp-search]'))return {title:title||'분류 선택',reference:'Web 공통06',search:1,list:2};
     const known=definitions.find(([sel])=>root.matches(sel)||root.querySelector(sel));
     if(known){let ref=known[2];if(known[0]==='#areg-name')ref=title==='자산 수정'?'Web09':'Web06';return {title:title||known[1],reference:ref,search:known[3],list:known[4]};}
     const refs={
@@ -71,10 +70,10 @@
     Object.assign(p,info);
     const items=[],add=(id,label,ref,run)=>items.push({id,label,reference:ref,run});
     const search=!root.querySelector('#areg-name,#mf-groups,#wf-groups')&&root.querySelector('input.picker-search:not([readonly]),[data-cp-search],input[data-search],[data-assigned-search],input[placeholder="검색"]');
-    if(search && !search.hidden){
-      const selector=search.id?'#'+search.id: search.hasAttribute('data-cp-search')?'[data-cp-search]':search.classList.contains('picker-search')?'input.picker-search:not([readonly])':search.hasAttribute('data-assigned-search')?'[data-assigned-search]':'input[placeholder="검색"],input[data-search]';
+    if(search && !search.hidden && !search.hasAttribute('data-cp-search')){
+      const selector=search.id?'#'+search.id: search.classList.contains('picker-search')?'input.picker-search:not([readonly])':search.hasAttribute('data-assigned-search')?'[data-assigned-search]':'input[placeholder="검색"],input[data-search]';
       add('search-clear','검색어 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,''));
-      add('search-hit','일부 검색 결과',info.search?`${info.search}번`:'검색',()=>{const name=root.querySelector('.picker-member-info b,.link-row-name,.catpick-group-name')?.textContent?.trim();input(root,selector,name||'김');});
+      add('search-hit','일부 검색 결과',info.search?`${info.search}번`:'검색',()=>{const name=root.querySelector('.picker-member-info b,.link-row-name')?.textContent?.trim();input(root,selector,name||'김');});
       add('search-empty','검색 결과 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,'일치하는 결과 없음 999'));
     }
     const choose='input[type="checkbox"]:not([disabled]),input[type="radio"]:not([disabled])';
@@ -84,7 +83,6 @@
         add('selection-none','현재 목록 선택 해제',info.list?`${info.list}번`:'선택',()=>checked(root,'input[type="checkbox"]','none'));
       }
     }
-    if(root.querySelector('[data-cp-list] [data-v]'))add('category-one','소분류 한 개 선택','2번',()=>click(root,'[data-cp-list] [data-v]'));
     if(root.querySelector('[data-tm-input]')){
       add('tag-empty','태그명 미입력','1번',()=>input(root,'[data-tm-input]',''));
       add('tag-ready','추가 가능한 태그명','1번',()=>input(root,'[data-tm-input]','검토용 신규 태그'));

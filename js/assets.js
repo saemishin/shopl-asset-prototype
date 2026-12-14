@@ -1280,33 +1280,12 @@
   function openBulkCategoryModal(groupId) {
     const result = bulkRegister.results.get(groupId);
     if (!result) return;
-    const categories = viewableCategories().filter(category => category.type === bulkRegister.type);
-    let selected2 = result.category;
-    const back = document.createElement("div");
-    back.className = "modal-back", back.innerHTML = `<div class="modal sm" role="dialog" aria-modal="true" aria-label="분류">
-      <h3>분류</h3><div class="body"><input type="text" class="picker-search" data-search placeholder="검색" autocomplete="off"><div class="catpick-list" data-list></div></div>
-      <div class="foot"><button class="btn" type="button" data-cancel>취소</button><button class="btn primary" type="button" data-apply>적용</button></div>
-    </div>`, document.body.appendChild(back);
-    const list = back.querySelector("[data-list]"),
-      renderList = () => {
-        const query = back.querySelector("[data-search]").value.trim().toLowerCase(),
-          groups = /* @__PURE__ */new Map();
-        categories.forEach(category => {
-          groups.has(category.group) || groups.set(category.group, []), groups.get(category.group).push(category);
-        }), list.innerHTML = [...groups].map(([group, subs]) => {
-          const shown = subs.filter(category => !query || group.toLowerCase().includes(query) || category.sub.toLowerCase().includes(query));
-          return shown.length ? `<div class="catpick-group"><div class="catpick-group-name">${bulkEsc(group)}</div>${shown.map(category => {
-            const index = categories.indexOf(category);
-            return `<button type="button" class="catpick-row${selected2 === `${category.group}/${category.sub}` ? " active" : ""}" data-category-index="${index}">${bulkEsc(category.sub)}</button>`;
-          }).join("")}</div>` : "";
-        }).join("") || `<p class="tag-manage-empty">${categories.length ? "결과가 없습니다." : "표시할 목록이 없습니다."}</p>`, back.querySelector("[data-apply]").disabled = !selected2, list.querySelectorAll("[data-category-index]").forEach(button => button.onclick = () => {
-          const category = categories[Number(button.dataset.categoryIndex)];
-          selected2 = `${category.group}/${category.sub}`, renderList();
-        });
-      };
-    renderList(), back.querySelector("[data-search]").oninput = renderList, back.querySelector("[data-cancel]").onclick = () => back.remove(), back.querySelector("[data-apply]").onclick = () => {
-      back.remove(), updateBulkResult(groupId, "category", selected2);
-    };
+    const categories = viewableCategories().filter(c => c.type === bulkRegister.type);
+    const current = categories.find(c => `${c.group}/${c.sub}` === result.category);
+    window.openAssetCategoryPickModal(categories, current ? `${current.group}|${current.sub}` : null, value => {
+      const next = categories.find(c => `${c.group}|${c.sub}` === value);
+      if (next) updateBulkResult(groupId, "category", `${next.group}/${next.sub}`);
+    });
   }
   function openBulkTagModal(groupId) {
     const result = bulkRegister.results.get(groupId);

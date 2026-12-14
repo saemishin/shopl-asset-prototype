@@ -201,61 +201,118 @@
   window.openAssetTagManageModal = openTagManageModal;
   window.openAssetCategoryPickModal = openCategoryPickModal;
   function openCategoryPickModal(categories, currentValue, onApply) {
-    let selected = currentValue,
-      query = "";
+    const esc = window.AssetExtra.esc;
+    const key = c => `${c.group}|${c.sub}`;
+    const options = categories.filter(c => c.group && c.sub && !c.deleted && !c.deleted_at);
+    const groups = new Map();
+    for (const c of options) {
+      if (!groups.has(c.group)) groups.set(c.group, []);
+      groups.get(c.group).push(c);
+    }
+    const initial = options.some(c => key(c) === currentValue) ? currentValue : null;
+    let selected = initial;
+    const collapsed = new Set();
     const back = document.createElement("div");
-    back.className = "modal-back", back.innerHTML = `
-      <div class="modal sm">
-        <h3>분류 선택</h3>
+    back.className = "modal-back";
+    back.innerHTML = `
+      <div class="modal sm category-pick-modal" role="dialog" aria-modal="true" aria-label="분류">
+        <h3>분류</h3>
         <div class="body">
-          <input type="text" class="picker-search" data-cp-search placeholder="검색" autocomplete="off">
+          <input type="text" class="picker-search" data-cp-search placeholder="검색" aria-label="분류 검색" autocomplete="off">
           <div class="catpick-list" data-cp-list></div>
         </div>
         <div class="foot">
           <button type="button" class="btn" data-cp-cancel>취소</button>
           <button type="button" class="btn primary" data-cp-apply>적용</button>
         </div>
-      </div>`, document.body.appendChild(back);
-    const listEl = back.querySelector("[data-cp-list]"),
-      searchInput = back.querySelector("[data-cp-search]");
-    function groupsOf() {
-      const m = /* @__PURE__ */new Map();
-      return categories.forEach(c => {
-        m.has(c.group) || m.set(c.group, []), m.get(c.group).push(c.sub);
-      }), m;
-    }
+      </div>`;
+    document.body.appendChild(back);
+    const list = back.querySelector("[data-cp-list]");
+    const search = back.querySelector("[data-cp-search]");
+    const apply = back.querySelector("[data-cp-apply]");
+
     function renderList() {
-      const hasOptions = categories.length > 0;
-      if (searchInput.hidden = !hasOptions, back.querySelector("[data-cp-apply]").disabled = !categories.some(c => `${c.group}|${c.sub}` === selected), !hasOptions) {
-        listEl.innerHTML = '<p class="tag-manage-empty">표시할 목록이 없습니다.</p>';
+      const q = search.value.trim().toLowerCase();
+      const rows = [];
+      for (const [group, subs] of search.hidden ? [] : groups) {
+        const matches = group.toLowerCase().includes(q) ? subs : subs.filter(c => c.sub.toLowerCase().includes(q));
+        if (!matches.length) continue;
+        const closed = !q && collapsed.has(group);
+        rows.push(`<div class="catpick-group">
+          <button type="button" class="catpick-group-name" data-cp-group="${esc(group)}" aria-expanded="${!closed}">${esc(group)}</button>
+          <div${closed ? " hidden" : ""}>${matches.map(c => {
+            const active = selected === key(c);
+            return `<button type="button" class="catpick-row${active ? " active" : ""}" aria-pressed="${active}" data-v="${esc(key(c))}">${esc(c.sub)}</button>`;
+          }).join("")}</div>
+        </div>`);
+      }
+      list.innerHTML = rows.join("") || `<p class="tag-manage-empty" role="status">${search.hidden ? "표시할 목록이 없습니다." : "결과가 없습니다."}</p>`;
+      list.scrollTop = 0;
+      apply.disabled = !selected;
+    }
+    list.onclick = event => {
+      const toggle = event.target.closest("[data-cp-group]");
+      if (toggle) {
+        const closed = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!closed));
+        toggle.nextElementSibling.hidden = closed;
+        // 검색 결과에서 접은 상태는 검색 이전 목록에 반영하지 않는다.
+        if (!search.value.trim()) {
+          if (closed) collapsed.add(toggle.dataset.cpGroup);
+          else collapsed.delete(toggle.dataset.cpGroup);
+        }
         return;
       }
-      const q = query.trim().toLowerCase();
-      let html = "";
-      groupsOf().forEach((subs, g) => {
-        const groupMatches = !q || g.toLowerCase().includes(q),
-          filtered = subs.filter(s => groupMatches || s.toLowerCase().includes(q));
-        filtered.length && (html += `<div class="catpick-group">
-          <div class="catpick-group-name">${g}</div>
-          ${filtered.map(s => {
-          const v = `${g}|${s}`;
-          return `<button type="button" class="catpick-row${selected === v ? " active" : ""}" data-v="${v}">${s}</button>`;
-        }).join("")}
-        </div>`);
-      }), listEl.innerHTML = html || '<p class="tag-manage-empty">결과가 없습니다.</p>', listEl.querySelectorAll("[data-v]").forEach(b => b.onclick = () => {
-        selected = b.dataset.v, renderList();
+      const item = event.target.closest("[data-v]");
+      if (!item) return;
+      const previous = list.querySelector(".active");
+      previous?.classList.remove("active");
+      previous?.setAttribute("aria-pressed", "false");
+      selected = item.dataset.v;
+      item.classList.add("active");
+      item.setAttribute("aria-pressed", "true");
+      apply.disabled = false;
+    };
+    search.oninput = renderList;
+    back.querySelector("[data-cp-cancel]").onclick = () => back.remove();
+    apply.onclick = () => {
+      if (apply.disabled || !selected) return;
+      back.remove();
+      onApply(selected);
+    };
+    function reset(value = initial, empty = false) {
+      collapsed.clear();
+      search.hidden = empty || !options.length;
+      search.value = "";
+      selected = search.hidden ? null : value;
+      renderList();
+      list.querySelector(".active")?.scrollIntoView({block: "nearest"});
+    }
+    reset();
+    if (window.DashboardCases) {
+      const first = options.length ? key(options[0]) : null;
+      const find = value => window.DashboardCases.input(back, "[data-cp-search]", value);
+      const miss = "일치하는 결과 없음 999";
+      window.DashboardCases.attach(back, {
+        title: "분류 선택(단일)", reference: "Web 공통06", reset: () => reset(),
+        cases: [
+          ...(first ? [
+            ["category-none", "기본 펼침 · 미선택", "2·4번", () => reset(null)],
+            ["category-one", "소분류 한 개 선택", "2·4번", () => reset(first)],
+            ["category-collapsed", "대분류 모두 접힘", "2번", () => {
+              reset(null);
+              list.querySelectorAll("[data-cp-group]").forEach(button => button.click());
+            }],
+            ["search-hit", "일부 검색 결과", "1번", () => { reset(selected); find(options[0].sub); }],
+            ["search-empty", "검색 결과 없음 · 미선택", "Case 2-3", () => { reset(null); find(miss); }],
+            ["category-hidden", "검색 결과 밖의 선택 유지", "1·2·4번", () => { reset(selected || first); find(miss); }],
+            ["search-clear", "검색어 지우기", "1번", () => { if (search.hidden) reset(); else find(""); }]
+          ] : []),
+          ["category-empty", "선택 가능한 소분류 없음", "Case 2-2", () => reset(null, true)]
+        ]
       });
     }
-
-    if(window.DashboardCases){const source=categories.slice();window.DashboardCases.attach(back,{reference:'Web 공통06',reset:()=>{categories=source.slice();selected=currentValue;query='';searchInput.value='';renderList();},cases:[
-      ['category-none','선택된 분류 없음','2·4번',()=>{selected=null;renderList();}],
-      ['category-empty','선택 가능한 분류 없음','2번',()=>{categories=[];selected=null;query='';renderList();}]
-    ]});}
-    return renderList(), searchInput.addEventListener("input", () => {
-      query = searchInput.value, renderList();
-    }), back.querySelector("[data-cp-cancel]").onclick = () => back.remove(), back.querySelector("[data-cp-apply]").onclick = () => {
-      back.querySelector("[data-cp-apply]").disabled || (back.remove(), onApply(selected));
-    }, back;
+    return back;
   }
   function todayStr() {
     return new Intl.DateTimeFormat("en-CA", {
