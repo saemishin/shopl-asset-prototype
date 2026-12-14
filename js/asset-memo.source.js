@@ -1,10 +1,10 @@
 // Standalone prototype adapter for the dashboard's Tiptap 3.29.2 editor.
 // Build: see js/asset-memo-build.md. The generated asset-memo.js has no CDN dependency.
-/* 자산 메모 확정 명세 (2026-12-12, 대시보드·직원·리더)
+/* 자산 메모 확정 명세 (2026-12-14, 대시보드·직원·리더)
  * - 선택 입력, 저장 가능한 본문 최대 500자. HTML 태그 제외, CharacterCount 기본 UTF-16 집계 유지.
  *   앱은 초과 초안을 유지하고 저장을 막는다. 대시보드는 일반 초과 입력은 차단, 붙여넣기 초과분은 제거(복잡한 구조가 계속 초과하면 전체 차단).
  * - 공백·줄바꿈·빈 문단만 남으면 빈 값 저장. 조회·필터·목록 아이콘도 같은 판정 사용.
- *   기존 이미지·구분선 노드는 콘텐츠로 유지하며 이미지 업로드/숨은 확장 툴바는 추가하지 않음.
+ *   체크 목록·인라인 코드·코드 블록·구분선은 보존. 메모의 이미지 삽입·붙여넣기·저장은 지원하지 않음.
  * - 추가/수정 폼은 직접 편집하고 자산 최종 저장 시 반영. 상세는 메모만 별도 저장:
  *   대시보드 센터 모달, 앱 풀스크린 팝업. 기존 권한·폐기 동결 판정은 호출 화면에서 유지.
  * - 정규화한 HTML로 변경 판정: 서식만 변경해도 저장 대상, 원복하면 저장 비활성.
@@ -20,7 +20,6 @@
 import { Editor, generateHTML, generateJSON, getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Highlight } from '@tiptap/extension-highlight';
-import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
@@ -28,30 +27,63 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions';
 const LIMIT = 500;
 const base = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true } }),
-  TextAlign.configure({ types: ['heading', 'paragraph'] }), Highlight, Image,
+  TextAlign.configure({ types: ['heading', 'paragraph'] }), Highlight,
   TaskList, TaskItem.configure({ nested: true }),
 ];
 const schema = getSchema(base);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const legacyHTML = value => String(value ?? '').split(/\r?\n/).map(line => `<p>${escape(line)}</p>`).join('');
-const json = value => generateJSON(value || '<p></p>', base);
+// Filter before parsing so an image cannot split a paragraph or leave a blank line.
+// A template keeps clipboard markup inert, including remote image URLs.
+function withoutImages(html) {
+  if (!/<(?:img|image|picture|svg|input)\b/i.test(html)) return html;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const root = template.content;
+  for (const image of root.querySelectorAll('img, picture, svg, image, input[type="image"]')) {
+    let parent = image.parentElement;
+    image.remove();
+    while (parent && !parent.textContent.trim() && !parent.querySelector('hr,img,picture,svg,image')) {
+      const next = parent.parentElement;
+      parent.remove();
+      parent = next;
+    }
+  }
+  return template.innerHTML;
+}
+const json = value => generateJSON(withoutImages(value || '<p></p>'), base);
+
+// Swallow an image-only transfer before the editor can replace a selection
+// with an empty slice or fall back to a copied image URL.
+function ignoreImageOnly(view, event) {
+  const data = event.clipboardData || event.dataTransfer;
+  if (!data) return false;
+  const html = data.getData('text/html');
+  const file = Array.from(data.files).some(f => f.type.startsWith('image/'));
+  if (!file && !/<(?:img|image|picture|svg|input\b[^>]*type=["']?image)\b/i.test(html)) return false;
+  if (html && hasContent(json(html))) return false;
+  event.preventDefault();
+  return true;
+}
 function hasContent(node) {
-  return /\S/.test(node.text || '') || ['image', 'horizontalRule'].includes(node.type)
+  return /\S/.test(node.text || '') || node.type === 'horizontalRule'
     || (node.content || []).some(hasContent);
 }
 function normalize(value, isHTML = true) {
   const doc = json(isHTML ? value : legacyHTML(value));
   return hasContent(doc) ? generateHTML(doc, base) : '';
 }
-function plain(value) {
+function bodyText(value) {
   const walk = node => {
     if (node.text) return node.text;
     if (node.type === 'hardBreak') return '\n';
     const separator = ['doc', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'blockquote'].includes(node.type) ? '\n' : '';
     return (node.content || []).map(walk).join(separator);
   };
-  return walk(json(value)).trim();
+  return walk(json(value));
 }
+const plain = value => bodyText(value).trim();
+const fromText = value => normalize(value, false);
 function count(value) {
   const doc = schema.nodeFromJSON(json(value));
   return doc.textBetween(0, doc.content.size, undefined, ' ').length;
@@ -235,7 +267,11 @@ function mountTextarea(input) {
     element: shell.querySelector('.asset-memo-body'),
     extensions: [...base, Placeholder.configure({placeholder:'입력'}), CharacterCount.configure({limit:mobile ? null : LIMIT,autoTrim:false})],
     content: input.value || '<p></p>',
-    editorProps: { attributes: { role:'textbox', 'aria-label':'메모', 'aria-multiline':'true', 'data-memo-content':'' } },
+    editorProps: {
+      attributes: { role:'textbox', 'aria-label':'메모', 'aria-multiline':'true', 'data-memo-content':'' },
+      handleDOMEvents: { paste: ignoreImageOnly, drop: ignoreImageOnly },
+      transformPastedHTML: withoutImages,
+    },
     onUpdate: ({editor: instance}) => {
       const next = normalize(instance.getHTML());
       if (mobile || next !== input.value) { input.value=next; input.dispatchEvent(new Event('input',{bubbles:true})); }
@@ -271,17 +307,20 @@ function confirmDiscard(back,onDiscard) {
   confirm.querySelector('[data-stay]').onclick=()=>confirm.remove();
   confirm.querySelector('[data-discard]').onclick=onDiscard;
 }
-function open({value='',back,mobile=false,onSave}) {
+function open({value='',back,mobile=false,plainTextOnly=false,onSave}) {
+  // Bulk row drafts are literal text. Never interpret spreadsheet input as HTML.
+  if (plainTextOnly) value=fromText(value);
+  const savedValue = plainTextOnly ? bodyText : normalize;
   const overlay=back||document.createElement('div');
   overlay.classList.add('asset-memo-back');
   overlay.classList.toggle('asset-memo-mobile',mobile);
   if (!back) {overlay.style.zIndex=340;document.body.append(overlay);}
   overlay.innerHTML=`<section class="asset-memo-panel" role="dialog" aria-modal="true" aria-label="메모 수정"><header><h3>메모 수정</h3>${mobile ? `<button type="button" class="asset-memo-close" aria-label="닫기">${icon('<path d="m6 6 12 12M18 6 6 18"/>')}</button>` : ''}</header><div class="asset-memo-panel-body"><textarea aria-label="메모 입력">${escape(value)}</textarea><p class="muted" data-save-error role="alert" hidden></p></div><footer><button type="button" class="btn" data-cancel>취소</button><button type="button" class="btn primary" data-save disabled>저장</button></footer></section>`;
   const input=overlay.querySelector('textarea');mountTextarea(input);
-  const initial=input.value, save=overlay.querySelector('[data-save]');
+  const initial=savedValue(input.value), save=overlay.querySelector('[data-save]');
   let saving=false;
   const error=overlay.querySelector('[data-save-error]');
-  const dirty=()=>normalize(input.value)!==initial;
+  const dirty=()=>savedValue(input.value)!==initial;
   const historyKey=mobile?'asset-memo-'+Date.now():null;
   const holdPage=()=>history.pushState({...history.state,assetMemo:historyKey},'');
   const close=()=>{
@@ -319,7 +358,7 @@ function open({value='',back,mobile=false,onSave}) {
     api.editor.setEditable(false);
     overlay.querySelectorAll('button').forEach(button=>button.disabled=true);
     try {
-      if(await onSave(next)===false)throw new Error('Memo save rejected');
+      if(await onSave(plainTextOnly ? bodyText(next) : next)===false)throw new Error('Memo save rejected');
       close();
     } catch {
       // Reuse the existing app save-failure feedback; retain the same editor/undo state.
@@ -339,7 +378,7 @@ function open({value='',back,mobile=false,onSave}) {
   return overlay;
 }
 const syncTextarea=input=>{const api=mounted.get(input);if(api)api.setValue(input.value);};
-window.AssetMemo={normalize,plain,has,count,overLimit,render,mountTextarea,syncTextarea,open};
+window.AssetMemo={normalize,plain,fromText,has,count,overLimit,render,mountTextarea,syncTextarea,open};
 // Seed notes are plain text; an explicit marker prevents interpreting literal '<...>' as HTML.
 for(const asset of window.DATA?.assets || []) {
   if(asset.note)asset.note=normalize(asset.note,asset._noteFormat==='html');

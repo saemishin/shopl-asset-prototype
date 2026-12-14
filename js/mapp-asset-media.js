@@ -40,6 +40,7 @@
         live._noteFormat = 'html';
         ctx.log(live, { script: '자산 정보 수정: 메모 수정', before: previous, after: value });
         ctx.after();
+        document.querySelector('#app [data-detail-tab="info"]')?.click();
         ctx.toast('저장되었습니다.');
       },
     });

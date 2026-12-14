@@ -828,15 +828,7 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 .areg-ai-close svg { width: 13px; height: 13px; }
 .areg-ai-guide { color: var(--text-sub); font-size: 14px; line-height: 22px; margin-bottom: 12px; }
 .areg-ai-photos { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; }
-.areg-ai-photo {
-  position: relative; width: 52px; height: 52px; border-radius: 8px; flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(17,19,21,.08);
-}
-.areg-ai-photo-del {
-  position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%;
-  background: #1b1d1f; color: #fff; display: flex; align-items: center; justify-content: center;
-}
-.areg-ai-photo-del svg { width: 10px; height: 10px; }
+.areg-file .areg-ai-photo-del svg { width: 10px; height: 10px; }
 .areg-ai-foot { display: flex; justify-content: flex-end; padding: 16px 24px; border-top: 1px solid var(--line); }
 .areg-ai-state:empty { display: none; }
 .areg-ai-state { flex: 1; }
@@ -848,6 +840,44 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 .areg-ai-spinner { width: 16px; height: 16px; flex: none; border: 2px solid #ffffff55; border-top-color: white; border-radius: 50%; animation: areg-ai-spin .8s linear infinite; }
 @keyframes areg-ai-spin { to { transform: rotate(360deg); } }
 .areg-ai-result { position: relative; display: grid; gap: 4px; padding: 12px 12px 12px 36px; }
+.areg-file {
+  position:relative; display:block; flex:0 0 56px; width:56px; height:56px;
+  border-radius:8px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+}
+.areg-file .areg-cover-check,.areg-file [data-photo-more],.areg-file .areg-ai-photo-del {
+  position:absolute; display:grid; place-items:center; top:2px; width:16px; height:16px;
+  padding:0; border-radius:50%; font-size:11px; line-height:1; background:#333; color:white;
+}
+.areg-file .areg-cover-check { left:2px; pointer-events:none; }
+.areg-file [data-photo-more],.areg-file .areg-ai-photo-del {right:2px; opacity:0;}
+.areg-file [data-photo-more] {background:white; color:#555}
+.areg-file [data-photo-more] span {width:2px;height:2px;background:currentColor;border-radius:50%;box-shadow:-4px 0 currentColor,4px 0 currentColor}
+.areg-file:has([data-photo-more]):is(:hover,:focus-within)::after,
+.areg-file:has([data-photo-more][aria-expanded=true])::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; background:#0006; pointer-events:none;
+}
+.areg-file:is(:hover,:focus-within) :is([data-photo-more],.areg-ai-photo-del),
+.areg-file [data-photo-more][aria-expanded=true] {opacity:1;z-index:1}
+@media (hover:none) {
+  .areg-file [data-photo-more],.areg-file .areg-ai-photo-del {opacity:1}
+}
+.areg-file:has([data-photo-more][aria-expanded=true]) {z-index:4}
+.areg-photo-actions {
+  position:absolute; z-index:2; left:calc(100% + 2px); top:0; width:max-content;
+  background:white; padding:6px; border-radius:8px; box-shadow:0 3px 16px #0002;
+}
+.areg-photo-actions.shift-left {left:auto;right:calc(100% + 2px)}
+.areg-photo-actions button {width:100%;display:flex;align-items:center;gap:8px;padding:9px;border-radius:5px;font-size:13px;}
+.areg-photo-actions button:hover,.areg-photo-actions button:focus-visible {background:#f7f8f9}
+.areg-photo-actions [data-photo-del] {color:var(--danger)}
+.areg-file.failed {box-shadow:inset 0 0 0 1px var(--danger)}
+.areg-file [data-photo-retry],.areg-uploading {display:grid;place-items:center;position:absolute;inset:0;width:100%;height:100%;padding:0;border-radius:inherit}
+.areg-uploading {background:#fffb}
+.areg-uploading .areg-ai-spinner {border-color:#d8ebff;border-top-color:#3299fe;border-right-color:#3299fe}
+.areg-file [data-photo-retry]:hover {color:var(--primary)}
+.areg-photo-row .areg-photo-add,.areg-ai-photos .areg-photo-add {border-style:solid;width:56px;height:56px}
+.areg-photo-row .areg-photo-add:disabled,.areg-ai-photos .areg-photo-add:disabled {background:#f7f8f9;color:#ddd;cursor:not-allowed}
+
 .areg-ai-result, .areg-ai-exit .body p { background: #fff7dd; border-radius: 8px; }
 .areg-ai-result::before, .areg-ai-exit .body p::before { content: "⚠"; position: absolute; left: 12px; top: 10px; color: #836000; }
 .areg-ai-result p { font-size: 13px; line-height: 20px; color: var(--text-sub); }
@@ -1126,7 +1156,6 @@ textarea[data-asset-memo-source] { display: none !important; }
 .asset-memo-editor mark, .asset-memo-read mark { background: #fff3a3; color: inherit; }
 .asset-memo-editor a, .asset-memo-read a { color: var(--primary); text-decoration: underline; }
 .asset-memo-editor pre, .asset-memo-read pre { margin: 8px 0; padding: 10px; border-radius: 5px; background: #f3f4f6; white-space: pre-wrap; }
-.asset-memo-editor img, .asset-memo-read img { max-width: 100%; height: auto; }
 .asset-memo-editor ul[data-type=taskList], .asset-memo-read ul[data-type=taskList] { list-style: none; padding-left: 0; }
 .asset-memo-editor li[data-type=taskItem], .asset-memo-read li[data-type=taskItem] { display: flex; align-items: flex-start; gap: 8px; }
 .asset-memo-editor li[data-type=taskItem] > label, .asset-memo-read li[data-type=taskItem] > label { flex: 0 0 auto; margin-top: 3px; }
@@ -2892,3 +2921,13 @@ body.history-capture #prototype-qa { display: none; }
 .mapp-add-category-group.is-collapsed [data-group-toggle]::after {transform:rotate(225deg)}
 .mapp-add-category-group.is-collapsed [data-add-category-pick] {display:none}
 .mapp-add-category-group [data-add-category-pick] {padding-left:20px}
+
+/* Photo lookup state is separate from the attachment upload controls. */
+.asset-image { position:relative; background:#fff; overflow:hidden; }
+.asset-image img { display:block; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+.asset-image[data-thumb-empty], .asset-image[data-thumb-retry], [data-thumb-retry] .asset-image {
+  display:grid; place-items:center; background:white; color:#ddd; border:1px solid var(--line);
+}
+.asset-image[data-thumb-retry], [data-thumb-retry] .asset-image {color:#999;cursor:pointer}
+.asset-image[data-thumb-empty] svg,.asset-image[data-thumb-retry] svg,[data-thumb-retry] .asset-image svg {width:20px;height:20px}
+[data-thumb-retry][aria-busy] svg {animation:areg-ai-spin .8s linear infinite}

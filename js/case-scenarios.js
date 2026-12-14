@@ -43,7 +43,30 @@
     scheduled=true;
     requestAnimationFrame(()=>{scheduled=false;refresh();});
   }
+  // Exercise the real paste handlers without touching the system clipboard.
+  function memoPasteCases(root, reference) {
+    function paste(mixed) {
+      const field=root.querySelector('[data-memo-content][contenteditable="true"]');
+      if(!field)return;
+      field.scrollIntoView({block:'center'});
+      field.focus();
+      const image='<img src="about:blank#memo-image" alt="예시 이미지">';
+      const data=new DataTransfer();
+      data.setData('text/html',mixed?'<p><strong>인수 시</strong> '+image+'외관 확인</p>':image);
+      if(mixed){
+        data.setData('text/plain','인수 시 외관 확인');
+        const source=field.closest('.asset-memo-editor').previousElementSibling;
+        window.AssetMemo.mountTextarea(source).editor.commands.selectAll();
+      }
+      field.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+    }
+    return [
+      ['memo-image-only','이미지만 붙여넣기 · 본문 유지',reference,()=>paste(false)],
+      ['memo-mixed','글과 이미지 붙여넣기 · 글과 서식만 반영',reference,()=>paste(true)]
+    ];
+  }
   window.PrototypeCases={
+    memoPasteCases,
     register(p){providers.set(p.id,p);schedule();},
     refresh:schedule,
     fixture(p){const items=p.cases.map(([id,label,reference,run])=>({id,label,reference,run}));p.sections=p.groups?p.groups.map(([title,ids])=>({title,items:items.filter(x=>ids.includes(x.id))})):[{title:'표현 케이스',items}];p.matches ||= ()=>false;this.register(p);return p;}

@@ -410,11 +410,7 @@
   function countForSub(sub) {
     return assets.filter(a => a.sub === sub && hasViewPermission(a)).length;
   }
-  const THUMB_EMPTY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 4-4 5 4"/></svg>';
-  function cardThumb(a) {
-    const photos = window.assetPhotos(a);
-    return photos.length ? `<span class="mapp-thumb" style="background:${photos[a._primary || 0].color}">${MappAssetForm.photoImage(photos[a._primary || 0])}</span>` : `<span class="mapp-thumb empty">${THUMB_EMPTY}</span>`;
-  }
+  const cardThumb = asset => AssetThumbnail.html(asset);
   function assetCardHtml(x) {
     const a = x.asset;
     return `

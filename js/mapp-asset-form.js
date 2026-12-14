@@ -289,17 +289,25 @@ window.MappAssetForm = (() => {
       renderChips();
       validate();
     }
-    input.onfocus=input.oninput=show;
+    input.onfocus=input.oninput=input.onclick=show;
     clear.onclick=()=>{input.value='';input.focus();show();};
     apply.onclick=()=>finish(true);
     cancel.onclick=()=>finish(false);
     wrap.addEventListener('keydown',e=>{
       if(e.key==='Escape'){e.stopPropagation();finish(false);}
     });
-    const outside=e=>{
-      if(!wrap.contains(e.target)&&wrap.classList.contains('searching'))finish(false);
-    };
-    root.querySelector('.mapp-add-body').addEventListener('pointerdown',outside,true);
+    // Closing the suggestion list does not apply or discard a pending selection.
+    function dismiss() {
+      if (menu.hidden) return;
+      menu.hidden=true;
+      input.blur();
+      if (!pending.size && !input.value) wrap.classList.remove('searching');
+    }
+    const body=wrap.closest('.mapp-add-body');
+    body.parentElement.addEventListener('pointerdown',e=>{
+      if (!wrap.contains(e.target)) dismiss();
+    },true);
+    body.addEventListener('scroll',dismiss,{passive:true});
   }
   // Only the first category assignment may consume an unedited AI suggestion.
   function matchAi(draft,category) {

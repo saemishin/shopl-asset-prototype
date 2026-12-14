@@ -1375,7 +1375,7 @@
       price && !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,5})?$/.test(price) && (errors.price = !0);
     }
     for(const f of window.DATA.extraFields.filter(f=>!f.deleted)){const cat=window.DATA.categories.find(c=>`${c.group}/${c.sub}`===result.category);if(window.AssetExtra.enabled(cat,f.id)&&String((result.extraValues||{})[f.id]||'').length>100)errors[f.id]=true;}
-    return bulkUnknownTags(result).length && (errors.tags = !0), window.AssetMemo.count(result.note || "") > 500 && (errors.note = !0), errors;
+    return bulkUnknownTags(result).length && (errors.tags = !0), window.AssetMemo.count(window.AssetMemo.fromText(result.note)) > 500 && (errors.note = !0), errors;
   }
   function bulkResultHasError(result, groupId) {
     return Object.keys(bulkInputErrors(result)).length > 0 || !!bulkRegister.duplicateErrors.get(groupId)?.size;
@@ -1471,7 +1471,7 @@
           mode: "decimal",
           value: window.formatPurchasePriceInput(result.price)
         })}
-        <td><button type="button" class="bulk-pick-field bulk-note-button ${errors.note ? "is-error" : ""}" data-pick-note="${group.id}" aria-invalid="${!!errors.note}">${window.AssetMemo.has(result.note) ? bulkEsc(window.AssetMemo.plain(result.note).slice(0, 32)) : "입력"}<span>›</span></button></td>
+        <td><button type="button" class="bulk-pick-field bulk-note-button ${errors.note ? "is-error" : ""}" data-pick-note="${group.id}" aria-invalid="${!!errors.note}">${result.note?.trim() ? bulkEsc(result.note.slice(0, 32)) : "입력"}<span>›</span></button></td>
         ${window.DATA.extraFields.filter(f=>!f.deleted).map(f=>{const cat=window.DATA.categories.find(c=>`${c.group}/${c.sub}`===result.category),enabled=window.AssetExtra.enabled(cat,f.id),v=(result.extraValues||{})[f.id]||'';return `<td><input data-result-extra="${f.id}" data-gid="${group.id}" value="${enabled?bulkEsc(v):''}" placeholder="${enabled?'입력':''}" ${enabled?'':'disabled'} class="${enabled&&String(v).length>100?'is-error':''}"></td>`;}).join('')}
       </tr>`;
       }).join(""),
@@ -1580,7 +1580,7 @@
           manufactured: month(result.manufactured),
           purchaseDate: month(result.purchaseDate),
           price: window.normalizePurchasePrice(result.price) || void 0,
-          note: result.note || void 0,
+          note: window.AssetMemo.fromText(result.note) || void 0,
           _photos: photos,
           _primary: Math.max(0, group.photos.findIndex(photo => photo.id === group.primaryPhotoId)),
           photo: "#5b8def",
@@ -1765,6 +1765,7 @@
       const result = bulkRegister.results.get(button.dataset.pickNote);
       result && window.AssetMemo.open({
         value: result.note || "",
+        plainTextOnly: true,
         onSave: value => {
           updateBulkResult(button.dataset.pickNote, "note", value);
         }

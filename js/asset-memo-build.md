@@ -2,7 +2,7 @@
 
 `asset-memo.source.js`는 대시보드의 Tiptap 3.29.2 설정을 정적 프로토타입에 적용하는 어댑터다. `asset-memo.js`는 의존성을 포함한 생성 파일이며 HTML에서 직접 로드한다. 페이지 실행에는 CDN이나 패키지 설치가 필요 없다.
 
-빌드할 때 임시 폴더에 다음 패키지의 3.29.2 버전을 설치한다: `@tiptap/core`, `@tiptap/starter-kit`, `@tiptap/extension-highlight`, `@tiptap/extension-image`, `@tiptap/extension-list`, `@tiptap/extension-text-align`, `@tiptap/extensions`, `@tiptap/extension-link`, `@tiptap/pm`. 빌드 도구는 `esbuild@0.25.12`를 사용한다.
+빌드할 때 임시 폴더에 다음 패키지의 3.29.2 버전을 설치한다: `@tiptap/core`, `@tiptap/starter-kit`, `@tiptap/extension-highlight`, `@tiptap/extension-list`, `@tiptap/extension-text-align`, `@tiptap/extensions`, `@tiptap/extension-link`, `@tiptap/pm`. 빌드 도구는 `esbuild@0.25.12`를 사용한다.
 
 직접 의존성뿐 아니라 모든 `@tiptap/*` 전이 의존성도 3.29.2로 고정한다. pnpm을 쓰는 경우 `pnpm-workspace.yaml`의 `overrides`에 설치된 모든 Tiptap 패키지를 지정한다. 기본 범위 의존성만 설치하면 다른 버전이 섞일 수 있다.
 
@@ -24,7 +24,9 @@ MIT 라이선스: Tiptap 및 ProseMirror. 번들 재생성 시 패키지 버전�
 
 확정 정책은 `asset-memo.source.js` 상단 주석에 명시한다. 본문 500자, 공통 빈 값 판정, 폼 직접 편집과 상세 팝업, 내용·서식 변경 감지, 수정 중단 확인, 링크 및 붙여넣기 기준을 적용한다. UI 통합 파일은 `asset-register.js`, `detail.js`, `app.js`, `leader.js`이며 목록 판정은 `assets.js`, `mapp-asset-filter.js`에서 같은 어댑터를 사용한다.
 
-근거: 현재 대시보드 웹 main `9c9ebeea7cf18b14fdbc3be0dcdbfb949382bf60`의 Tiptap 3.29.2 에디터와 사용자가 확정한 자산 메모 정책. 운영 서비스 배포 커밋과의 일치는 별도 확인 대상이다. 보고서 전용 접기 헤더·설명은 적용하지 않는다.
+2026-12-14 검증 기준은 대시보드 2.63.2의 [작성 가이드](https://github.com/shopl/shopl-web-workspace/blob/f6aa11655dbc8b3e9ab6eca8fc1273257eaa96ac/apps/shopl-dashboard/src/version2/features/report/ui/template-items/sections/BasicInfoSection.tsx#L95-L102)와 [툴바](https://github.com/shopl/shopl-web-workspace/blob/f6aa11655dbc8b3e9ab6eca8fc1273257eaa96ac/packages/ui-kit/src/components/text-rich-editor/toolbar.tsx#L99-L262)다. 실행 취소·다시 실행, 제목 1~3, 굵게·기울임·밑줄·취소선·형광펜, 글머리 기호·번호 목록, 왼쪽·가운데·오른쪽·양쪽 정렬, 인용구, 링크를 제공한다. 체크 목록·인라인 코드·코드 블록·구분선은 붙여넣기와 재편집 시 보존한다.
+
+자산 메모는 이미지 확장을 등록하지 않는다. 이미지만 붙여넣거나 끌어놓으면 선택 영역과 본문을 유지한다. 혼합 HTML에서는 이미지를 제거하고 나머지 글과 서식을 반영한다. 메모를 불러오거나 저장할 때와 이력 비교·표시에도 같은 기준을 적용한다. 자산 사진 필드는 별도로 처리한다. 일괄 추가의 메모는 입력 중 서식을 표시하고, 저장 대상과 변경 여부는 일반 텍스트·줄바꿈으로 판단한다.
 
 2026-10-29 확정 명세 반영: 입력 모달의 바깥 클릭은 무동작이며 링크는 공통 브라우저 기본 prompt를 사용하며 이를 지원하지 않는 내장 미리보기에서만 호환 URL 모달을 사용한다. 500자를 넘는 업로드 원본을 열 때 자동 절삭하지 않으며, 500자 이하로 수정해야 저장할 수 있다. 소스와 생성 번들을 함께 갱신한다.
 

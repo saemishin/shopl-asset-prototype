@@ -512,7 +512,7 @@
         expiryOk = dateFieldValid(expiryField, getExpiry),
         manufacturedOk = dateFieldValid(manufacturedField, getManufactured),
         purchaseDateOk = dateFieldValid(purchaseDateField, getPurchaseDate);
-      saveBtn.disabled = !(catValue && nameOk && noOk && expiryOk && manufacturedOk && purchaseDateOk && (!opts.asset || editDirty()));
+      saveBtn.disabled = photos.some(photo=>photo.upload) || !(catValue && nameOk && noOk && expiryOk && manufacturedOk && purchaseDateOk && (!opts.asset || editDirty()));
     }
     let prodMenu = null,
       prodHi = -1;
@@ -772,46 +772,117 @@
       }
       return {accepted, error};
     }
-    photoInput.onchange = async () => {
+    // The prototype stores decoded files in the form draft. A failed transfer
+    // keeps its original slot, so a retry never changes order or the cover.
+    const uploadError = "파일 업로드에 실패하였습니다.";
+    const coverMark = '<span class="areg-cover-check" role="img" aria-label="대표 사진">✓</span>';
+    const retryMark = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.35 7M20 5v5h-5"/></svg>';
+    const coverIcon = '<svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3"/><circle cx="7" cy="8" r="1.5"/><path d="m2 15 4-4 3 3 5-6 4 5"/></svg>';
+    const deleteIcon = '<svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><path d="M2 5h16M7 5V2h6v3m-9 0 1 12h10l1-12M8 8v6m4-6v6"/></svg>';
+    async function uploadBatch(dialog, list, files, room, fail, redraw, retryPhoto) {
+      if (dialog.inert || (!retryPhoto && !files.length)) return;
+      dialog.inert = true;
+      dialog.setAttribute("aria-busy","true");
+      try {
+        const {accepted, error} = retryPhoto ? {accepted:[retryPhoto]} : await readPhotoBatch(files,room);
+        if (!dialog.isConnected) return;
+        if (!retryPhoto) list.push(...accepted);
+        if (accepted.length) {
+          for (const photo of accepted) photo.upload="pending";
+          redraw();
+          await new Promise(resolve=>setTimeout(resolve,750));
+          if (!dialog.isConnected) return;
+          for (const photo of accepted) delete photo.upload;
+          if (fail) accepted[0].upload="failed";
+          redraw();
+        }
+        if (error) toast(error);
+        if (fail && accepted.length) toast(uploadError);
+      } finally {
+        dialog.inert = false;
+        dialog.removeAttribute("aria-busy");
+        window.PrototypeCases?.refresh();
+      }
+    }
+    function uploadTile(photo, i, scope) {
+      const remove = scope==="form" ? 'data-photo-del="'+i+'"' : scope==="new" ? 'data-ai-photo-del="'+i+'"' : "";
+      const content = photo.upload==="pending"
+        ? previewImage(photo)+'<span class="areg-uploading" role="status" aria-label="사진 업로드 중"><span class="areg-ai-spinner"></span></span>'
+        : `<button type="button" data-photo-retry="${scope}" data-index="${i}" aria-label="사진 ${i+1} 업로드 재시도">${retryMark}</button>
+           ${remove ? `<button type="button" class="areg-ai-photo-del" ${remove} aria-label="실패한 사진 삭제">${CLOSE_ICON_SM}</button>` : ""}`;
+      return `<div class="areg-file ${photo.upload}" style="background:${photo.upload==="pending"?photo.color:"white"}">${content}</div>`;
+    }
+    photoInput.onchange = () => {
       const files = Array.from(photoInput.files);
       photoInput.value = "";
-      if (!files.length || modalEl.inert) return;
-      modalEl.inert = true;
-      modalEl.setAttribute("aria-busy", "true");
-      const simulateFailure = registrationReview?.active === "photo-upload-failed";
-      const draftPhotos = photos;
-      const category = catValue;
-      try {
-        let {accepted, error} = await readPhotoBatch(files, window.ASSET_PHOTO_MAX_COUNT - photos.length);
-        if (!back.isConnected || photos !== draftPhotos || catValue !== category) return;
-        if (simulateFailure && accepted.length) error ||= "파일 업로드에 실패하였습니다.";
-        else photos.push(...accepted.slice(0, window.ASSET_PHOTO_MAX_COUNT - photos.length));
-        renderPhotos();
-        if (error) toast(error);
-      } finally {
-        modalEl.inert = false;
-        modalEl.removeAttribute("aria-busy");
-      }
+      const fail = registrationReview?.active === "photo-upload-failed";
+      if (fail) registrationReview.active = "";
+      return uploadBatch(modalEl,photos,files,window.ASSET_PHOTO_MAX_COUNT-photos.length,fail,renderPhotos);
     };
-    function renderPhotos() {
-      const tiles = photos.map((p, i) => `
-        <button type="button" class="areg-photo-tile${i === primaryIdx ? " primary" : ""}" data-photo-i="${i}" style="background:${p.color}" aria-label="사진 ${i + 1}${i === primaryIdx ? " (대표)" : ""}">
-          ${previewImage(p)}${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
-          <span class="areg-photo-del" data-photo-del="${i}" aria-label="삭제">${CLOSE_ICON_SM}</span>
-        </button>`).join(""),
-        addTile = `<button type="button" class="areg-photo-add" id="areg-photo-add-btn" aria-label="사진 추가" ${photos.length >= window.ASSET_PHOTO_MAX_COUNT ? "disabled" : ""}>+</button>`;
-      photoRow.innerHTML = tiles + addTile, photoRow.querySelectorAll("[data-photo-i]").forEach(b => b.onclick = e => {
-        e.target.closest("[data-photo-del]") || (primaryIdx = +b.dataset.photoI, renderPhotos());
-      }), photoRow.querySelectorAll("[data-photo-del]").forEach(b => b.onclick = e => {
+    function closePhotoMenu() {
+      const opened=photoRow.querySelector('[data-photo-more][aria-expanded="true"]');
+      if (opened) {
+        opened.setAttribute("aria-expanded","false");
+        opened.nextElementSibling.hidden=true;
+      }
+    }
+    back.addEventListener("pointerdown",e=>{
+      if (!e.target.closest("[data-photo-more],.areg-photo-actions")) closePhotoMenu();
+    },true);
+    photoRow.addEventListener("keydown",e=>{
+      const open=photoRow.querySelector('[data-photo-more][aria-expanded="true"]');
+      if (e.key==="Escape" && open) {
         e.stopPropagation();
-        const i = +b.dataset.photoDel;
-        photos.splice(i, 1), !photos.length || primaryIdx === i ? primaryIdx = 0 : primaryIdx > i && (primaryIdx -= 1), renderPhotos();
+        closePhotoMenu();
+        open.focus();
+      }
+    });
+    photoRow.addEventListener("focusout",e=>{
+      if (e.relatedTarget && !photoRow.contains(e.relatedTarget)) closePhotoMenu();
+    });
+    function renderPhotos() {
+      const tiles = photos.map((p, i) => {
+        if (p.upload) return uploadTile(p,i,"form");
+        const primary=i===primaryIdx;
+        return `<div class="areg-file${primary ? ' primary' : ''}" data-photo-i="${i}" style="background:${p.color}" role="group" aria-label="사진 ${i+1}${primary?' (대표)':''}">
+          ${previewImage(p)}${primary ? coverMark : ""}
+          <button type="button" data-photo-more="${i}" aria-label="사진 ${i+1} 더보기" aria-expanded="false"><span></span></button>
+          <div class="areg-photo-actions" hidden>
+            ${primary?"":`<button type="button" data-photo-cover="${i}">${coverIcon}대표 사진으로 지정</button>`}
+            <button type="button" data-photo-del="${i}">${deleteIcon}삭제</button>
+          </div>
+        </div>`;
+      }).join("");
+      photoRow.innerHTML = tiles + `<button type="button" class="areg-photo-add" id="areg-photo-add-btn" aria-label="사진 추가" ${photos.length>=window.ASSET_PHOTO_MAX_COUNT?"disabled":""}>+</button>`;
+      photoRow.querySelectorAll("[data-photo-more]").forEach(btn => btn.onclick = () => {
+        const menu=btn.nextElementSibling, opening=menu.hidden;
+        closePhotoMenu();
+        if (!opening) return;
+        menu.hidden=false;
+        btn.setAttribute("aria-expanded","true");
+        menu.classList.toggle("shift-left",btn.getBoundingClientRect().right+menu.offsetWidth>modalEl.getBoundingClientRect().right-16);
       });
-      const addBtn = photoRow.querySelector("#areg-photo-add-btn");
-      addBtn.onclick = () => photoInput.click();
+      photoRow.querySelectorAll("[data-photo-cover]").forEach(btn=>btn.onclick=()=>{
+        primaryIdx=Number(btn.dataset.photoCover);
+        renderPhotos();
+        photoRow.querySelector(`[data-photo-more="${primaryIdx}"]`).focus();
+      });
+      photoRow.querySelectorAll("[data-photo-del]").forEach(btn=>btn.onclick=()=>{
+        const i=Number(btn.dataset.photoDel);
+        photos.splice(i,1);
+        if (!photos.length || primaryIdx===i) primaryIdx=0;
+        else if (primaryIdx>i) primaryIdx--;
+        renderPhotos();
+      });
+      photoRow.querySelectorAll("[data-photo-retry]").forEach(btn=>btn.onclick=()=>{
+        const photo=photos[Number(btn.dataset.index)];
+        if (photo?.upload==="failed") return uploadBatch(modalEl,photos,[],0,false,renderPhotos,photo);
+      });
+      photoRow.querySelector("#areg-photo-add-btn").onclick=()=>photoInput.click();
       checkValid();
     }
     renderPhotos();
+
     function aiPhoto(offset) {
       return {
         id: window.assetPhotoId(),
@@ -966,51 +1037,58 @@
         window.PrototypeCases?.register({id:"dashboard-ai-exit",root:confirmBack,title:"AI 입력 중단 확인",reference:"Web07 · Case 5-2",sections:[],summary:"[취소]를 누르면 현재 AI 입력 상태로 돌아갑니다. [확인]을 누르면 새 사진과 미적용 결과를 버리고 자산 추가로 돌아갑니다."});
       }
       const count = () => photos.length + newPhotos.length;
+      const canAnalyze = () => count()>0 && !photos.concat(newPhotos).some(p=>p.upload);
       function renderPhotosArea() {
         const loading = state === "loading";
-        photosEl.innerHTML = photos.map((photo, i) => `
-          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="기존 사진 ${i+1}">
-            ${previewImage(photo)}${i === primaryIdx ? '<span class="areg-photo-star">★</span>' : ""}
-          </span>`).concat(newPhotos.map((photo, i) => `
-          <span class="areg-ai-photo" style="background:${photo.color}" aria-label="새 사진 ${i+1}">
-            ${previewImage(photo)}${loading ? "" : `<button type="button" class="areg-ai-photo-del" data-ai-photo-del="${i}" aria-label="새 사진 삭제">${CLOSE_ICON_SM}</button>`}
-          </span>`)).join("") + '<button type="button" class="areg-photo-add" data-ai-photo-add aria-label="사진 추가">+</button>';
-        photosEl.querySelectorAll("[data-ai-photo-del]").forEach(button => {
-          button.onclick = () => {
-            newPhotos.splice(Number(button.dataset.aiPhotoDel), 1);
-            renderPhotosArea();
-          };
+        photosEl.innerHTML = photos.concat(newPhotos).map((photo, index) => {
+          const existing=index<photos.length, i=existing?index:index-photos.length;
+          if (photo.upload) return uploadTile(photo,i,existing?"existing":"new");
+          return `<div class="areg-file" style="background:${photo.color}" role="group" aria-label="${existing?'기존':'새'} 사진 ${i+1}">
+            ${previewImage(photo)}${existing && i===primaryIdx?coverMark:""}
+            ${loading || existing ? "" : `<button type="button" class="areg-ai-photo-del" data-ai-photo-del="${i}" aria-label="새 사진 삭제">${CLOSE_ICON_SM}</button>`}
+          </div>`;
+        }).join("")+'<button type="button" class="areg-photo-add" data-ai-photo-add aria-label="사진 추가">+</button>';
+        photosEl.querySelectorAll("[data-ai-photo-del]").forEach(btn=>btn.onclick=()=>{
+          if (state==="loading") return;
+          newPhotos.splice(Number(btn.dataset.aiPhotoDel),1);
+          renderPhotosArea();
         });
-        const add = photosEl.querySelector("[data-ai-photo-add]");
-        add.disabled = loading || count() >= window.ASSET_PHOTO_MAX_COUNT;
-        add.onclick = () => picker.click();
-        analyzeBtn.disabled = loading || !count();
-        const retry = stateEl.querySelector("[data-ai-retry]");
-        if (retry) retry.disabled = !count();
+        photosEl.querySelectorAll("[data-photo-retry]").forEach(btn=>btn.onclick=()=>{
+          const target=btn.dataset.photoRetry==="existing"?photos:newPhotos;
+          const photo=target[Number(btn.dataset.index)];
+          if (photo?.upload==="failed") return transfer([],target,photo);
+        });
+        const add=photosEl.querySelector("[data-ai-photo-add]");
+        add.disabled=loading || count()>=window.ASSET_PHOTO_MAX_COUNT;
+        add.onclick=()=>picker.click();
+        analyzeBtn.disabled=loading || !canAnalyze();
+        const retry=stateEl.querySelector("[data-ai-retry]");
+        if(retry) retry.disabled=!canAnalyze();
+        const direct=stateEl.querySelector("[data-ai-direct]");
+        if(direct) direct.disabled=photos.concat(newPhotos).some(p=>p.upload==="pending");
       }
-      picker.onchange = async () => {
-        const files = Array.from(picker.files);
-        picker.value = "";
-        if (!files.length || dialog.inert || state === "loading") return;
-        const simulateFailure = aiCases.active === "ai-upload-failed";
-        reading = true;
-        dialog.inert = true;
-        dialog.setAttribute("aria-busy","true");
+      async function transfer(files, target, retryPhoto) {
+        if (dialog.inert || state==="loading") return;
+        const fail=!retryPhoto && aiCases.active==="ai-upload-failed";
+        if (fail) aiCases.active="";
+        reading=true;
         window.PrototypeCases?.refresh();
         try {
-          let {accepted, error} = await readPhotoBatch(files, window.ASSET_PHOTO_MAX_COUNT - count());
-          if (!aiBack.isConnected) return;
-          if (simulateFailure && accepted.length) error ||= "파일 업로드에 실패하였습니다.";
-          else newPhotos.push(...accepted);
-          renderPhotosArea();
-          if (error) toast(error);
+          await uploadBatch(dialog,target,files,window.ASSET_PHOTO_MAX_COUNT-count(),fail,()=>{
+            renderPhotosArea();
+            if (target===photos) renderPhotos();
+          },retryPhoto);
         } finally {
-          reading = false;
-          dialog.inert = false;
-          dialog.removeAttribute("aria-busy");
+          reading=false;
           window.PrototypeCases?.refresh();
         }
+      }
+      picker.onchange=()=>{
+        const files=Array.from(picker.files);
+        picker.value="";
+        return transfer(files,newPhotos);
       };
+
       function renderInitial() {
         requestId++;
         state = "ready";
@@ -1020,7 +1098,7 @@
         renderPhotosArea();
       }
       function renderLoading() {
-        if (state === "loading" || !count() || dialog.inert) return;
+        if (state === "loading" || !canAnalyze() || dialog.inert) return;
         requestId++;
         state = "loading";
         aiCases.active = "";
@@ -1072,7 +1150,7 @@
           const samples = [["ai-no-photo","새로 첨부한 사진 없음",0],["ai-photo","새 사진 첨부",1],["ai-limit","사진 상한 10장",window.ASSET_PHOTO_MAX_COUNT]];
           const locked = state === "loading" || reading;
           const photoCases = samples.map(([id,label,n]) => ({id,label,reference:"1번",disabled:locked,run:() => samplePhotos(n)}));
-          photoCases.push({id:"ai-upload-failed",label:"사진 업로드 실패",reference:"Web06 · Case 4-4",disabled:locked,run:() => photosEl.querySelector("[data-ai-photo-add]").focus()});
+          photoCases.push({id:"ai-upload-failed",label:"다음 사진 업로드 실패",reference:"Web07 · 1번 / Web06 · Case 4-4",disabled:locked,run:() => photosEl.querySelector("[data-ai-photo-add]").focus()});
           const sections = [{title:"사진 첨부", items:photoCases}];
           if (state === "loading") {
             const outcomes = [["ai-success","분석 성공","Case 3-1","success"],["ai-insufficient","정보 부족","Case 3-2","insufficient"],["ai-error","분석 오류","Case 3-3","error"]];
@@ -1142,11 +1220,12 @@
         ['product-no-result','품목 검색 결과 없음',opts.asset?'2번':'3번',()=>{nameInput.focus();nameInput.value='검색 결과 없음 999';nameInput.dispatchEvent(new Event('input',{bubbles:true}));}],
         ['form-minimum','분류·품목 선택 완료',opts.asset?'1·2번':'2·3번',fill],
         ['photos-none','사진 미첨부',opts.asset?'3번':'4번',()=>{photos.splice(0);primaryIdx=0;renderPhotos();}],
+        ['photos-cover','두 번째 사진이 대표',opts.asset?'3번':'4번',()=>{photos.splice(0,photos.length,samplePhoto(0),samplePhoto(1));primaryIdx=1;renderPhotos();}],
         ['photos-full','사진 10장·추가 비활성',opts.asset?'3번':'4번',()=>{photos.splice(0,photos.length,...Array.from({length:10},(_,i)=>samplePhoto(i)));primaryIdx=0;renderPhotos();}],
         ['tags-full','태그 10개 선택',opts.asset?'5번':'6번',()=>{tags.splice(0,tags.length,...(window.DATA.tags||[]).slice(0,10));renderChips();checkValid();}],
         ['duplicate-on-save','기존 고유관리번호 입력·저장 검증 대기',opts.asset?'Case 13-2':'Case 14-2',()=>{if(!opts.asset)fill();assetNoInput.value=window.DATA.assets.find(a=>a.id!==opts.asset?.id&&!a.deleted_at&&a.assetNo)?.assetNo||'';checkValid();}]
       ];
-      cases.push(['photo-upload-failed','사진 선택 후 업로드 실패','Web06 · Case 4-4',()=>{}]);
+      cases.push(['photo-upload-failed','다음 사진 업로드 실패',opts.asset?'Web09 · 3번 / Web06 · Case 4-4':'Web06 · Case 4-4',()=>photoRow.querySelector('#areg-photo-add-btn').focus()]);
       if (opts.asset) {
         const prepareEdit = () => {
           if (editDirty()) return;
@@ -1183,6 +1262,7 @@
       const managerOnly = new Set(['product-no-result','form-minimum','duplicate-on-save']);
       window.DashboardCases.attach(back, {
         reference: ref,
+        summary:()=>registrationReview?.active==="photo-upload-failed" ? "[+]로 사진을 첨부하면 첫 장의 업로드가 실패합니다. 가운데 버튼으로 다시 올리거나 삭제하세요." : "사진 위의 더보기에서 대표 사진 지정과 삭제를 확인할 수 있습니다. 저장 전에는 초안에만 반영됩니다.",
         cases: hasAssetManagePermission() ? cases : cases.filter(([id]) => !managerOnly.has(id))
       });
       registrationReview = window.DashboardCases.modal(back);
@@ -1216,7 +1296,7 @@
       const target = opts.asset ? currentEditTarget() : null;
       if (opts.asset && !target) return;
       checkValid();
-      if (saveBtn.disabled) return;
+      if (saveBtn.disabled || photos.some(photo=>photo.upload)) return;
       if (opts.asset) {
         const { asset, cat } = target;
         if(assetNoDup(assetNoInput.value.trim())) {

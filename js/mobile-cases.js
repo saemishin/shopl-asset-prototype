@@ -40,6 +40,7 @@
     const tab=()=>state.screen==='asset-detail'?(document.querySelector('#app [data-detail-tab].active')?.dataset.detailTab||'assignment'):null;
     function redraw(){const selectedTab=tab();draw();if(selectedTab)document.querySelector('#app [data-detail-tab="'+selectedTab+'"]')?.click();window.PrototypeCases.refresh();}
     function reset(){
+      AssetThumbnail.failedOnce.clear();
       if (worksitePhotos) {
         for (const site of Object.keys(worksitePhotos)) delete worksitePhotos[site];
         Object.assign(worksitePhotos, defaultWorksitePhotos);
@@ -205,6 +206,7 @@
           if(search&&!search.disabled)search.focus();
         },d.labels.length>=window.ASSET_TAG_MAX_COUNT),
         item('form-number','고유관리번호 미입력',shared(1)+' · 5번',()=>{if(!d.editingId){d.assetNo='';render();}},!!d.editingId),
+        ...window.PrototypeCases.memoPasteCases(document,shared(1)+' · 11번').map(args=>item(...args)),
         ...[500,501].map(n=>item(n===500?'form-note':'form-note-over',n===500?'메모 500자':'메모 501자 · 저장 불가',shared(1)+' · 11·14번',()=>{
           d.note='<p>'+'가'.repeat(n)+'</p>';render();
           document.querySelector('.mapp-add-body .asset-memo-app-editor')?.scrollIntoView({block:'center'});
@@ -355,6 +357,27 @@
           })] : []),
           item('list-long',hub?'분류 다수 · 스크롤':s==='member-profile'?'배정 자산 다수 · 전체 보기':'자산 다수 · 스크롤',listRef,()=>listData(true))
         ])];
+        if (s==='sub-detail' || s==='worksite-detail' || s==='directory-worksite-assets' ||
+            (mode==='employee' && s==='assets' && state.assetTab==='mine')) {
+          const thumbnailRef=(s==='sub-detail'||s==='worksite-detail')?ref(mode,3)+' · 6번':
+            s==='directory-worksite-assets'?shared(9)+' · 5-3-1번':ref(mode,2)+' · 3-4번';
+          const preview=kind=>{
+            const first=[...document.querySelectorAll('#app .mapp-card [data-thumb-id]')].find(el=>el.getClientRects().length);
+            const a=D.assets.find(x=>x.id===first?.dataset.thumbId);
+            if (!a) return;
+            AssetThumbnail.failedOnce.delete(a.id);
+            a._photos=[];a._primary=0;a.photo=null;a.photoCount=0;
+            delete a.defaultThumbnail;
+            if (kind==='empty') a.defaultThumbnail=null;
+            if (kind==='retry') AssetThumbnail.failedOnce.add(a.id);
+            redraw();
+          };
+          if(document.querySelector('#app .mapp-card [data-thumb-id]')) sections.push(group('첫 자산의 썸네일',[
+            item('thumb-default','첨부 사진 없음 · 웹 기본 이미지',thumbnailRef,()=>preview('default')),
+            item('thumb-empty','이미지 경로 없음',thumbnailRef,()=>preview('empty')),
+            item('thumb-retry','불러오기 실패 · 재시도 시 성공',thumbnailRef,()=>preview('retry'))
+          ]));
+        }
         if (s === 'directory-worksite-assets' || (mode === 'employee' && s === 'worksite-detail')) {
           const site = directory ? directoryTarget('worksite').value : state.wsDetail;
           const photoRef = directory ? shared(9)+' · 5번' : ref(mode,3)+' · 3번';
@@ -472,6 +495,7 @@
       const fillMemo=value=>{memo.value=value;window.AssetMemo.syncTextarea(memo);memo.dispatchEvent(new Event('input',{bubbles:true}));};
       if(root.matches('.asset-memo-mobile'))add('memo-ready','입력 완료 · 키보드 닫힘',shared(6)+' · 3-5번',()=>{fillMemo('텍스트 입력');root.querySelector('[data-save]')?.focus();});
       add('memo-empty','메모 없음',shared(6)+' · 3번',()=>fillMemo(''));
+      for(const args of window.PrototypeCases.memoPasteCases(root,shared(6)+' · 3-3번'))add(...args);
       add('memo-limit','메모 500자',shared(6)+' · 3-3번',()=>fillMemo('가'.repeat(500)));
       if(root.matches('.asset-memo-mobile'))add('memo-over','메모 501자 · 저장 불가',shared(6)+' · 3-3·3-5번',()=>fillMemo('가'.repeat(501)));
     }

@@ -136,10 +136,12 @@
       add('private-on','기본 정보 비공개 설정',info.reference==='Web22'?'6번':'7번',()=>checked(root,'[data-private-field]','all'));
     }
     const editable=root.querySelector('[contenteditable="true"]');
-    if(editable){
-      const change=text=>{const field=root.querySelector('textarea');if(!field)return;field.value=text?'<p>'+text+'</p>':'';window.AssetMemo.syncTextarea(field);field.dispatchEvent(new Event('input',{bubbles:true}));};
-      add('memo-empty','메모 없음','Web 공통08 · 2번',()=>change(''));
-      add('memo-limit','메모 500자','Web 공통08 · 2번',()=>change('가'.repeat(500)));
+    if(editable?.matches('[data-memo-content]')){
+      const memoRef=info.reference==='Web06'?'Web06 · 11번':info.reference==='Web09'?'Web09 · 10번':'Web 공통08 · 2번';
+      for(const args of P.memoPasteCases(root,memoRef))add(...args);
+      const change=text=>{const field=root.querySelector('textarea[data-asset-memo-source]');if(!field)return;field.value=text?'<p>'+text+'</p>':'';window.AssetMemo.syncTextarea(field);field.dispatchEvent(new Event('input',{bubbles:true}));};
+      add('memo-empty','메모 없음',memoRef,()=>change(''));
+      add('memo-limit','메모 500자',memoRef,()=>change('가'.repeat(500)));
     }
     if(extra){for(const [id,label,reference,run] of (typeof extra.cases==='function'?extra.cases():extra.cases||[]))add(id,label,reference,run);p.reset=extra.reset;}
     for(const item of items){if(/required|rename-duplicate/.test(item.id)){const sel=item.id.startsWith('tag')?'[data-tm-rename]':item.id.startsWith('product')?'[data-pm-name]':'[data-extra-rename]';item.disabled=root.querySelectorAll(sel).length<(item.id.endsWith('rename-duplicate')?2:1);}}
