@@ -114,7 +114,7 @@
         const allowed = new Set(categoryValues());
         window.openAssetCategoryScopeModal({
           categories: window.DATA.categories.filter(c => allowed.has(c.group+'/'+c.sub)),
-          selected: selectedCategories.length ? selectedCategories : [...allowed],
+          selected: selectedCategories,
           onApply: applyCategories
         });
       };

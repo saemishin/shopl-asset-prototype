@@ -374,7 +374,18 @@
   }
   const classificationScopes={all:[],product:[],employee:[],worksite:[]};
   const scopeStorageKey=view=>`asset-classification:${window.AssetPrototypeActor.companyId}:${DEMO_VIEWER_NAME}:${view}`;
-  for(const view of ['all','product','employee','worksite']){try{const stored=JSON.parse(localStorage.getItem(scopeStorageKey(view))||'[]');classificationScopes[view]=Array.isArray(stored)?stored.filter(key=>viewableCategories().some(c=>`${c.group}/${c.sub}`===key)):[];}catch{classificationScopes[view]=[];}}
+  for(const view of Object.keys(classificationScopes)){
+    try{
+      const stored=JSON.parse(localStorage.getItem(scopeStorageKey(view))||'[]');
+      if(!Array.isArray(stored)||!stored.length)continue;
+      const allowed=viewableCategories().filter(c=>c.type==='individual').map(c=>`${c.group}/${c.sub}`);
+      const saved=new Set(stored);
+      const picked=allowed.filter(key=>saved.has(key));
+      const scope=picked.length===allowed.length?[]:picked;
+      classificationScopes[view]=scope;
+      if(JSON.stringify(scope)!==JSON.stringify(stored))localStorage.setItem(scopeStorageKey(view),JSON.stringify(scope));
+    }catch{}
+  }
   // 분류 선택만 브라우저에 기억한다. 보기 방식은 진입할 때마다 요약으로 시작한다.
   const targetModes={employee:'summary',worksite:'summary'};
   const isTargetFull=()=>['employee','worksite'].includes(state.view)&&targetModes[state.view]==='full';
