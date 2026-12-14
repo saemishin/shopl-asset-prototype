@@ -1051,7 +1051,7 @@
         photosEl.querySelectorAll("[data-ai-photo-del]").forEach(btn=>btn.onclick=()=>{
           if (state==="loading") return;
           newPhotos.splice(Number(btn.dataset.aiPhotoDel),1);
-          renderPhotosArea();
+          renderInitial();
         });
         photosEl.querySelectorAll("[data-photo-retry]").forEach(btn=>btn.onclick=()=>{
           const target=btn.dataset.photoRetry==="existing"?photos:newPhotos;
@@ -1071,11 +1071,14 @@
         if (dialog.inert || state==="loading") return;
         const fail=!retryPhoto && aiCases.active==="ai-upload-failed";
         if (fail) aiCases.active="";
+        const beforeCount=count();
         reading=true;
         window.PrototypeCases?.refresh();
         try {
           await uploadBatch(dialog,target,files,window.ASSET_PHOTO_MAX_COUNT-count(),fail,()=>{
-            renderPhotosArea();
+            // Only accepted files change the analysis set. Retrying the same file keeps it.
+            if (state !== "ready" && count() !== beforeCount) renderInitial();
+            else renderPhotosArea();
             if (target===photos) renderPhotos();
           },retryPhoto);
         } finally {
@@ -1121,6 +1124,7 @@
         </div>`;
         stateEl.querySelector("[data-ai-retry]").onclick = renderLoading;
         stateEl.querySelector("[data-ai-direct]").onclick = () => {
+          if (state !== kind || dialog.inert) return;
           continueAiDirectly(insufficient ? mockAiDraft(true) : null, newPhotos);
           closeAi();
         };

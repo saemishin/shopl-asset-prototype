@@ -284,7 +284,8 @@
     t.textContent = msg;
     const screen = document.querySelector(".mapp-screen"),
       r = screen ? screen.getBoundingClientRect() : null,
-      pos = r ? `left:${r.left + r.width / 2}px;bottom:${window.innerHeight - r.bottom + 32}px;` : "left:50%;bottom:32px;";
+      offset = document.querySelector(".mapp-ai-back") ? 76 : 32,
+      pos = r ? `left:${r.left + r.width / 2}px;bottom:${window.innerHeight - r.bottom + offset}px;` : "left:50%;bottom:32px;";
     t.style.cssText = `position:fixed;${pos}transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:300;max-width:280px;text-align:center`, document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
   function mappOverlay(className, zIndex) {
@@ -625,14 +626,17 @@
       </div>`;
   }
   function mobileAiDraft(partial) {
+    // Match the scenario against the company's configured field, including alternate fixture IDs.
+    const serialField = window.DATA.extraFields.find(f=>!f.deleted && f.name==="S/N");
+    const extraValues = serialField ? {[serialField.id]:"SN-8842-AA"} : {};
     return partial ? {
       product: "MacBook Pro 14",
-      serial: "C02AI2026",
+      extraValues,
       manufactured: "2026-01"
     } : {
       product: "MacBook Pro 14",
       assetNo: "AI-2026-0001",
-      serial: "C02AI2026",
+      extraValues,
       manufactured: "2026-01",
       purchaseDate: "2026-02",
       purchasePrice: "2500000",
@@ -649,7 +653,8 @@
       fill = key => {
         replace ? draft[key] = values[key] == null ? "" : String(values[key]) : !String(draft[key] || "").trim() && values[key] != null && values[key] !== "" && (draft[key] = String(values[key]));
       };
-    cat && (draft.extraValues={...(values.extraValues||{})});
+    if (cat) draft.extraValues = Object.fromEntries(Object.entries(values.extraValues||{})
+      .filter(([id])=>window.AssetExtra.visible(cat,id,true)));
     fill("product");
     MappAssetForm.matchAi(draft,cat);
     fill("note"), draft.labels = (values.labels || []).filter(tag => window.DATA.tags.includes(tag)).slice(0, window.ASSET_TAG_MAX_COUNT), draft._aiDraft = null, draft._aiPendingPhotos = null, fill("assetNo"), hidden.includes("serial") || fill("serial"), hidden.includes("imei") || fill("imei"), hidden.includes("expiry") || fill("expiry"), hidden.includes("manufactured") || fill("manufactured"), hidden.includes("purchaseDate") || fill("purchaseDate"), !hidden.includes("purchasePrice") && (replace || !String(draft.purchasePrice || "").trim()) && (draft.purchasePrice = values.purchasePrice == null || values.purchasePrice === "" ? "" : window.formatPurchasePriceInput(values.purchasePrice));
@@ -663,7 +668,7 @@
     if (!pending.extraOnly) return applyMobileAiDraft(draft, pending, { replace:true });
     draft.extraValues ||= {};
     for (const [id,value] of Object.entries(pending.extraValues)) {
-      if (value && !String(draft.extraValues[id] || "").trim()) draft.extraValues[id]=String(value);
+      if (value && window.AssetExtra.visible(addCategory(draft),id,true) && !String(draft.extraValues[id] || "").trim()) draft.extraValues[id]=String(value);
     }
   }
   function copyCategoryDraft(draft) {
@@ -672,110 +677,135 @@
   function recommendedMobileAiCategory() {
     return window.DATA.categories.find(cat => cat.group === "전자기기류" && cat.sub === "노트북") || window.DATA.categories.find(cat => catViewPermission(cat)) || null;
   }
-  function confirmMobileAiExit(onLeave) {
-    const cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:340px" role="dialog" aria-modal="true" aria-label="AI 입력을 중단하시겠습니까?">
-      <h3>AI 입력을 중단하시겠습니까?</h3>
-      <div class="body" style="font-size:14px">첨부한 사진과 분석 결과는 저장되지 않습니다.</div>
-      <div class="foot"><button type="button" class="btn" data-ai-stay>취소</button><button type="button" class="btn primary" data-ai-leave>확인</button></div>
-    </div>`, document.body.appendChild(cb), cb.querySelector("[data-ai-stay]").onclick = () => cb.remove(), cb.querySelector("[data-ai-leave]").onclick = () => {
-      cb.remove(), onLeave();
+  function confirmMobileAiExit(back, onLeave) {
+    const cb = mappOverlay("mapp-ai-confirm modal-back", 340);
+    back.inert = true;
+    cb.innerHTML = `<div role="alertdialog" aria-modal="true" aria-labelledby="ai-exit-title" aria-describedby="ai-exit-desc">
+      <h3 id="ai-exit-title">AI 입력을 중단하시겠습니까?</h3>
+      <p id="ai-exit-desc">새로 첨부한 사진과 분석 결과는<br>저장되지 않습니다.</p>
+      <div><button type="button" data-ai-stay>취소</button><button type="button" data-ai-leave>확인</button></div>
+    </div>`;
+    const stay = cb.querySelector("[data-ai-stay]");
+    stay.onclick = () => {
+      cb.remove();
+      back.inert = false;
+      back.querySelector("[data-ai-close]").focus();
     };
+    cb.querySelector("[data-ai-leave]").onclick = () => {
+      cb.remove();
+      onLeave();
+    };
+    window.PrototypeCases?.register({id:"leader-ai-exit",root:cb,title:"AI 입력 중단 확인",reference:"App(L)05 · Case 5-2",
+      sections:[],summary:"[취소]는 AI 입력을 유지합니다. [확인]은 새 사진과 미적용 결과만 버립니다."});
+    stay.focus();
   }
-  function openMobileAiInput(draft, onApplied, onChooseCategory, formPhotos) {
+  function openMobileAiInput(draft, onApplied, formPhotos) {
     const back = mappOverlay("mapp-ai-back", 130);
+    const form = document.querySelector(".mapp-screen");
+    form.inert = true;
     back.innerHTML = `<div class="mapp-ai-dialog" role="dialog" aria-modal="true" aria-label="AI로 입력">
       <div class="mapp-ai-head"><h2>AI로 입력</h2><button type="button" data-ai-close aria-label="닫기">${CLOSE_ICON_SM}</button></div>
       <div class="mapp-ai-body">
-        <p class="mapp-ai-guide">자산 사진을 첨부하면 AI가 자산 정보를 분석해 입력합니다.</p>
-        <div class="mapp-ai-photos" data-ai-photos></div>
-        <div class="mapp-ai-state" data-ai-state></div>
-        <button type="button" class="btn primary mapp-ai-analyze" data-ai-analyze>분석하기</button>
+        <p class="mapp-ai-guide"><span aria-hidden="true">ⓘ</span>자산 사진을 첨부하면 AI가 자산 정보를 분석해 입력합니다.</p>
+        <div class="mapp-ai-card">
+          <div class="mapp-ai-label">사진<button type="button" data-ai-photo-add aria-label="사진 추가">+</button></div>
+          <input type="file" accept="image/*" data-ai-files hidden>
+          <div class="mapp-ai-photos" data-ai-photos></div>
+        </div>
+        <p class="mapp-ai-limit">사진은 최대 10장까지 첨부할 수 있어요.</p>
+        <div class="mapp-ai-state" role="status" data-ai-state></div>
+      </div>
+      <div class="mapp-ai-foot">
+        <button type="button" data-ai-analyze>분석</button>
+        <button type="button" data-ai-direct hidden>직접 입력</button>
+        <button type="button" data-ai-retry hidden>다시 시도</button>
       </div>
     </div>`;
-    const newPhotos = [],
-      photosEl = back.querySelector("[data-ai-photos]"),
-      stateEl = back.querySelector("[data-ai-state]"),
-      analyze = back.querySelector("[data-ai-analyze]");
-    let analyzing = !1, failNextPhoto = false;
-    formPhotos.onChange(renderPhotos);
+    const newPhotos = [], limit = window.ASSET_PHOTO_MAX_COUNT;
+    const get = name => back.querySelector('[data-ai-'+name+']');
+    const photosEl = get("photos"), stateEl = get("state"), analyze = get("analyze"),
+      addButton = get("photo-add"), retry = get("retry"), manual = get("direct");
+    let analyzing = false, reading = false, failNextPhoto = false, failure = null;
+    const count = () => draft.photos.length + newPhotos.length;
+    const busy = () => !!(reading || draft.readingFiles);
+    const photosReady = () => count() > 0 && !busy() && !MappAssetForm.pending(draft) && !newPhotos.some(p => p.upload);
     function close() {
       formPhotos.onChange(null);
       back.remove();
+      form.inert = false;
+      form.querySelector("[data-add-ai]")?.focus({preventScroll:true});
     }
     function requestClose() {
-      newPhotos.length ? confirmMobileAiExit(close) : close();
+      if (back.inert) return;
+      newPhotos.length ? confirmMobileAiExit(back,close) : close();
     }
     function uploadNewPhoto(photo, fail = false) {
-      photo.upload = 'loading';
+      photo.upload = "loading";
       renderPhotos();
       setTimeout(() => {
-        // Manual input may have moved this photo to the form. A cancelled or removed photo is ignored by ID.
-        if (!back.isConnected) return formPhotos.finishUpload(photo.id, fail);
-        if (!newPhotos.includes(photo)) return;
+        if (!back.isConnected || !newPhotos.includes(photo)) return;
         if (fail) {
-          photo.upload = 'failed';
+          photo.upload = "failed";
           toast(MappAssetForm.uploadFailure);
         } else delete photo.upload;
         renderPhotos();
-      }, 650);
-    }
-    function hasPendingPhotos() {
-      return !!draft.readingFiles || MappAssetForm.pending(draft) || newPhotos.some(photo => photo.upload);
-    }
-    function photosReady() {
-      return draft.photos.length + newPhotos.length > 0 && !hasPendingPhotos();
+      },650);
     }
     function renderPhotos() {
       if (!back.isConnected) return;
-      const photos = [...draft.photos, ...newPhotos];
-      const total = photos.length;
-      photosEl.innerHTML = photos.map((photo, index) => {
+      const photos = [...draft.photos,...newPhotos];
+      photosEl.innerHTML = photos.length ? photos.map((photo,index) => {
         const added = index >= draft.photos.length;
         const remove = added && !analyzing
-          ? `<button type="button" data-ai-photo-delete="${index - draft.photos.length}" aria-label="새 사진 삭제">×</button>` : '';
-        const mark = !photo.upload && !added && index === draft.primaryPhoto ? '<span class="mapp-ai-star">★</span>' : '';
-        return `<span class="mapp-ai-photo" style="background:${photo.color}" aria-label="${added ? '새 사진' : '사진'} ${index+1}">${MappAssetForm.photoImage(photo)}${MappAssetForm.photoStatus(photo,index)}${mark}${remove}</span>`;
-      }).join('') + `<button type="button" class="mapp-ai-photo-add" data-ai-photo-add aria-label="사진 추가" ${analyzing ? "disabled" : ""}>+</button>`;
-      analyze.disabled = !photosReady() || analyzing;
-      const retryAnalysis = stateEl.querySelector('[data-ai-retry]');
-      if (retryAnalysis) retryAnalysis.disabled = !photosReady();
-      photosEl.querySelectorAll('[data-photo-retry]').forEach(button => {
+          ? `<button type="button" data-ai-photo-delete="${index-draft.photos.length}" aria-label="새 사진 삭제">−</button>` : "";
+        return `<span class="mapp-ai-photo" style="background:${photo.color}" aria-label="${added ? '새 사진' : '사진'} ${index+1}">${MappAssetForm.photoImage(photo)}${MappAssetForm.photoStatus(photo,index)}${remove}</span>`;
+      }).join("") : `<div class="mapp-ai-empty" role="img" aria-label="사진 없음"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><circle cx="9" cy="9" r="2" fill="white"/><path d="M4 19l5-6 3 3 3-5 5 8z" fill="white"/></svg></div>`;
+      addButton.disabled = busy();
+      analyze.hidden = !!failure;
+      analyze.disabled = analyzing || !photosReady();
+      analyze.textContent = analyzing ? "분석 중…" : "분석";
+      manual.hidden = retry.hidden = !failure;
+      manual.disabled = busy();
+      retry.disabled = !photosReady();
+      photosEl.querySelectorAll("[data-photo-retry]").forEach(button => {
         const photo = photos[Number(button.dataset.photoRetry)];
         button.onclick = () => {
-          if (photo.upload !== 'failed' || analyzing) return;
+          if (photo.upload !== "failed" || analyzing) return;
           if (newPhotos.includes(photo)) uploadNewPhoto(photo);
           else formPhotos.retryPhoto(photo);
         };
       });
       photosEl.querySelectorAll("[data-ai-photo-delete]").forEach(button => button.onclick = () => {
-        newPhotos.splice(+button.dataset.aiPhotoDelete, 1), renderPhotos();
+        newPhotos.splice(Number(button.dataset.aiPhotoDelete),1);
+        clearAnalysis();
+        renderPhotos();
       });
-      const addButton = photosEl.querySelector("[data-ai-photo-add]");
-      addButton && (addButton.onclick = () => {
-        if (total >= window.ASSET_PHOTO_MAX_COUNT) {
-          toast(`사진은 최대 ${window.ASSET_PHOTO_MAX_COUNT}개까지 등록할 수 있습니다.`);
-          return;
-        }
-        openAddDropdown(addButton, [{
-          key: "camera",
-          label: "카메라로 촬영하기"
-        }, {
-          key: "gallery",
-          label: "갤러리에서 불러오기"
-        }], () => {
-          const photo = {
-            id: window.assetPhotoId(),
-            color: PHOTO_COLORS[(draft.photos.length + newPhotos.length) % PHOTO_COLORS.length],
-            at: `${todayStr()} 00:00`,
-            by: ME
-          };
-          newPhotos.push(photo);
-          uploadNewPhoto(photo, failNextPhoto);
-          failNextPhoto = false;
-        });
-      });
+      window.PrototypeCases?.refresh();
     }
+    function clearAnalysis() {
+      analyzing = false;
+      failure = null;
+      stateEl.replaceChildren();
+      aiCases.active = "";
+    }
+    const pick = MappAssetForm.bindPhotoPicker({
+      input:get("files"),me:ME,toast,
+      active:()=>back.isConnected && !analyzing,
+      hasRoom:()=>count()<limit,
+      onReading:flag=>{reading=flag;renderPhotos();},
+      onPhoto:photo=>{
+        clearAnalysis();
+        newPhotos.push(photo);
+        uploadNewPhoto(photo,failNextPhoto);
+        failNextPhoto=false;
+      }
+    });
+    addButton.onclick = () => {
+      if (analyzing) return toast("분석 중에는 사진을 추가할 수 없습니다.");
+      if (count() >= limit) return toast(`사진은 최대 ${limit}개까지 등록할 수 있습니다.`);
+      openAddDropdown(addButton,[{key:"camera",label:"카메라로 촬영하기"},{key:"gallery",label:"갤러리에서 불러오기"}],pick);
+    };
+
     function appendPhotos() {
       const room = Math.max(0, window.ASSET_PHOTO_MAX_COUNT - draft.photos.length);
       newPhotos.slice(0, room).forEach(photo => draft.photos.push({
@@ -784,6 +814,7 @@
     }
     function applyResult(values, recommend) {
       if (recommend) {
+        delete draft._pendingAiOnce;
         const cat = recommendedMobileAiCategory(),
           next = cat ? `${cat.group}|${cat.sub}` : draft.category;
         next !== draft.category && draft.category && (draft._categoryDrafts || (draft._categoryDrafts = /* @__PURE__ */new Map())).set(draft.category, copyCategoryDraft(draft)), draft.category = next;
@@ -802,41 +833,71 @@
       close(), onApplied();
     }
     function renderLoading() {
-      if (analyzing || !photosReady()) return;
-      aiCases.active = '';
-      analyzing = !0, analyze.hidden = !0, stateEl.innerHTML = `<div class="mapp-ai-loading"><span class="mapp-ai-spinner" aria-hidden="true"></span><b>AI가 자산 정보를 분석하고 있습니다.</b></div>`;
+      if (analyzing || !photosReady() || back.inert) return;
+      clearAnalysis();
+      analyzing = true;
+      stateEl.innerHTML = `<span class="mapp-ai-spinner" aria-hidden="true"></span>
+        <b>AI가 자산 정보를 분석하고 있습니다.</b>
+        <p>잠시만 기다려 주세요.<br>화면을 닫으면 분석이 취소됩니다.</p>`;
       renderPhotos();
     }
     function renderFailure(kind,recognized) {
-      analyzing = !1, analyze.hidden = !0;
-      const insufficient = kind === "insufficient";
-      stateEl.innerHTML = `<div class="mapp-ai-result"><b>${insufficient ? "AI가 자산 정보를 충분히 확인하지 못했습니다." : "AI 분석을 완료하지 못했습니다."}</b>
-        <p>${insufficient ? "다시 시도하거나 직접 입력해 주세요." : "잠시 후 다시 시도하거나 직접 입력해 주세요."}</p>
-        <p>직접 입력을 선택해도 첨부한 사진과 ${insufficient ? "확인된 정보는" : "확인된 정보가 있으면"} 유지됩니다.</p></div>
-        <div class="mapp-ai-result-actions"><button type="button" class="btn" data-ai-retry>다시 시도</button><button type="button" class="btn primary" data-ai-direct>직접 입력</button></div>`, stateEl.querySelector("[data-ai-retry]").onclick = renderLoading, stateEl.querySelector("[data-ai-direct]").onclick = () => direct(insufficient ? {...mobileAiDraft(true),...(recognized?{product:recognized}:{})} : {}), renderPhotos();
+      analyzing = false;
+      const partial = kind === "insufficient";
+      failure = {values:partial ? {...mobileAiDraft(true),...(recognized ? {product:recognized} : {})} : {}};
+      stateEl.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M10 4a2.3 2.3 0 0 1 4 0l9 15a2 2 0 0 1-2 3H3a2 2 0 0 1-2-3Z" fill="currentColor"/>
+        <path d="M12 9v5m0 3v.5" stroke="white" stroke-width="2.3" stroke-linecap="round"/></svg>
+        <b>${partial ? "자산 정보를 충분히 확인하지 못했습니다." : "AI 분석을 완료하지 못했습니다."}</b>
+        <p>${partial ? "자산이 잘 보이는 사진을 추가한 뒤 다시 시도하거나 직접 입력해 주세요." : "일시적인 오류가 발생했어요.<br>잠시 후 다시 시도하거나 직접 입력해주세요."}</p>
+        <p class="mapp-ai-note">${partial ? "직접 입력을 선택하면 첨부한 사진과 확인된 정보가 반영됩니다." : "직접 입력을 선택하면 기존 값은 유지되고 새 사진만 추가됩니다."}</p>`;
+      renderPhotos();
     }
-    const aiCaseItems = (rows, disabled = false) => rows.map(([id,label,reference,run]) => ({id,label,reference,run,disabled}));
+    // Simulation controls own only the photos added on this screen.
+    function samplePhotos(n) {
+      if (busy() || analyzing || back.inert) return;
+      clearAnalysis();
+      failNextPhoto = false;
+      newPhotos.length = 0;
+      const room = Math.min(n,Math.max(0,limit-draft.photos.length));
+      for(let i=0;i<room;i++) newPhotos.push({id:window.assetPhotoId(),color:PHOTO_COLORS[i%PHOTO_COLORS.length],at:todayStr()+" 10:00",by:ME});
+      renderPhotos();
+    }
     const aiCases = {
-      id:'leader-ai-input',root:back,title:'AI 입력',reference:'App(L)05',
-      summary:'사진을 준비하고 화면의 [분석하기]를 누르면 분석 결과 케이스가 표시됩니다.',
-      sections:()=>[
-        {title:'사진 첨부',items:aiCaseItems([
-          ['photos-upload-error','다음 사진 1장 업로드 실패','1번 · 공통 DC01 4-2번',()=>{failNextPhoto=true;}],
-          ['photos-none','분석 사진 없음','1·2번',()=>{failNextPhoto=false;draft.photos=[];newPhotos.splice(0);analyzing=false;analyze.hidden=false;stateEl.innerHTML='';renderPhotos();}],
-          ['photos-ready','분석 사진 첨부','1·2번',()=>{if(!newPhotos.length)newPhotos.push({id:window.assetPhotoId(),color:'#4b7bec',at:todayStr()+' 10:00',by:ME});analyzing=false;analyze.hidden=false;stateEl.innerHTML='';renderPhotos();}]
-        ],analyzing)},
-        ...(analyzing ? [{title:'분석 결과',items:aiCaseItems([
-          ['success','분석 성공 · 등록 품목 일치','Case 3-1',()=>applyResult({...mobileAiDraft(false), product:'그램 16 (2024)'},true)],
-          ['no-match','분석 성공 · 미일치, 직접 선택','Case 3-1',()=>applyResult({...mobileAiDraft(false),product:'미등록 노트북'},true)],
-          ['partial-match','정보 부족 · 직접 입력 후 품목 대조','Case 4-1·4-2',()=>renderFailure('insufficient','그램 16 (2024)')],
-          ['insufficient','정보 부족','4번',()=>renderFailure('insufficient')],
-          ['error','분석 오류','4번',()=>renderFailure('error')]
-        ])}] : [])
-      ]
+      id:"leader-ai-input",root:back,title:"AI 입력",reference:"App(L)05",
+      summary:()=>analyzing ? "분석 결과를 선택하세요. [+]로 분석 중 안내를 확인할 수 있습니다." :
+        failNextPhoto ? "[+]로 사진을 선택하면 첫 사진의 업로드가 실패합니다." :
+        failure ? "사진을 추가하거나 삭제하면 이전 결과를 지우고 분석 전으로 돌아갑니다." :
+        "사진을 준비하고 [분석]을 누르세요. 추가 정보는 노트북 분류의 S/N으로 확인할 수 있습니다.",
+      sections:()=>{
+        const locked=busy()||analyzing, full=count()>=limit;
+        const sections=[{title:"사진 첨부",items:[
+          {id:"photos-upload-error",label:"다음 사진 1장 업로드 실패",reference:"1번 · 공통 DC01 4-2번",disabled:locked||full,run:()=>{failNextPhoto=true;}},
+          {id:"photos-none",label:"새 사진 없음 · 기존 사진 유지",reference:"1·2번",disabled:locked,run:()=>samplePhotos(0)},
+          {id:"photos-ready",label:"새 사진 1장 첨부",reference:"1·2번",disabled:locked||full,run:()=>samplePhotos(1)},
+          {id:"photos-limit",label:"기존 포함 10장",reference:"Case 1-2",disabled:locked||full,run:()=>samplePhotos(limit)}
+        ]}];
+        if(analyzing)sections.push({title:"분석 결과",items:[
+          ["success","분석 성공 · 등록 품목 일치 및 S/N","Case 3-1",()=>applyResult({...mobileAiDraft(false),product:"그램 16 (2024)"},true)],
+          ["no-match","분석 성공 · 미일치, 직접 선택","Case 3-1",()=>applyResult({...mobileAiDraft(false),product:"미등록 노트북"},true)],
+          ["partial-match","정보 부족 · 직접 입력 후 품목 및 S/N 반영","Case 4-1·4-2",()=>renderFailure("insufficient","그램 16 (2024)")],
+          ["insufficient","정보 부족","Case 3-2",()=>renderFailure("insufficient")],
+          ["error","분석 오류","Case 3-3",()=>renderFailure("error")]
+        ].map(([id,label,reference,run])=>({id,label,reference,run:()=>{
+          if(back.isConnected&&!back.inert&&analyzing)run();
+        }}))});
+        return sections;
+      }
     };
+    formPhotos.onChange(renderPhotos);
     window.PrototypeCases?.register(aiCases);
-    renderPhotos(), analyze.onclick = renderLoading, back.querySelector("[data-ai-close]").onclick = requestClose;
+    analyze.onclick = retry.onclick = renderLoading;
+    manual.onclick = () => {if(failure && !busy() && !back.inert)direct(failure.values);};
+    get("close").onclick = requestClose;
+    renderPhotos();
+    get("close").focus({preventScroll:true});
   }
+
   // QA 패널 ?directory=retired / inactive : 퇴사 구성원·비활성 근무지 상세 케이스(App(E,L)_dc_08·09 2번)
   let DIRECTORY_CASE = new URLSearchParams(location.search).get("directory");
   let DEMO_DIRECTORY_MEMBER = DIRECTORY_CASE === "retired" ? "오세훈" : "김민수",
@@ -2410,9 +2471,8 @@
         };
         const aiInput = root.querySelector("[data-add-ai]");
         aiInput && (aiInput.onclick = () => {
-          syncAddDraft2(), openMobileAiInput(draft, draw, () => {
-            state.screen = "asset-add-category", draw();
-          }, formPhotos);
+          syncAddDraft2();
+          openMobileAiInput(draft, draw, formPhotos);
         });
         const priceInput = root.querySelector('[data-add-field="purchasePrice"]');
         priceInput && window.bindPurchasePriceInput(priceInput), root.querySelectorAll("[data-add-field]").forEach(input => input.addEventListener("input", () => {

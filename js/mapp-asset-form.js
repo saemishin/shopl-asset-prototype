@@ -78,6 +78,41 @@ window.MappAssetForm = (() => {
         '<button type="button" class="mapp-add-photo-delete" data-add-photo-delete="'+i+'" aria-label="사진 삭제">−</button></div>';
     }).join('');
   }
+  // Shared camera/gallery picker. Each screen appends only to its own draft.
+  function bindPhotoPicker({input,me,toast,active,hasRoom,onReading,onPhoto}) {
+    input.onchange=async()=>{
+      const files=Array.from(input.files);input.value='';
+      if(!files.length||!active())return;
+      onReading(true);
+      let oversized=false,invalid=false,overflow=false;
+      try{
+        for(const file of files){
+          if(!hasRoom()){overflow=true;break;}
+          if(file.size>20*1024*1024){oversized=true;continue;}
+          if(!file.type.startsWith('image/')||file.type==='image/svg+xml'){invalid=true;continue;}
+          try{
+            const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file);});
+            const img=new Image();img.src=src;await img.decode();
+            if(!active())return;
+            const photo={id:window.assetPhotoId(),src,color:'#dde6ef',at:new Date().toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,16),by:me};
+            onPhoto(photo);
+          }catch{invalid=true;}
+        }
+      }finally{
+        onReading(false);
+      }
+      if(!active())return;
+      if(oversized)toast('20MB가 넘는 파일은 첨부할 수 없습니다.');
+      else if(invalid)toast(uploadFailure);
+      else if(overflow)toast('사진은 최대 '+window.ASSET_PHOTO_MAX_COUNT+'개까지 등록할 수 있습니다.');
+    };
+    return key=>{
+      if(!active())return;
+      input.multiple=key==='gallery';
+      if(input.multiple)input.removeAttribute('capture');else input.setAttribute('capture','environment');
+      input.click();
+    };
+  }
   function bindPhotos({root,state,draft,me,avatar,toast,overlay,dropdown,sync,validate}) {
     const tray=root.querySelector('.mapp-add-photos');
     const add=root.querySelector('[data-add-photo]');
@@ -158,41 +193,24 @@ window.MappAssetForm = (() => {
     const input=document.createElement('input');
     input.type='file';input.hidden=true;input.accept='image/*';input.dataset.formFiles='';
     tray.append(input);
+    const pick=bindPhotoPicker({
+      input,me,toast,active:()=>tray.isConnected&&state.addDraft===draft,
+      hasRoom:()=>draft.photos.length<limit,
+      onReading:busy=>{
+        add.disabled=busy;
+        if(busy)draft.readingFiles=true;else delete draft.readingFiles;
+        if(tray.isConnected){validate();onPhotoChange?.();}
+      },
+      onPhoto:photo=>{
+        draft.photos.push(photo);
+        upload(photo,!!draft.failNextUpload);
+        delete draft.failNextUpload;
+      }
+    });
     add.onclick=()=>{
       if(draft.photos.length>=limit){warn();return;}
       sync();
-      dropdown(add,[{key:'camera',label:'카메라로 촬영하기'},{key:'gallery',label:'갤러리에서 불러오기'}],key=>{
-        input.multiple=key==='gallery';
-        if(input.multiple)input.removeAttribute('capture');else input.setAttribute('capture','environment');
-        input.click();
-      });
-    };
-    input.onchange=async()=>{
-      const files=Array.from(input.files);input.value='';
-      if(!files.length)return;
-      add.disabled=true;draft.readingFiles=true;validate();
-      let oversized=false,invalid=false,overflow=false;
-      try{
-        for(const file of files){
-          if(draft.photos.length>=limit){overflow=true;break;}
-          if(file.size>20*1024*1024){oversized=true;continue;}
-          if(!file.type.startsWith('image/')||file.type==='image/svg+xml'){invalid=true;continue;}
-          try{
-            const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file);});
-            const img=new Image();img.src=src;await img.decode();
-            if(!tray.isConnected||state.addDraft!==draft)return;
-            const photo={id:window.assetPhotoId(),src,color:'#dde6ef',at:new Date().toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,16),by:me};
-            draft.photos.push(photo);
-            upload(photo,!!draft.failNextUpload);delete draft.failNextUpload;
-          }catch{invalid=true;}
-        }
-      }finally{
-        add.disabled=false;delete draft.readingFiles;
-        if(tray.isConnected){validate();onPhotoChange?.();}
-      }
-      if(oversized)toast('20MB가 넘는 파일은 첨부할 수 없습니다.');
-      else if(invalid)toast(uploadFailure);
-      else if(overflow)warn();
+      dropdown(add,[{key:'camera',label:'카메라로 촬영하기'},{key:'gallery',label:'갤러리에서 불러오기'}],pick);
     };
     return {retryPhoto, finishUpload, onChange(fn){onPhotoChange=fn;}};
   }
@@ -448,5 +466,5 @@ window.MappAssetForm = (() => {
       }}))}]});
   }
 
-  return {bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
+  return {bindPhotoPicker,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
 })();
