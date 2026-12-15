@@ -77,7 +77,7 @@
     const back = document.createElement("div");
     back.className = "modal-back";
     back.style.zIndex = z;
-    back.innerHTML = `<div class="modal tp-member" role="dialog" aria-modal="true" aria-label="구성원 선택">
+    back.innerHTML = `<div class="modal tp-picker tp-member" role="dialog" aria-modal="true" aria-label="구성원 선택">
       <h3>구성원 선택</h3>
       <div class="tp-search">
         <button type="button" data-search-go aria-label="검색"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="6.5"/><path d="M13.5 13.5L18 18"/></svg></button>
@@ -181,39 +181,143 @@
     input.focus();
   }
 
+  // 기존 배정 샘플에는 이름만 저장돼 있다. 코드 표시 설정이 바뀌어도 같은 ID로 비교한다.
+  const siteIds = { 본사: "site-01", 강남점: "site-02", 역삼점: "site-03", 판교점: "site-04" };
+  const worksiteIdFor = (name, id) => id || siteIds[name] || (name ? "site:" + name : null);
+  // 긴 목록 예시에서 실제 적용한 항목만 현재 페이지의 선택 후보로 유지한다.
+  const pickedSamples = new Map();
+  function worksiteAvailable(name, id, worksites) {
+    const actor = window.AssetPrototypeActor || {};
+    const statuses = window.DATA.targetStatuses?.worksite || {};
+    const key = worksiteIdFor(name, id);
+    if (worksites && !Object.hasOwn(worksites, name) && !pickedSamples.has(key)) return false;
+    return !!key && statuses[key] !== "inactive" && statuses[name] !== "inactive" &&
+      (actor.role === "admin" || !actor.viewableWorksites || actor.viewableWorksites.includes(name));
+  }
+
+  function openWorksite({ worksites = {}, initial, initialId, exclude, excludeId, onApply, z = 350 }) {
+    const sites = Object.entries(worksites).map(([name, code]) => ({
+      id: worksiteIdFor(name), name, code, address: ADDRESS[name], detail: name === "본사" ? "기획동 3층" : ""
+    }));
+    const baseCount = sites.length;
+    for (const sample of pickedSamples.values()) {
+      if (!Object.hasOwn(worksites, sample.name)) sites.push(sample);
+    }
+    const excluded = worksiteIdFor(exclude, excludeId);
+    const original = worksiteIdFor(initial, initialId);
+    let applied = original, picked = original, query = "", limit = pageSize, timer;
+    let scenario = "", source = sites;
+    const back = document.createElement("div");
+    back.className = "modal-back";
+    back.style.zIndex = z;
+    back.innerHTML = `<div class="modal tp-picker tp-worksite" role="dialog" aria-modal="true" aria-label="근무지 선택">
+      <h3>근무지 선택</h3>
+      <div class="tp-search">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="6.5"/><path d="M13.5 13.5L18 18"/></svg>
+        <input class="picker-search" type="text" placeholder="근무지명/코드/주소" aria-label="근무지명/코드/주소">
+        <button type="button" data-search-clear aria-label="검색어 지우기" hidden>×</button>
+      </div>
+      <div data-list role="radiogroup" aria-label="근무지 목록"></div>
+      <div class="foot"><button class="btn" data-close>취소</button><button class="btn primary" data-ok disabled>적용</button></div>
+    </div>`;
+    document.body.appendChild(back);
+    const get = selector => back.querySelector(selector);
+    const list = get("[data-list]"), ok = get("[data-ok]"), input = get(".picker-search");
+    const clear = get("[data-search-clear]"), bar = get(".tp-search");
+    const allowed = s => s.id !== excluded && worksiteAvailable(s.name, s.id, s.sample ? null : worksites) &&
+      (scenario !== "scope" || ["강남점","역삼점"].includes(s.name));
+    const isFixed = s => scenario !== "no-fixed" && s.name === MY_FIXED;
+    const byId = id => source.find(s => s.id === id && allowed(s));
+    const row = s => `<label class="picker-member-row" data-worksite="${esc(s.id)}">
+      <input type="radio" name="tp-pick" value="${esc(s.id)}"${s.id === picked ? " checked" : ""}>
+      <span class="picker-member-info">
+        <b><strong>${esc(s.name)}</strong>${s.code ? `<span>(${esc(s.code)})</span>` : ""}${isFixed(s) ? '<span class="tp-fixed">내 고정 근무지</span>' : ""}</b>
+        ${s.address ? `<span>${esc(s.address)}</span>` : ""}
+      </span>
+    </label>`;
+
+    function draw() {
+      const all = source.filter(allowed);
+      if (!byId(picked)) picked = null;
+      ok.disabled = !picked || picked === applied;
+      bar.hidden = !all.length;
+      const matches = all.filter(s => !query || [s.name, s.code, s.address, s.detail]
+        .some(v => v && v.toLowerCase().includes(query)))
+        .sort((a, b) => Number(isFixed(b)) - Number(isFixed(a)) || a.name.localeCompare(b.name, "ko"));
+      list.innerHTML = matches.slice(0, limit).map(row).join("") || (all.length
+        ? '<div class="tp-empty"><img src="images/member-no-result.svg" alt="">표시할 목록이 없습니다.</div>'
+        : '<div class="tp-empty"><img src="images/worksite-empty.svg" alt="">선택할 수 있는 근무지가 없습니다.</div>');
+      list.onscroll = () => {
+        if (limit < matches.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 2) {
+          limit += pageSize;
+          draw();
+        }
+      };
+    }
+    function search(value) {
+      clearTimeout(timer);
+      input.value = value;
+      clear.hidden = !value;
+      query = value.trim().toLowerCase();
+      limit = pageSize;
+      list.scrollTop = 0;
+      draw();
+    }
+    function scheduleSearch(e) {
+      clearTimeout(timer);
+      clear.hidden = !input.value;
+      if (!e.isComposing) timer = setTimeout(() => search(input.value), 300);
+    }
+    input.oncompositionstart = () => clearTimeout(timer);
+    input.oncompositionend = input.oninput = scheduleSearch;
+    clear.onclick = () => { search(""); input.focus(); };
+    list.onchange = e => {
+      if (!byId(e.target.value)) return draw();
+      picked = e.target.value;
+      ok.disabled = picked === applied;
+    };
+    function close() { clearTimeout(timer); back.remove(); }
+    get("[data-close]").onclick = close;
+    ok.onclick = () => {
+      const selected = byId(picked);
+      if (!selected || picked === applied) return draw();
+      close();
+      if (selected.sample) pickedSamples.set(selected.id, selected);
+      onApply(selected.name, selected.id);
+    };
+    draw();
+    window.DashboardCases?.attach(back, {
+      reference:"Web 공통10", handlesSearch:true, resetBeforeCase:true,
+      reset:() => { source = sites; scenario = ""; picked = applied = original; search(""); },
+      cases:[
+        ["pick-none","선택 없음","2·4번",() => { picked = null; draw(); }],
+        ["worksite-applied","기존 선택값 · 적용 비활성","4번",() => { picked = applied = sites.find(allowed)?.id; draw(); }],
+        ["search-hit","주소 검색","1번",() => search("서울")],
+        ["search-clear","검색어 없음","1번",() => search("")],
+        ["search-empty","검색 결과 없음 · 선택 유지","Case 2-3 / 4번",() => {
+          picked = sites.find(s => allowed(s) && s.id !== applied)?.id; search("부산점");
+        }],
+        ["candidates-none","선택 가능한 근무지 없음","Case 2-2",() => { source = []; draw(); }],
+        ["worksite-scope","리더 조회 범위 예시 · 강남점과 역삼점","Case 2-1",() => { scenario = "scope"; draw(); }],
+        ["worksite-no-fixed","내 고정 근무지 없음","2번",() => { scenario = "no-fixed"; draw(); }],
+        ["worksite-code","코드 정보 사용 OFF · 코드 유무","2번",() => {
+          source = sites.map(s => s.name === "역삼점" ? {...s, code:""} : s); draw();
+        }],
+        ["worksite-more","목록 하단 · 20곳 추가","2번",() => {
+          source = sites.slice(0, baseCount).concat(Array.from({length:41}, (_, i) => {
+            const name = "테스트 지점 " + String(i + 1).padStart(2, "0");
+            return {sample:true, id:worksiteIdFor(name), name, code:"T-" + (101+i), address:"서울특별시 중구 을지로 " + (101+i)};
+          }));
+          draw(); list.scrollTop = list.scrollHeight;
+        }]
+      ]
+    });
+    if (!bar.hidden) input.focus();
+  }
+
   function open(options) {
     if (options.kind === "employee") return openMember(options);
-    let {worksites = {}, initial = null, exclude = [], onApply, z = 350} = options;
-    const ex = [].concat(exclude || []).filter(Boolean);
-    let picked = initial, query = "";
-    const back = document.createElement("div");
-    back.className = "modal-back", back.style.zIndex = z;
-    back.innerHTML = `<div class="modal sm"><h3>근무지 선택</h3>
-      <div class="body" style="display:flex;flex-direction:column;max-height:56vh"><input type="text" class="picker-search" placeholder="근무지명/코드/주소"><div data-list style="flex:1;min-height:0;overflow-y:auto;margin-top:8px"></div></div>
-      <div class="foot"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>적용</button></div></div>`;
-    document.body.appendChild(back);
-    const list = back.querySelector("[data-list]"), ok = back.querySelector("[data-ok]");
-    const radio = v => `<input type="radio" name="tp-pick" value="${esc(v)}"${picked === v ? " checked" : ""}>`;
-    function draw() {
-      const q = query.trim().toLowerCase();
-      const all = Object.keys(worksites).filter(n => !ex.includes(n));
-      const match = n => !q || [n, worksites[n], ADDRESS[n]].some(v => String(v || "").toLowerCase().includes(q));
-      const row = n => `<label class="picker-member-row">${radio(n)}<span class="picker-member-info"><b>${esc(n)}</b><span>${esc(worksites[n] || "—")}</span><span class="picker-ws-address">${esc(ADDRESS[n] || "")}</span></span></label>`;
-      const fixed = all.includes(MY_FIXED) && match(MY_FIXED), rest = all.filter(n => n !== MY_FIXED && match(n)).sort((x, y) => x.localeCompare(y, "ko"));
-      const html = (fixed ? `<div class="mapp-picker-section"><span class="mapp-picker-dot"></span>내 고정 근무지</div>${row(MY_FIXED)}${rest.length ? '<div class="picker-ws-divider"></div>' : ""}` : "") + rest.map(row).join("");
-      list.innerHTML = html || `<p class="muted" style="padding:16px 0">${all.length ? "결과가 없습니다." : "표시할 목록이 없습니다."}</p>`;
-      ok.disabled = !all.includes(picked);
-      list.querySelectorAll('[name="tp-pick"]').forEach(r => r.onchange = () => { picked = r.value, ok.disabled = false; });
-    }
-    back.querySelector(".picker-search").oninput = e => { query = e.target.value, draw(); };
-    back.querySelector("[data-close]").onclick = () => back.remove();
-    ok.onclick = () => { if (ok.disabled) return; back.remove(), onApply(picked); };
-
-    if(window.DashboardCases){const initialSites={...worksites};window.DashboardCases.attach(back,{reference:'Web 공통10',reset:()=>{worksites={...initialSites};picked=initial;query='';back.querySelector('.picker-search').value='';draw();},cases:[
-      ['pick-none','선택 없음','2·4번',()=>{picked=null;draw();}],
-      ['candidates-none','선택 가능한 대상 없음','2번',()=>{worksites={};picked=null;query='';draw();}]
-    ]});}
-    draw();
+    return openWorksite(options);
   }
-  window.TargetPicker = { open, idFor, available, getMember: id => byId.get(id) };
+  window.TargetPicker = { open, idFor, available, getMember: id => byId.get(id), worksiteIdFor, worksiteAvailable };
 })();

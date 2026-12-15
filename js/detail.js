@@ -878,7 +878,7 @@
         draw();
         return;
       }
-      const record = r.employee ? { employee: r.employee, employeeId: r.employeeId, worksite: null, since: d } : { employee: null, worksite: r.worksite, since: d };
+      const record = r.employee ? { employee: r.employee, employeeId: r.employeeId, worksite: null, since: d } : { employee: null, worksite: r.worksite, worksiteId: window.TargetPicker.worksiteIdFor(r.worksite, r.worksiteId), since: d };
       targets.forEach(b => {
         if (fresh.has(b)) {
           b.assignments = [{ ...record }];
@@ -937,6 +937,7 @@
     const draftTarget = {
       employee: null,
       employeeId: null,
+      worksiteId: null,
       worksite: null
     };
     let dateText = "";
@@ -985,15 +986,17 @@
           draftTarget.employee = v;
           draftTarget.employeeId = id;
           draw();
-        }) : openAssignWorksitePicker(draftTarget.worksite, v => {
-          draftTarget.worksite = v, draw();
+        }) : openAssignWorksitePicker(draftTarget, (v, id) => {
+          draftTarget.worksite = v;
+          draftTarget.worksiteId = id;
+          draw();
         });
       });
       const clearBtn = body.querySelector("[data-target-clear]");
       clearBtn && (clearBtn.onclick = e => {
         e.stopPropagation();
         draftTarget[picked] = null;
-        if (picked === "employee") draftTarget.employeeId = null;
+        draftTarget[picked + "Id"] = null;
         draw();
       }), getDate = wireDateField(body, todayStr(), () => {
         dateText = dtext.value, updateSaveState();
@@ -1017,11 +1020,13 @@
         } : {
           employee: null,
           worksite: draftTarget.worksite,
+          worksiteId: draftTarget.worksiteId,
           since: d
         };
       confirmModal("배정하시겠습니까?", () => {
         if (!canCommit(a, "state", () => back.remove())) return;
-        if (record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) {
+        if ((record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) ||
+            (record.worksite && !window.TargetPicker.worksiteAvailable(record.worksite, record.worksiteId, WS_CODE))) {
           back.remove();
           toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
           render();
@@ -1042,6 +1047,7 @@
     const draftTarget = {
       employee: null,
       employeeId: null,
+      worksiteId: null,
       worksite: null
     };
     let dateText = "";
@@ -1094,15 +1100,17 @@
           draftTarget.employee = v;
           draftTarget.employeeId = id;
           draw();
-        }, old) : openAssignWorksitePicker(draftTarget.worksite, v => {
-          draftTarget.worksite = v, draw();
-        }, old.worksite);
+        }, old) : openAssignWorksitePicker(draftTarget, (v, id) => {
+          draftTarget.worksite = v;
+          draftTarget.worksiteId = id;
+          draw();
+        }, old);
       });
       const clearBtn = body.querySelector("[data-target-clear]");
       clearBtn && (clearBtn.onclick = e => {
         e.stopPropagation();
         draftTarget[picked] = null;
-        if (picked === "employee") draftTarget.employeeId = null;
+        draftTarget[picked + "Id"] = null;
         draw();
       }), getDate = wireDateField(body, todayStr(), () => {
         dateText = dtext.value, updateSaveState();
@@ -1126,6 +1134,7 @@
         } : {
           employee: null,
           worksite: draftTarget.worksite,
+          worksiteId: draftTarget.worksiteId,
           since: d
         };
       const move = (items, plan) => {
@@ -1138,7 +1147,8 @@
       };
       confirmModal("이동하시겠습니까?", () => {
         if (!canCommit(a, "state", () => back.remove())) return;
-        if (record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) {
+        if ((record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) ||
+            (record.worksite && !window.TargetPicker.worksiteAvailable(record.worksite, record.worksiteId, WS_CODE))) {
           back.remove();
           toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
           after();
@@ -1153,8 +1163,9 @@
     window.TargetPicker.open({ kind: "employee", initial: draft.employee, initialId: draft.employeeId,
       exclude: old?.employee, excludeId: old?.employeeId, onApply, z: 340 });
   }
-  function openAssignWorksitePicker(initial, onApply, exclude) {
-    window.TargetPicker.open({ kind: "worksite", worksites: WS_CODE, initial, exclude, onApply, z: 340 });
+  function openAssignWorksitePicker(draft, onApply, old) {
+    window.TargetPicker.open({ kind: "worksite", worksites: WS_CODE, initial: draft.worksite, initialId: draft.worksiteId,
+      exclude: old?.worksite, excludeId: old?.worksiteId, onApply, z: 340 });
   }
   function openViewer(a, start) {
     const items = photosOf(a);

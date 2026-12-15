@@ -221,7 +221,7 @@
 
   // ── Web_dc_13 자산 그룹으로 배정 ──
   const targetKey = t => !t ? null : t.type === "employee"
-    ? "e:" + (window.TargetPicker.idFor(t.value, t.employeeId) || t.value) : "w:" + t.value;
+    ? "e:" + (window.TargetPicker.idFor(t.value, t.employeeId) || t.value) : "w:" + window.TargetPicker.worksiteIdFor(t.value, t.worksiteId);
   const assetTargetKey = a => window.AssetLinks.targetKey(a);
   function usableTemplates() {
     const available=D.templates.filter(t=>[t.base,...t.items].every(row=>window.AssetProducts.rowExists(row)));
@@ -231,10 +231,10 @@
   }
   function openTemplateAssign(onDone, qaDemo = false) {
     const today = "2026-09-04"; // 프로토타입 기준일(다른 화면의 TODAY와 같음)
-    const st = { kind: "", target: { employee: null, employeeId: null, worksite: null }, tplId: "", date: "", rows: [] };
+    const st = { kind: "", target: { employee: null, employeeId: null, worksite: null, worksiteId: null }, tplId: "", date: "", rows: [] };
     const back = modal(`<h3>자산 그룹으로 배정</h3><div class="body tpl-edit-body" data-ta></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-assignment");
     const body = back.querySelector("[data-ta]"), save = back.querySelector("[data-save]");
-    const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind], employeeId: st.target.employeeId } : null;
+    const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind], employeeId: st.target.employeeId, worksiteId: st.target.worksiteId } : null;
     const assetById = id => D.assets.find(a => a.id === id);
     const allPicked = () => st.rows.flatMap(r => r.picked);
     const isNew = a => !assetTargetKey(a);
@@ -278,15 +278,15 @@
       body.querySelectorAll('[name="ta-kind"]').forEach(r => r.onchange = () => { st.kind = r.value, clearPicked(), draw(); });
       body.querySelectorAll("[data-target-open]").forEach(el => el.onclick = e => {
         if (e.target.closest("[data-target-clear]")) return;
-        openTargetPicker(st.kind, st.target[st.kind], st.target.employeeId, (v, id) => {
+        openTargetPicker(st.kind, st.target[st.kind], st.target[st.kind + "Id"], (v, id) => {
           const before = targetKey(curTarget());
           st.target[st.kind] = v;
-          if (st.kind === "employee") st.target.employeeId = id;
+          st.target[st.kind + "Id"] = id;
           if (targetKey(curTarget()) !== before) clearPicked();
           draw();
         });
       });
-      body.querySelector("[data-target-clear]")?.addEventListener("click", () => { st.target[st.kind] = null; if (st.kind === "employee") st.target.employeeId = null; clearPicked(); draw(); });
+      body.querySelector("[data-target-clear]")?.addEventListener("click", () => { st.target[st.kind] = null; st.target[st.kind + "Id"] = null; clearPicked(); draw(); });
       const openTemplates = () => openTemplatePicker(st.tplId, id => { if (id !== st.tplId) { st.tplId = id; loadTemplate(); } draw(); });
       const templateField = body.querySelector("[data-template-open]");
       templateField.onclick = openTemplates;
@@ -362,7 +362,8 @@
       const target = curTarget(), picked = st.rows.map(r => r.picked.map(assetById));
       // 저장 시점 재검증: 다른 대상 배정·폐기·삭제·연결 상한(Case 7-2)
       const stale = picked.flat().filter(a => a.deleted_at || a.status === "disposed" || (!isNew(a) && assetTargetKey(a) !== targetKey(target)));
-      if (target.type === "employee" && !window.TargetPicker.available(target.value, target.employeeId)) {
+      if ((target.type === "employee" && !window.TargetPicker.available(target.value, target.employeeId)) ||
+          (target.type === "worksite" && !window.TargetPicker.worksiteAvailable(target.value, target.worksiteId, WS_CODE))) {
         back.remove();
         onDone?.();
         return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
@@ -370,7 +371,7 @@
       if (stale.length) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
       const base = picked[0][0], others = picked.slice(1).flat();
       if (window.AssetLinks.count(base.id) + others.filter(a => !window.AssetLinks.linked(base.id, a.id)).length > window.AssetLinks.MAX) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-      const record = target.type === "employee" ? { employee: target.value, employeeId: target.employeeId, worksite: null, since: st.date } : { employee: null, worksite: target.value, since: st.date };
+      const record = target.type === "employee" ? { employee: target.value, employeeId: target.employeeId, worksite: null, since: st.date } : { employee: null, worksite: target.value, worksiteId: target.worksiteId, since: st.date };
       const log = (a, entry) => a._activityLog && a._activityLog.unshift({ d: new Date().toISOString().slice(0, 16).replace("T", " "), who: "dana", ...entry });
       [base, ...others].forEach(a => {
         if (isNew(a)) a.assignments = [{ ...record }], a.status === "stock" && (a.status = "assigned"), log(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(st.date) });

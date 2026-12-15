@@ -3244,32 +3244,41 @@ body.history-capture #prototype-qa { display: none; }
 .asset-image[data-thumb-empty] svg,.asset-image[data-thumb-retry] svg,[data-thumb-retry] .asset-image svg {width:20px;height:20px}
 [data-thumb-retry][aria-busy] svg {animation:areg-ai-spin .8s linear infinite}
 
-/* Web 공통09 구성원 단일 선택 */
-.modal.tp-member { display:flex; flex-direction:column; overflow:hidden; width:500px; height:720px; max-height:calc(100vh - 40px); border-radius:8px; color:#333; }
-.modal.tp-member h3 { flex:none; padding:20px 24px; border:0; font-size:18px; line-height:24px; }
-.tp-member .tp-search { flex:none; display:flex; align-items:center; height:32px; margin:0 24px 12px; border:1px solid #ddd; border-radius:6px; }
-.tp-member .tp-search:focus-within { border-color:#399bff; }
-.tp-member .tp-search button { flex:none; padding:0; width:32px; height:30px; border:0; background:none; line-height:1; font-size:18px; color:#999; cursor:pointer; }
-.tp-member .tp-search svg { vertical-align:middle; }
-.tp-member .tp-search .picker-search { flex:1 1 0; width:auto; min-width:0; height:30px; margin:0; padding:0; background:transparent; font-size:13px; border:none; outline:none; box-shadow:none; }
-.tp-member [data-list] { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0 24px; }
-.tp-member .picker-member-row { gap:8px; padding:4px 12px; height:48px; border-radius:6px; }
-.tp-member .picker-member-row input { appearance:none; width:16px; height:16px; margin:0; background:#fff; border:5px solid #eaeaea; border-radius:50%; cursor:pointer; }
-.tp-member .picker-member-row input:checked { border-color:#39f; }
-.tp-member .member-profile-trigger, .tp-member .picker-avatar { width:32px; height:32px; object-fit:cover; }
-.tp-member .picker-member-info { gap:0; font-size:14px; line-height:20px; }
-.tp-member .picker-member-info b { font-weight:500; }
-.tp-member .picker-member-info span { color:#888; font-size:13px; }
-.tp-member .member-profile-card { background:white; line-height:1.5; font-size:14px; box-shadow:0 4px 20px #0002; }
-.tp-member .member-profile-card div { color:#666; font-size:13px; }
-.tp-member .tp-empty { display:flex; height:100%; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#888; font-size:14px; }
-.modal.tp-member .foot { flex:none; padding:15px 24px 16px; gap:12px; }
-.modal.tp-member .foot button { justify-content:center; min-width:72px; height:40px; font-size:14px; border-radius:6px; }
-.tp-member [data-close] { background:#f2f3f5; border-color:#e8e9ec; }
-.tp-member .btn.primary[data-ok] { background:#39f; border-color:transparent; color:#fff; }
-.tp-member .btn.primary[data-ok]:disabled { opacity:.3; }
+/* Web 공통09·10 구성원·근무지 단일 선택 */
+.modal.tp-picker { display:flex; flex-direction:column; overflow:hidden; width:500px; height:720px; max-height:calc(100vh - 40px); border-radius:8px; color:#333; }
+.modal.tp-picker h3 { flex:none; padding:20px 24px; border:0; font-size:18px; line-height:24px; }
+.tp-picker .tp-search { flex:none; display:flex; align-items:center; height:32px; margin:0 24px 12px; border:1px solid #ddd; border-radius:6px; }
+.tp-picker .tp-search:focus-within { border-color:#399bff; }
+.tp-picker .tp-search button { flex:none; padding:0; width:32px; height:30px; border:0; background:none; line-height:1; font-size:18px; color:#999; cursor:pointer; }
+.tp-picker .tp-search svg { vertical-align:middle; }
+.tp-picker .tp-search .picker-search { flex:1 1 0; width:auto; min-width:0; height:30px; margin:0; padding:0; background:transparent; font-size:13px; border:none; outline:none; box-shadow:none; }
+.tp-picker [data-list] { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0 24px; }
+.tp-picker .picker-member-row { gap:8px; padding:4px 12px; height:48px; border-radius:6px; }
+.tp-picker .picker-member-row input { appearance:none; width:16px; height:16px; margin:0; background:#fff; border:5px solid #eaeaea; border-radius:50%; cursor:pointer; }
+.tp-picker .picker-member-row input:checked { border-color:#39f; }
+.tp-picker .member-profile-trigger, .tp-picker .picker-avatar { width:32px; height:32px; object-fit:cover; }
+.tp-picker .picker-member-info { gap:0; font-size:14px; line-height:20px; }
+.tp-picker .picker-member-info b { font-weight:500; }
+.tp-picker .picker-member-info span { color:#888; font-size:13px; }
+.tp-picker .member-profile-card { background:white; line-height:1.5; font-size:14px; box-shadow:0 4px 20px #0002; }
+.tp-picker .member-profile-card div { color:#666; font-size:13px; }
+.tp-picker .tp-empty { display:flex; height:100%; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#888; font-size:14px; }
+.modal.tp-picker .foot { flex:none; padding:15px 24px 16px; gap:12px; }
+.modal.tp-picker .foot button { justify-content:center; min-width:72px; height:40px; font-size:14px; border-radius:6px; }
+.tp-picker [data-close] { background:#f2f3f5; border-color:#e8e9ec; }
+.tp-picker .btn.primary[data-ok] { background:#39f; border-color:transparent; color:#fff; }
+.tp-picker .btn.primary[data-ok]:disabled { opacity:.3; }
 /* 이력용 샘플 사진에 포함된 역할 표시가 일반 직원에게 보이지 않도록 자른다. */
 .tp-member .tp-photo { overflow:hidden; }
 .tp-member .tp-photo img { width:100%; height:100%; transform:scale(1.43); transform-origin:38% 35%; }
 .tp-member .picker-role-icon.leader { background:#43536a; }
 .tp-member .picker-role-icon.admin { background:#ffab00; }
+
+.tp-worksite .tp-search[hidden] { display:none; }
+.tp-worksite .tp-search svg { flex:none; margin:0 7px; color:#999; }
+.tp-worksite .picker-member-row input { flex:none; }
+.tp-worksite .picker-member-info { min-width:0; }
+.tp-worksite .picker-member-info b { display:flex; align-items:center; gap:4px; }
+.tp-worksite .picker-member-info strong, .tp-worksite .picker-member-info span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tp-worksite .picker-member-info strong { font-weight:500; }
+.tp-worksite .picker-member-info .tp-fixed { flex:none; margin-left:4px; padding:0 6px; border-radius:10px; font-size:12px; line-height:20px; color:#666; background:#eaeaea; }

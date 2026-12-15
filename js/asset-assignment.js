@@ -37,20 +37,24 @@
   }
   function open({members = [],worksites = {},fixedTarget = null,onSaved,onChanged,toast}) {
     let selected = [], kind = fixedTarget?.type || null, dateText = '';
-    const target = {employee:null,employeeId:null,worksite:null};
-    if(fixedTarget){target[fixedTarget.type]=fixedTarget.value; if(!activeTarget(fixedTarget.type,fixedTarget.value)){toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.');return;}}
+    const target = {employee:null,employeeId:null,worksite:null,worksiteId:null};
+    if (fixedTarget) {
+      target[kind] = fixedTarget.value;
+      if (kind === 'worksite') target.worksiteId = window.TargetPicker.worksiteIdFor(fixedTarget.value, fixedTarget.worksiteId);
+      if (!activeTarget(kind, fixedTarget.value)) { toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.'); return; }
+    }
     const back = modal('자산 배정','<div data-assignment-body></div>','<button class="btn" data-assignment-cancel>취소</button><button class="btn primary" data-assignment-save disabled>저장</button>');
     const body = back.querySelector('[data-assignment-body]'), save = back.querySelector('[data-assignment-save]');
     const validTarget = () => {
-      if (kind === 'worksite') return Object.hasOwn(worksites,target.worksite) && activeTarget(kind,target.worksite);
+      if (kind === 'worksite') return window.TargetPicker.worksiteAvailable(target.worksite,target.worksiteId,worksites);
       if (fixedTarget) return members.some(m => m.name === target.employee) && activeTarget(kind,target.employee);
       return window.TargetPicker.available(target.employee,target.employeeId);
     };
     function pickTarget() {
       const k = kind;
-      window.TargetPicker.open({kind:k, initialId:target.employeeId, worksites:Object.fromEntries(Object.entries(worksites).filter(([n])=>activeTarget('worksite',n))), initial:target[k], onApply:(v,id)=>{
+      window.TargetPicker.open({kind:k, initialId:target[k+'Id'], worksites, initial:target[k], onApply:(v,id)=>{
         target[k]=v;
-        if(k==='employee') target.employeeId=id;
+        target[k+'Id']=id;
         draw();
       }});
     }
@@ -65,7 +69,7 @@
       const targetField=body.querySelector('[data-assignment-target]');
       targetField?.addEventListener('click',pickTarget);
       targetField?.addEventListener('keydown',e=>{if(e.target===targetField && ['Enter',' '].includes(e.key)){e.preventDefault();pickTarget();}});
-      body.querySelector('[data-assignment-clear]')?.addEventListener('click',e=>{e.stopPropagation();target[kind]=null; if(kind==='employee') target.employeeId=null; draw();});
+      body.querySelector('[data-assignment-clear]')?.addEventListener('click',e=>{e.stopPropagation();target[kind]=null; target[kind+'Id']=null; draw();});
       const text=body.querySelector('[data-assignment-date]'), error=body.querySelector('[data-assignment-date-error]'), showError=on=>{error.hidden=!on; text.classList.toggle('has-err',on);};
       text.oninput=()=>{const d=text.value.replace(/\D/g,'').slice(0,8); dateText=d.length>6?`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}`:d.length>4?`${d.slice(0,4)}.${d.slice(4)}`:d; text.value=dateText; showError(false); sync();};
       text.onblur=()=>showError(!!dateText&&!validDate(dateText));
@@ -78,7 +82,13 @@
     };
     save.onclick=()=>{
       if(save.disabled)return;
-      const snapshot=selected.map(a=>({a,group:a.group,sub:a.sub})), record={employee:kind==='employee'?target.employee:null,...(kind==='employee' && target.employeeId ? {employeeId:target.employeeId} : {}),worksite:kind==='worksite'?target.worksite:null,since:validDate(dateText)};
+      const snapshot = selected.map(a => ({a, group:a.group, sub:a.sub}));
+      const record = {
+        employee:kind === 'employee' ? target.employee : null,
+        worksite:kind === 'worksite' ? target.worksite : null,
+        since:validDate(dateText)
+      };
+      if (target[kind+'Id']) record[kind+'Id'] = target[kind+'Id'];
       confirm('배정하시겠습니까?','',()=>{
         try {
           if(snapshot.some(x=>x.a.group!==x.group||x.a.sub!==x.sub)||!validTarget())throw new Error('ASSET_CHANGED');

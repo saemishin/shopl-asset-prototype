@@ -1327,7 +1327,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
   const alive = a => !!a && !a.deleted_at;
   const targetKey = a => {
     const r = alive(a) && a.status !== "disposed" ? (a.assignments || [])[0] : null;
-    return r ? (r.employee ? "e:" + (window.TargetPicker?.idFor(r.employee, r.employeeId) || r.employee) : "w:" + r.worksite) : null;
+    return r ? (r.employee ? "e:" + (window.TargetPicker?.idFor(r.employee, r.employeeId) || r.employee) : "w:" + (window.TargetPicker?.worksiteIdFor(r.worksite, r.worksiteId) || r.worksite)) : null;
   };
   const linked = (x, y) => pairs.some(([p, q]) => p === x && q === y || p === y && q === x);
   function partners(id) {
@@ -1398,7 +1398,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
 // D-20261101-01: 이동은 기존 기록 종료 + 새 배정 생성. 화면에는 이동 활동 한 건으로 표시한다.
 (() => {
   let serial = 0;
-  const key = r => r && (r.employee ? 'e:' + (window.TargetPicker?.idFor(r.employee, r.employeeId) || r.employee) : r.worksite ? 'w:' + r.worksite : '');
+  const key = r => r && (r.employee ? 'e:' + (window.TargetPicker?.idFor(r.employee, r.employeeId) || r.employee) : r.worksite ? 'w:' + (window.TargetPicker?.worksiteIdFor(r.worksite, r.worksiteId) || r.worksite) : '');
   function moveBatch(items, record, endedAt, name, log, origin) {
     const unique = [...new Set(items)];
     if (!unique.length || !key(record) || !!record.employee === !!record.worksite ||
