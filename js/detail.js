@@ -46,79 +46,6 @@
       본사: "서울특별시 중구 을지로 100",
       역삼점: "서울특별시 강남구 역삼로 180"
     },
-    MEMBERS = [{
-      name: "김민수",
-      team: "개발팀",
-      empNo: "2021001",
-      phone: "010-2001-1234",
-      grade: "Lv.3"
-    }, {
-      name: "이서연",
-      team: "디자인팀",
-      empNo: "2021015",
-      phone: "010-3412-5678",
-      grade: "Lv.2"
-    }, {
-      name: "박지훈",
-      team: "영업팀",
-      empNo: "2020032",
-      phone: "010-8823-9910",
-      grade: "Lv.4"
-    }, {
-      name: "정우성",
-      team: "CS팀",
-      empNo: "2022041",
-      phone: "010-5567-2231",
-      grade: "Lv.1"
-    }, {
-      name: "김철수",
-      team: "운영팀",
-      empNo: "2019008",
-      phone: "010-9012-4456",
-      grade: "Lv.5"
-    }, {
-      name: "최유진",
-      team: "개발팀",
-      empNo: "2023019",
-      phone: "010-6634-8821",
-      grade: "Lv.1"
-    }, {
-      name: "한소희",
-      team: "디자인팀",
-      empNo: "2022055",
-      phone: "010-4478-2093",
-      grade: "Lv.2"
-    }, {
-      name: "장민호",
-      team: "국내영업",
-      empNo: "2020018",
-      phone: "010-2345-6712",
-      grade: "Lv.3"
-    }, {
-      name: "오세훈",
-      team: "운영팀",
-      empNo: "2018014",
-      phone: "010-7712-3345",
-      grade: "Lv.4"
-    }, {
-      name: "배수지",
-      team: "CS팀",
-      empNo: "2021028",
-      phone: "010-3356-7789",
-      grade: "Lv.2"
-    }, {
-      name: "윤재현",
-      team: "해외영업",
-      empNo: "2019033",
-      phone: "010-4467-8890",
-      grade: "Lv.5"
-    }, {
-      name: "임하늘",
-      team: "개발팀",
-      empNo: "2022009",
-      phone: "010-5578-9901",
-      grade: "Lv.1"
-    }],
     CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     AVATAR_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
   function avatarColor(name) {
@@ -134,7 +61,7 @@
       worksiteIcon = `<img class="acard-avatar" src="${window.AssetExtra.esc(WS_PHOTO[x.worksite])}" alt="">`;
     }
     return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
-        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${worksiteIcon}
+        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${window.TargetPicker.getMember(x.employeeId)?.team || EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${worksiteIcon}
       <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
   }
   const photosOf = window.assetPhotos;
@@ -951,7 +878,7 @@
         draw();
         return;
       }
-      const record = r.employee ? { employee: r.employee, worksite: null, since: d } : { employee: null, worksite: r.worksite, since: d };
+      const record = r.employee ? { employee: r.employee, employeeId: r.employeeId, worksite: null, since: d } : { employee: null, worksite: r.worksite, since: d };
       targets.forEach(b => {
         if (fresh.has(b)) {
           b.assignments = [{ ...record }];
@@ -1009,6 +936,7 @@
     let picked = null;
     const draftTarget = {
       employee: null,
+      employeeId: null,
       worksite: null
     };
     let dateText = "";
@@ -1053,15 +981,20 @@
       });
       const openBtn = body.querySelector("[data-target-open]");
       openBtn && (openBtn.onclick = () => {
-        picked === "employee" ? openAssignMemberPicker(draftTarget.employee, v => {
-          draftTarget.employee = v, draw();
+        picked === "employee" ? openAssignMemberPicker(draftTarget, (v, id) => {
+          draftTarget.employee = v;
+          draftTarget.employeeId = id;
+          draw();
         }) : openAssignWorksitePicker(draftTarget.worksite, v => {
           draftTarget.worksite = v, draw();
         });
       });
       const clearBtn = body.querySelector("[data-target-clear]");
       clearBtn && (clearBtn.onclick = e => {
-        e.stopPropagation(), draftTarget[picked] = null, draw();
+        e.stopPropagation();
+        draftTarget[picked] = null;
+        if (picked === "employee") draftTarget.employeeId = null;
+        draw();
       }), getDate = wireDateField(body, todayStr(), () => {
         dateText = dtext.value, updateSaveState();
       }), updateSaveState();
@@ -1078,6 +1011,7 @@
       const d = getDate(),
         record = picked === "employee" ? {
           employee: draftTarget.employee,
+          employeeId: draftTarget.employeeId,
           worksite: null,
           since: d
         } : {
@@ -1087,6 +1021,12 @@
         };
       confirmModal("배정하시겠습니까?", () => {
         if (!canCommit(a, "state", () => back.remove())) return;
+        if (record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) {
+          back.remove();
+          toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+          render();
+          return;
+        }
         back.remove(), (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, {
           script: "배정 관리: 신규 배정",
           target: record,
@@ -1101,6 +1041,7 @@
     let picked = null;
     const draftTarget = {
       employee: null,
+      employeeId: null,
       worksite: null
     };
     let dateText = "";
@@ -1149,15 +1090,20 @@
       });
       const openBtn = body.querySelector("[data-target-open]");
       openBtn && (openBtn.onclick = () => {
-        picked === "employee" ? openAssignMemberPicker(draftTarget.employee, v => {
-          draftTarget.employee = v, draw();
-        }, old.employee) : openAssignWorksitePicker(draftTarget.worksite, v => {
+        picked === "employee" ? openAssignMemberPicker(draftTarget, (v, id) => {
+          draftTarget.employee = v;
+          draftTarget.employeeId = id;
+          draw();
+        }, old) : openAssignWorksitePicker(draftTarget.worksite, v => {
           draftTarget.worksite = v, draw();
         }, old.worksite);
       });
       const clearBtn = body.querySelector("[data-target-clear]");
       clearBtn && (clearBtn.onclick = e => {
-        e.stopPropagation(), draftTarget[picked] = null, draw();
+        e.stopPropagation();
+        draftTarget[picked] = null;
+        if (picked === "employee") draftTarget.employeeId = null;
+        draw();
       }), getDate = wireDateField(body, todayStr(), () => {
         dateText = dtext.value, updateSaveState();
       }), updateSaveState();
@@ -1174,6 +1120,7 @@
       const d = getDate(),
         record = picked === "employee" ? {
           employee: draftTarget.employee,
+          employeeId: draftTarget.employeeId,
           worksite: null,
           since: d
         } : {
@@ -1191,13 +1138,20 @@
       };
       confirmModal("이동하시겠습니까?", () => {
         if (!canCommit(a, "state", () => back.remove())) return;
+        if (record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) {
+          back.remove();
+          toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+          after();
+          return;
+        }
         if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
         move(choice.mode === "all" ? choice.plan.move : [a], choice.mode === "all" ? choice.plan : null);
       });
     };
   }
-  function openAssignMemberPicker(initial, onApply, exclude) {
-    window.TargetPicker.open({ kind: "employee", members: MEMBERS.map(m => ({ ...m, color: avatarColor(m.name) })), initial, exclude, onApply, z: 340 });
+  function openAssignMemberPicker(draft, onApply, old) {
+    window.TargetPicker.open({ kind: "employee", initial: draft.employee, initialId: draft.employeeId,
+      exclude: old?.employee, excludeId: old?.employeeId, onApply, z: 340 });
   }
   function openAssignWorksitePicker(initial, onApply, exclude) {
     window.TargetPicker.open({ kind: "worksite", worksites: WS_CODE, initial, exclude, onApply, z: 340 });

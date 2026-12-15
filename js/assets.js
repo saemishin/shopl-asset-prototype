@@ -1170,7 +1170,7 @@
         canManageAssets() && window.openAssetAddModal({onRefresh: render});
       });
       const assignButton = document.getElementById("btn-assign");
-      const openDirectAssign = () => window.AssetAssignment.open({members:Object.entries(MEMBER_INFO).map(([name,info]) => ({name,...info})),worksites:WS_CODE,onSaved:render,onChanged:render,toast});
+      const openDirectAssign = () => window.AssetAssignment.open({worksites:WS_CODE,onSaved:render,onChanged:render,toast});
       assignButton && (assignButton.onclick = e => {
         e.stopPropagation(), document.querySelectorAll(".dropdown-menu, .hover-tip").forEach(m => m.remove());
         const actions = assignActions();

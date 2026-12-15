@@ -5,79 +5,6 @@
   const MAX_ITEMS = 50;
   const WS_CODE = { 강남점: "GN-01", 판교점: "PG-01", 본사: "HQ-01", 역삼점: "YS-01" };
   const AVATAR_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
-  const MEMBERS = [{
-      name: "김민수",
-      team: "개발팀",
-      empNo: "2021001",
-      phone: "010-2001-1234",
-      grade: "Lv.3"
-    }, {
-      name: "이서연",
-      team: "디자인팀",
-      empNo: "2021015",
-      phone: "010-3412-5678",
-      grade: "Lv.2"
-    }, {
-      name: "박지훈",
-      team: "영업팀",
-      empNo: "2020032",
-      phone: "010-8823-9910",
-      grade: "Lv.4"
-    }, {
-      name: "정우성",
-      team: "CS팀",
-      empNo: "2022041",
-      phone: "010-5567-2231",
-      grade: "Lv.1"
-    }, {
-      name: "김철수",
-      team: "운영팀",
-      empNo: "2019008",
-      phone: "010-9012-4456",
-      grade: "Lv.5"
-    }, {
-      name: "최유진",
-      team: "개발팀",
-      empNo: "2023019",
-      phone: "010-6634-8821",
-      grade: "Lv.1"
-    }, {
-      name: "한소희",
-      team: "디자인팀",
-      empNo: "2022055",
-      phone: "010-4478-2093",
-      grade: "Lv.2"
-    }, {
-      name: "장민호",
-      team: "국내영업",
-      empNo: "2020018",
-      phone: "010-2345-6712",
-      grade: "Lv.3"
-    }, {
-      name: "오세훈",
-      team: "운영팀",
-      empNo: "2018014",
-      phone: "010-7712-3345",
-      grade: "Lv.4"
-    }, {
-      name: "배수지",
-      team: "CS팀",
-      empNo: "2021028",
-      phone: "010-3356-7789",
-      grade: "Lv.2"
-    }, {
-      name: "윤재현",
-      team: "해외영업",
-      empNo: "2019033",
-      phone: "010-4467-8890",
-      grade: "Lv.5"
-    }, {
-      name: "임하늘",
-      team: "개발팀",
-      empNo: "2022009",
-      phone: "010-5578-9901",
-      grade: "Lv.1"
-    }];
   const avatarColor = name => { let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997; return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]; };
   const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   D.templates ||= [
@@ -142,8 +69,8 @@
     input.addEventListener("input", () => { x._text = input.value, x.product = productsOf(x.sub,x.group).includes(input.value.trim()) ? input.value.trim() : "", x.productId = window.AssetProducts.all().find(p=>p.group===x.group&&p.sub===x.sub&&p.name===x.product)?.id || null, open(), onType(); });
     input.addEventListener("blur", () => setTimeout(close, 120));
   }
-  function openTargetPicker(kind, initial, onApply) {
-    window.TargetPicker.open({ kind, members: MEMBERS.map(m => ({ ...m, color: avatarColor(m.name) })), worksites: WS_CODE, initial, onApply });
+  function openTargetPicker(kind, initial, initialId, onApply) {
+    window.TargetPicker.open({ kind, initialId, worksites: WS_CODE, initial, onApply });
   }
 
   // 새25 관리와 새13 선택에서 같은 자산 그룹 구성을 표시한다.
@@ -293,8 +220,9 @@
   }
 
   // ── Web_dc_13 자산 그룹으로 배정 ──
-  const targetKey = t => t ? (t.type === "employee" ? "e:" : "w:") + t.value : null;
-  const assetTargetKey = a => { const r = (a.assignments || [])[0]; return r ? (r.employee ? "e:" + r.employee : "w:" + r.worksite) : null; };
+  const targetKey = t => !t ? null : t.type === "employee"
+    ? "e:" + (window.TargetPicker.idFor(t.value, t.employeeId) || t.value) : "w:" + t.value;
+  const assetTargetKey = a => window.AssetLinks.targetKey(a);
   function usableTemplates() {
     const available=D.templates.filter(t=>[t.base,...t.items].every(row=>window.AssetProducts.rowExists(row)));
     if (window.hasPrototypeAssetManagePermission()) return available;
@@ -303,10 +231,10 @@
   }
   function openTemplateAssign(onDone, qaDemo = false) {
     const today = "2026-09-04"; // 프로토타입 기준일(다른 화면의 TODAY와 같음)
-    const st = { kind: "", target: { employee: null, worksite: null }, tplId: "", date: "", rows: [] };
+    const st = { kind: "", target: { employee: null, employeeId: null, worksite: null }, tplId: "", date: "", rows: [] };
     const back = modal(`<h3>자산 그룹으로 배정</h3><div class="body tpl-edit-body" data-ta></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-assignment");
     const body = back.querySelector("[data-ta]"), save = back.querySelector("[data-save]");
-    const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind] } : null;
+    const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind], employeeId: st.target.employeeId } : null;
     const assetById = id => D.assets.find(a => a.id === id);
     const allPicked = () => st.rows.flatMap(r => r.picked);
     const isNew = a => !assetTargetKey(a);
@@ -350,9 +278,15 @@
       body.querySelectorAll('[name="ta-kind"]').forEach(r => r.onchange = () => { st.kind = r.value, clearPicked(), draw(); });
       body.querySelectorAll("[data-target-open]").forEach(el => el.onclick = e => {
         if (e.target.closest("[data-target-clear]")) return;
-        openTargetPicker(st.kind, st.target[st.kind], v => { v !== st.target[st.kind] && clearPicked(), st.target[st.kind] = v, draw(); });
+        openTargetPicker(st.kind, st.target[st.kind], st.target.employeeId, (v, id) => {
+          const before = targetKey(curTarget());
+          st.target[st.kind] = v;
+          if (st.kind === "employee") st.target.employeeId = id;
+          if (targetKey(curTarget()) !== before) clearPicked();
+          draw();
+        });
       });
-      body.querySelector("[data-target-clear]")?.addEventListener("click", () => { st.target[st.kind] = null, clearPicked(), draw(); });
+      body.querySelector("[data-target-clear]")?.addEventListener("click", () => { st.target[st.kind] = null; if (st.kind === "employee") st.target.employeeId = null; clearPicked(); draw(); });
       const openTemplates = () => openTemplatePicker(st.tplId, id => { if (id !== st.tplId) { st.tplId = id; loadTemplate(); } draw(); });
       const templateField = body.querySelector("[data-template-open]");
       templateField.onclick = openTemplates;
@@ -428,10 +362,15 @@
       const target = curTarget(), picked = st.rows.map(r => r.picked.map(assetById));
       // 저장 시점 재검증: 다른 대상 배정·폐기·삭제·연결 상한(Case 7-2)
       const stale = picked.flat().filter(a => a.deleted_at || a.status === "disposed" || (!isNew(a) && assetTargetKey(a) !== targetKey(target)));
+      if (target.type === "employee" && !window.TargetPicker.available(target.value, target.employeeId)) {
+        back.remove();
+        onDone?.();
+        return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+      }
       if (stale.length) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
       const base = picked[0][0], others = picked.slice(1).flat();
       if (window.AssetLinks.count(base.id) + others.filter(a => !window.AssetLinks.linked(base.id, a.id)).length > window.AssetLinks.MAX) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-      const record = target.type === "employee" ? { employee: target.value, worksite: null, since: st.date } : { employee: null, worksite: target.value, since: st.date };
+      const record = target.type === "employee" ? { employee: target.value, employeeId: target.employeeId, worksite: null, since: st.date } : { employee: null, worksite: target.value, since: st.date };
       const log = (a, entry) => a._activityLog && a._activityLog.unshift({ d: new Date().toISOString().slice(0, 16).replace("T", " "), who: "dana", ...entry });
       [base, ...others].forEach(a => {
         if (isNew(a)) a.assignments = [{ ...record }], a.status === "stock" && (a.status = "assigned"), log(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(st.date) });
