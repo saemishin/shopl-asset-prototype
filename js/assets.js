@@ -514,7 +514,7 @@
       return g.list.forEach(a => {
         counts[a.status] = (counts[a.status] || 0) + 1;
       }), `<tr class="clickable" data-pkey="${productKey(g)}">
-        <td><div class="prodcell">${thumb([...g.list].sort((a, b) => String(a.assetNo || "").localeCompare(String(b.assetNo || ""))).find(a => window.assetPhotos(a).length) || g.list[0])}<span class="pname">${window.AssetExtra.esc(g.product)}</span></div></td>
+        <td><div class="prodcell">${window.assetProductThumbnail(g.list)}<span class="pname">${window.AssetExtra.esc(g.product)}</span></div></td>
         <td>${g.group} <span class="muted">›</span> ${g.sub}</td>
         <td class="num">${g.list.length}</td>
         <td class="num">${counts.assigned}</td>

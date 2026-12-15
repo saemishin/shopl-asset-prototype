@@ -148,9 +148,6 @@
   function categoryExit(onLeave) {
     confirmModal("수정을 취소하시겠습니까?", "취소할 경우 수정한 내용이 저장되지 않습니다.", onLeave);
   }
-  function productPhotoAsset(items) {
-    return [...items].sort((a, b) => String(a.assetNo || "").localeCompare(String(b.assetNo || ""))).find(a => window.assetPhotos(a).length) || items[0];
-  }
   const collapsedGroups = /* @__PURE__ */new Set();
   const canReadCategory = cat => window.AssetAccess.canView({group:cat.group, sub:cat.sub});
   function groupsOf() {
@@ -206,17 +203,10 @@
         disposed:items.filter(a=>a.status==='disposed').length };
     });
   }
-  function thumb(a) {
-    const ph = a ? window.assetPhotos(a) : [];
-    return ph.length ? `<span class="thumb" style="background:${ph[a._primary || 0].color}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg></span>` : '<span class="thumb empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 4-4 5 4"/></svg></span>';
-  }
-  function prodCell(a, name) {
-    return `<div class="prodcell">${thumb(a)}<span class="pname">${window.AssetExtra.esc(name)}</span></div>`;
-  }
   function productRowHtml(p) {
     return `
       <tr class="clickable cat-prod-row" data-product="${window.AssetExtra.esc(p.product)}" data-search-count="${p.total}">
-        <td>${prodCell(productPhotoAsset(p.items), p.product)}</td>
+        <td><div class="prodcell">${window.assetProductThumbnail(p.items)}<span class="pname">${window.AssetExtra.esc(p.product)}</span></div></td>
         <td class="num">${p.total}</td>
         <td class="num">${p.assigned}</td>
         <td class="num">${p.repair}</td>
