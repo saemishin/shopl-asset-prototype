@@ -145,9 +145,6 @@
       name: categoryName(state.name)
     }));
   }
-  function categoryExit(onLeave) {
-    confirmModal("수정을 취소하시겠습니까?", "취소할 경우 수정한 내용이 저장되지 않습니다.", onLeave);
-  }
   const collapsedGroups = /* @__PURE__ */new Set();
   const canReadCategory = cat => window.AssetAccess.canView({group:cat.group, sub:cat.sub});
   function groupsOf() {
@@ -785,7 +782,7 @@
   }
   input.oninput=validate;
   add.onclick=()=>{if(add.disabled)return;draft.push({id:'extra-'+Date.now()+'-'+draft.length,name:input.value.trim()});input.value='';draw();};
-  back.querySelector('[data-extra-cancel]').onclick=()=>{if(JSON.stringify(draft)!==initial) categoryExit(()=>back.remove());else back.remove();};
+  back.querySelector('[data-extra-cancel]').onclick=()=>{if(JSON.stringify(draft)!==initial) window.confirmAssetExit("edit", () => back.remove());else back.remove();};
   save.onclick=()=>{
     if(save.disabled)return;
     if(!window.hasPrototypeAssetManagePermission()){back.remove();toast('자산 관리 권한이 없습니다.');return;}
@@ -865,7 +862,7 @@ function openManagementMenu(button,sel) {
         saveBtn.disabled = !valid || subFormSnapshot(state) === initial;
       }
     }), back.querySelector("[data-cancel]").onclick = () => {
-      subFormSnapshot(state) !== initial ? categoryExit(() => back.remove()) : back.remove();
+      subFormSnapshot(state) !== initial ? window.confirmAssetExit("edit", () => back.remove()) : back.remove();
     }, saveBtn.onclick = () => {
       const name = categoryName(state.name);
       if (!(!name || saveBtn.disabled)) {
@@ -996,14 +993,14 @@ function openManagementMenu(button,sel) {
       },
       clearDragMarks = () => body.querySelectorAll(".drag-over-top,.drag-over-bottom").forEach(el => el.classList.remove("drag-over-top", "drag-over-bottom"));
     function guardedBack() {
-      createState && subFormSnapshot(createState) !== createInitial ? confirmModal("페이지를 벗어나시겠습니까?", "페이지를 벗어날 경우 편집한 내용이 저장되지 않습니다.", () => setMode("list")) : setMode("list");
+      createState && subFormSnapshot(createState) !== createInitial ? window.confirmAssetExit("navigate", () => setMode("list")) : setMode("list");
     }
     function setMode(mode) {
       currentMode = mode;
       const isList = mode === "list";
       back.querySelector(".cat-manage-modal").classList.toggle("sub-settings-modal", !isList);
       titleEl.textContent = isList ? "분류 관리" : "소분류 추가", backBtn.hidden = isList, addGroupRow.hidden = !isList, back.querySelector("[data-manage-desc]").hidden = !isList, body.hidden = !isList, createEl.hidden = isList, cancelBtn.hidden = !isList, confirmBtn.textContent = "저장", isList ? updateValidity() : confirmBtn.disabled = !0, cancelBtn.onclick = () => {
-        dirty ? confirmModal("수정을 취소하시겠습니까?", "취소할 경우 수정한 내용이 저장되지 않습니다.", () => (back.remove(), render(sel))) : (back.remove(), render(sel));
+        dirty ? window.confirmAssetExit("edit", () => (back.remove(), render(sel))) : (back.remove(), render(sel));
       }, confirmBtn.onclick = isList ? saveAll : commitCreate;
     }
     backBtn.onclick = guardedBack;

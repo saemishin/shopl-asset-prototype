@@ -112,17 +112,6 @@
       }
       return duplicates;
     }
-    function confirmTagLeave(onLeave) {
-      const cb = document.createElement("div");
-      cb.className = "modal-back", cb.style.zIndex = 400, cb.innerHTML = `<div class="modal sm" role="dialog" aria-modal="true" aria-label="수정을 취소하시겠습니까?">
-        <h3>수정을 취소하시겠습니까?</h3>
-        <div class="body" style="font-size:14px">취소할 경우 수정한 내용이 저장되지 않습니다.</div>
-        <div class="foot"><button type="button" class="btn" data-tm-stay>취소</button><button type="button" class="btn primary" data-tm-leave>확인</button></div></div>`, document.body.appendChild(cb);
-      cb.querySelector("[data-tm-stay]").onclick = () => cb.remove();
-      cb.querySelector("[data-tm-leave]").onclick = () => {
-        cb.remove(), onLeave();
-      };
-    }
     function isDirty() {
       return window.AssetTagDraft.changed(draft, originalTags);
     }
@@ -257,7 +246,7 @@
     }), listEl.addEventListener("click", e => {
       const d = e.target.closest("[data-tm-del]");
       d && (draft.splice(+d.dataset.tmDel, 1), renderList());
-    }), back.querySelector("[data-tm-cancel]").onclick = () => isDirty() ? confirmTagLeave(() => back.remove()) : back.remove(), saveBtn.onclick = () => {
+    }), back.querySelector("[data-tm-cancel]").onclick = () => isDirty() ? window.confirmAssetExit("edit", () => back.remove()) : back.remove(), saveBtn.onclick = () => {
       if (draft.length > window.ASSET_COMPANY_TAG_MAX_COUNT || !isDirty() || dupNameSet().size > 0 || draft.some(t => !normalizeTagName(t.name))) return;
       const scenario = saveCase;
       saveCase = "";
@@ -659,16 +648,7 @@
         back.remove();
         return;
       }
-      if (document.querySelector("[data-register-exit]")) return;
-      const title = opts.asset ? "수정을 취소하시겠습니까?" : "취소하시겠습니까?",
-        body = opts.asset ? "취소할 경우 수정한 내용이 저장되지 않습니다." : "취소 시 편집한 내용이 저장되지 않습니다.",
-        cb = document.createElement("div");
-      cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" data-register-exit role="dialog" aria-modal="true" aria-label="${title}">
-        <h3>${title}</h3>
-        <div class="body" style="font-size:14px">${body}</div>
-        <div class="foot"><button type="button" class="btn" data-register-stay>취소</button><button type="button" class="btn primary" data-register-leave>확인</button></div></div>`, document.body.appendChild(cb), cb.querySelector("[data-register-stay]").onclick = () => cb.remove(), cb.querySelector("[data-register-leave]").onclick = () => {
-        cb.remove(), back.remove();
-      };
+      window.confirmAssetExit(opts.asset ? "edit" : "create", () => back.remove());
     }
     function checkValid() {
       const name = nameInput.value.trim(),

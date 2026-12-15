@@ -65,6 +65,14 @@
     return {'assets.html':'Web02~05','category.html':'Web18~25','asset-detail.html':'Web08~12','member-detail.html':'Web27','worksite-detail.html':'Web28','settings.html':'Web26','feature-settings.html':'Web29'}[file]||'Web01';
   }
   function modal(root){
+    // 메모 편집기 안의 확인 창은 부모와 다른 쌓임 맥락에 있다.
+    if (root.matches('.asset-memo-back')) root = root.querySelector('.asset-memo-discard') || root;
+    const exitCase = root.matches('.asset-memo-discard') ? '1' : root.dataset.exitCase;
+    if (exitCase) return {
+      id:'asset-exit-'+exitCase, root, title:root.querySelector('h3').textContent,
+      reference:'Web 공통11 · Case '+exitCase, sections:[],
+      summary:'[취소]로 작성한 내용을 유지하거나 [확인]으로 저장하지 않은 변경을 버릴 수 있습니다.'
+    };
     const info=infer(root), extra=(extras.get(root)||[]).filter(x=>!x.when||x.when()).at(-1);if(extra){if(extra.reference)info.reference=extra.reference;if(extra.title)info.title=extra.title;}let p=remembered.get(root);
     if(!p){p={id:'auto-modal-'+(++serial),root,active:'',sections:[],...info};remembered.set(root,p);}
     Object.assign(p,info);

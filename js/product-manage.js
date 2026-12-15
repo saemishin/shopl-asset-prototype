@@ -3,11 +3,6 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M9.5 7l.7 13a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-13"/></svg>';
   function toast(text) { const node=document.createElement('div');node.className='product-manage-toast';node.textContent=text;document.body.appendChild(node);setTimeout(()=>node.remove(),1800); }
-  function confirmExit(onLeave) {
-    const back=document.createElement('div');back.className='modal-back';back.style.zIndex=410;
-    back.innerHTML='<div class="modal sm" role="dialog" aria-modal="true" aria-label="수정을 취소하시겠습니까?"><h3>수정을 취소하시겠습니까?</h3><div class="body">취소할 경우 수정한 내용이 저장되지 않습니다.</div><div class="foot"><button class="btn" data-stay>취소</button><button class="btn primary" data-leave>확인</button></div></div>';
-    back.querySelector('[data-stay]').onclick=()=>back.remove();back.querySelector('[data-leave]').onclick=()=>{back.remove();onLeave();};document.body.appendChild(back);
-  }
   window.openAssetProductManageModal = function(onSaved, initialCategory) {
     if (!window.hasPrototypeAssetManagePermission()) return;
     const catalog=window.AssetProducts;
@@ -55,13 +50,13 @@
       window.openAssetCategoryPickModal(availableCategories,category?`${category.group}|${category.sub}`:null,value=>{
         const next=availableCategories.find(c=>`${c.group}|${c.sub}`===value);
         if(!next||next===category)return;
-        dirty()?confirmExit(()=>load(next)):load(next);
+        dirty() ? window.confirmAssetExit("edit", () => load(next)) : load(next);
       });
       const picker=document.querySelector('.modal-back:last-child');if(picker)picker.style.zIndex=390;
     };
     function addRow(){if(add.disabled)return;draft.unshift({id:`draft-${++serial}`,name:catalog.normalize(input.value)});input.value='';draw();}
     input.oninput=validate;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addRow();}};add.onclick=addRow;
-    back.querySelector('[data-pm-cancel]').onclick=()=>dirty()?confirmExit(()=>back.remove()):back.remove();
+    back.querySelector('[data-pm-cancel]').onclick=()=>dirty() ? window.confirmAssetExit("edit", () => back.remove()) : back.remove();
     save.onclick=()=>{
       validate();if(save.disabled)return;
       try {catalog.save(category.group,category.sub,original,draft);back.remove();toast('저장되었습니다.');onSaved?.();}

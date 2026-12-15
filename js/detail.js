@@ -183,14 +183,6 @@
       document.addEventListener("click", close);
     });
   }
-  function confirmWriteExit(onLeave) {
-    const cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:340px" role="dialog" aria-modal="true" aria-label="취소하시겠습니까?">
-      <h3>취소하시겠습니까?</h3><div class="body" style="font-size:14px">취소 시 편집한 내용이 저장되지 않습니다.</div>
-      <div class="foot"><button type="button" class="btn" data-exit-stay>취소</button><button type="button" class="btn primary" data-exit-leave>확인</button></div></div>`, document.body.appendChild(cb), cb.querySelector("[data-exit-stay]").onclick = () => cb.remove(), cb.querySelector("[data-exit-leave]").onclick = () => {
-      cb.remove(), onLeave();
-    };
-  }
   function confirmModal(msg, onOk) {
     const cb = document.createElement("div");
     cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
@@ -865,7 +857,7 @@
       }]],
       reset: () => { previewEmpty = false; draw(); }
     });
-    back.querySelector("[data-close]").onclick = () => selected.same.length || selected.fresh.length || back.querySelector("[data-dtext]").value.trim() ? confirmWriteExit(() => back.remove()) : back.remove();
+    back.querySelector("[data-close]").onclick = () => selected.same.length || selected.fresh.length || back.querySelector("[data-dtext]").value.trim() ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
     save.onclick = () => {
       if (!canCommit(a, "state", () => back.remove())) return;
       const same = new Set(links.candidates(a)), fresh = new Set(selected.fresh);
@@ -1007,7 +999,7 @@
     }
     draw();
     const requestClose = () => {
-      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() ? confirmWriteExit(() => back.remove()) : back.remove();
+      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
     };
     back.querySelector("[data-close]").onclick = requestClose, saveBtn.onclick = () => {
       if (saveBtn.disabled) return;
@@ -1121,7 +1113,7 @@
     }
     draw();
     const requestClose = () => {
-      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() || choice.mode !== "all" ? confirmWriteExit(() => back.remove()) : back.remove();
+      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() || choice.mode !== "all" ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
     };
     back.querySelector("[data-close]").onclick = requestClose, saveBtn.onclick = () => {
       if (saveBtn.disabled) return;

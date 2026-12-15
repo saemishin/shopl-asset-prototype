@@ -1,0 +1,56 @@
+/* Web 공통11. 메모는 편집기 안에서 확인 창을 열고 기존 초안·키보드 처리를 유지한다. */
+.asset-exit { z-index: 440; }
+:is(.asset-exit, .asset-memo-discard) > .modal {
+  width: 400px;
+  max-width: 100%;
+  max-height: calc(100dvh - 48px);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 8px 16px rgb(0 0 0 / 12%);
+  color: #333;
+  letter-spacing: 0;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > h3 {
+  border: none;
+  margin: 0;
+  padding: 24px 24px 20px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 22px;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > .body {
+  margin: 0 24px 24px;
+  padding: 12px 12px 12px 38px;
+  border-radius: 8px;
+  background: #fff7dd url("../images/asset-exit-warning.svg") no-repeat 12px 12px;
+  color: #333;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > .foot {
+  padding: 15px 24px 16px;
+  gap: 12px;
+  border-top: 1px solid #ddd;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > .foot .btn {
+  justify-content: center;
+  width: 72px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #dce3ee;
+  border-radius: 6px;
+  background: #f1f4f6;
+  color: #333;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > .foot .btn.primary {
+  background: #3299fe;
+  border-color: #2d89e4;
+  color: white;
+}
+:is(.asset-exit, .asset-memo-discard) > .modal > .foot .btn:hover { filter: brightness(.96); }

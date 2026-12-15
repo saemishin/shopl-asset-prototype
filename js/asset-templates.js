@@ -203,7 +203,10 @@
       body.querySelectorAll("[data-row-err]").forEach(p => { const i = +p.dataset.rowErr, msg = rowErr(i < 0 ? draft.base : draft.items[i]); p.textContent = msg, p.hidden = !msg; });
     };
     back.querySelector("[data-name]").oninput = ev => { draft.name = ev.target.value; refresh(); };
-    back.querySelector("[data-cancel]").onclick = () => changed() ? (tpl ? confirmBox("수정을 취소하시겠습니까?", "취소할 경우 수정한 내용이 저장되지 않습니다.", () => back.remove()) : confirmBox("취소하시겠습니까?", "취소 시 편집한 내용이 저장되지 않습니다.", () => back.remove())) : back.remove();
+    back.querySelector("[data-cancel]").onclick = () => {
+      if (changed()) window.confirmAssetExit(tpl ? "edit" : "create", () => back.remove());
+      else back.remove();
+    };
     save.onclick = () => {
       if (!valid()) return;
       const data = { name: draft.name.trim(), base: pick(draft.base), items: draft.items.map(x => ({ ...pick(x), count: +x.count })) };
@@ -231,7 +234,11 @@
   }
   function openTemplateAssign(onDone, qaDemo = false) {
     const today = "2026-09-04"; // 프로토타입 기준일(다른 화면의 TODAY와 같음)
-    const st = { kind: "", target: { employee: null, employeeId: null, worksite: null, worksiteId: null }, tplId: "", date: "", rows: [] };
+    const emptyDraft = () => ({
+      kind: "", target: { employee: null, employeeId: null, worksite: null, worksiteId: null },
+      tplId: "", date: "", rows: []
+    });
+    const st = emptyDraft();
     const back = modal(`<h3>자산 그룹으로 배정</h3><div class="body tpl-edit-body" data-ta></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-assignment");
     const body = back.querySelector("[data-ta]"), save = back.querySelector("[data-save]");
     const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind], employeeId: st.target.employeeId, worksiteId: st.target.worksiteId } : null;
@@ -292,7 +299,7 @@
       templateField.onclick = openTemplates;
       templateField.onkeydown = e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); openTemplates(); } };
       body.querySelector("[data-template-clear]")?.addEventListener("click", () => { st.tplId = ""; loadTemplate(); draw(); });
-      body.querySelector("[data-date]").onchange = e => { st.date = e.target.value, refresh(); };
+      body.querySelector("[data-date]").oninput = e => { st.date = e.target.value; refresh(); };
       body.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { const r = st.rows[+b.dataset.dec]; r.count--, draw(); });
       body.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => { const others = st.rows.filter(x => !x.base).reduce((n, x) => n + x.count, 0); others < MAX_ITEMS && st.rows[+b.dataset.inc].count++, draw(); });
       body.querySelectorAll("[data-row-del]").forEach(b => b.onclick = () => { st.rows.splice(+b.dataset.rowDel, 1), draw(); });
@@ -356,7 +363,14 @@
       pb.querySelector("[data-ok]").onclick = () => { delete nr._text, st.rows.push(nr), pb.remove(), draw(); };
       drawR();
     }
-    back.querySelector("[data-cancel]").onclick = () => st.kind || st.tplId ? confirmBox("취소하시겠습니까?", "취소 시 편집한 내용이 저장되지 않습니다.", () => back.remove()) : back.remove();
+    back.querySelector("[data-cancel]").onclick = () => {
+      // Web13 1-6. 그룹이나 대상을 고르기 전에도 배정일을 작성할 수 있다.
+      const date = body.querySelector("[data-date]");
+      const hasDraft = st.tplId || st.kind || st.target.employee || st.target.worksite ||
+        allPicked().length || date.value || date.validity.badInput;
+      if (hasDraft) window.confirmAssetExit("create", () => back.remove());
+      else back.remove();
+    };
     save.onclick = () => {
       if (!ready()) return;
       const target = curTarget(), picked = st.rows.map(r => r.picked.map(assetById));
@@ -406,7 +420,16 @@
         draw();
       };
       window.DashboardCases.attach(back,{reference:'Web13',reset:()=>fixture('initial'),cases:[
-        ['initial','자산 그룹 미선택','1번',()=>fixture('initial')],['template','자산 그룹 선택·대상 미선택','1번',()=>fixture('template')],['target','대상 선택·자산 선택 활성','1번',()=>fixture('target')],['selected','자산 선택·배정일 미입력','1번',()=>fixture('selected')],['over','선택 자산이 필요 개수 초과·필드 오류','1번',()=>fixture('over')]
+        ['initial','자산 그룹 미선택','1번',()=>fixture('initial')],
+        ['date-only','배정일만 입력 · 취소 시 이탈 확인','1-6번 / Case 1-6-2',()=>{
+          Object.assign(st, emptyDraft(), {date:today});
+          draw();
+        }],
+        ['kind-only','대상 종류만 선택 · 취소 시 이탈 확인','1-6번 / Case 1-6-2',()=>{
+          Object.assign(st, emptyDraft(), {kind:'worksite'});
+          draw();
+        }],
+        ['template','자산 그룹 선택·대상 미선택','1번',()=>fixture('template')],['target','대상 선택·자산 선택 활성','1번',()=>fixture('target')],['selected','자산 선택·배정일 미입력','1번',()=>fixture('selected')],['over','선택 자산이 필요 개수 초과·필드 오류','1번',()=>fixture('over')]
       ]});
     }
     draw();

@@ -81,25 +81,10 @@
 
   let navigationGuardBound = false;
   function confirmNavigation(onLeave) {
-    if (document.querySelector('[data-settings-exit]')) return;
-    const back = document.createElement('div');
-    back.className = 'modal-back';
-    back.dataset.settingsExit = '';
-    back.style.zIndex = 340;
-    back.innerHTML = `<div class="modal" style="width:380px" role="dialog" aria-modal="true" aria-labelledby="settings-exit-title">
-      <div class="body" style="padding-top:20px">
-        <p id="settings-exit-title" style="font-size:14px;font-weight:700;margin-bottom:6px">페이지를 벗어나시겠습니까?</p>
-        <p class="hint" style="margin-top:0">페이지를 벗어날 경우 편집한 내용이 저장되지 않습니다.</p>
-      </div>
-      <div class="foot"><button type="button" class="btn" data-exit-cancel>취소</button><button type="button" class="btn primary" data-exit-confirm>확인</button></div>
-    </div>`;
-    back.querySelector('[data-exit-cancel]').onclick = () => back.remove();
-    back.querySelector('[data-exit-confirm]').onclick = () => {
-      back.remove();
+    window.confirmAssetExit("navigate", () => {
       draft = { leaderMode: saved.leaderMode, leaderTargets: [...saved.leaderTargets] };
       onLeave();
-    };
-    document.body.appendChild(back);
+    });
   }
   function bindNavigationGuard() {
     if (navigationGuardBound) return;
