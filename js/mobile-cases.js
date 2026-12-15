@@ -142,6 +142,12 @@
         input.focus();
         setInput(document,productField,query);
       }
+      function openTagSearch() {
+        const input = document.querySelector('[data-add-tag-search]');
+        if (!input) return;
+        input.scrollIntoView({block:'center'});
+        requestAnimationFrame(() => input.focus({preventScroll:true}));
+      }
       function setTagCount(count) {
         const draft = baseline.tags.slice(0, count).map(name => ({name, orig:name}));
         let i=1;
@@ -201,10 +207,12 @@
         item('form-photo10','사진 10장',shared(1)+' · 4번',()=>{d.photos=Array.from({length:10},(_,i)=>({id:'form-photo-'+i,color:'#4b7bec',at:'2026-11-05 10:00',by:me}));d.primaryPhoto=0;render();}),
         item('form-expiry','유효기한 선택',shared(1)+' · 8번',()=>{d.expiry='2027.03.10';render();}),
         item('form-price','구매가격 직접 입력',shared(1)+' · 10번',()=>{d.purchasePrice=window.formatPurchasePriceInput('1234567');render();}),
-        item('form-tag-search','태그 검색 · 적용과 취소',shared(1)+' · 6번',()=>{
-          const search=document.querySelector('[data-add-tag-search]');
-          if(search&&!search.disabled)search.focus();
-        },d.labels.length>=window.ASSET_TAG_MAX_COUNT),
+        item('form-tag-search','태그 검색 · 즉시 선택과 해제',shared(1)+' · 6번',openTagSearch),
+        item('form-tag-limit','태그 10개 선택 · 추가 제한과 해제',shared(1)+' · Case 6-3',()=>{
+          d.labels=D.tags.slice(0,window.ASSET_TAG_MAX_COUNT);
+          render();
+          openTagSearch();
+        },D.tags.length<window.ASSET_TAG_MAX_COUNT),
         item('form-number','고유관리번호 미입력',shared(1)+' · 5번',()=>{if(!d.editingId){d.assetNo='';render();}},!!d.editingId),
         ...window.PrototypeCases.memoPasteCases(document,shared(1)+' · 11번').map(args=>item(...args)),
         ...[500,501].map(n=>item(n===500?'form-note':'form-note-over',n===500?'메모 500자':'메모 501자 · 저장 불가',shared(1)+' · 11·14번',()=>{

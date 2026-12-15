@@ -260,7 +260,7 @@
     })}${draft.editingId, ""}
 
           <div class="mapp-add-field mapp-tag-card"><label>태그</label>
-            <div class="mapp-add-tag-picker"><div class="tag-input-wrap"><input type="text" data-add-tag-search placeholder="검색" autocomplete="off"${draft.labels.length >= window.ASSET_TAG_MAX_COUNT ? " disabled" : ""}></div>
+            <div class="mapp-add-tag-picker"><div class="tag-input-wrap"><input type="text" data-add-tag-search placeholder="검색" autocomplete="off" aria-label="태그 검색"></div>
               <button type="button" data-add-tag-manage aria-label="태그 관리" title="태그 관리">${MappAssetForm.gear}</button>
               <div class="mapp-add-suggest" data-add-tag-menu hidden></div>
             </div>
@@ -554,16 +554,10 @@
               draft.product = picked.name;
               draw();
             });
-          },
-          renderSelectedTags2 = function () {
-            !tagChips || !tagSearch || (tagChips.innerHTML = addTagChipsHtml(draft.labels), tagSearch.disabled = draft.labels.length >= window.ASSET_TAG_MAX_COUNT, tagSearch.placeholder = "검색", tagChips.querySelectorAll("[data-add-tag-remove]").forEach(button => button.onclick = () => {
-              draft.labels = draft.labels.filter(tag => tag !== button.dataset.addTagRemove), renderSelectedTags2(), updateAddValidity2(), tagMenu.hidden = !0;
-            }));
           };
         var syncAddDraft = syncAddDraft2,
           updateAddValidity = updateAddValidity2,
-          renderProductMenu = renderProductMenu2,
-          renderSelectedTags = renderSelectedTags2;
+          renderProductMenu = renderProductMenu2;
         const draft = state.addDraft,
           field = key => root.querySelector(`[data-add-field="${key}"]`);
         root.querySelectorAll("[data-mobile-extra]").forEach(el=>el.addEventListener("input",updateAddValidity2));
@@ -607,13 +601,7 @@
         productInput.addEventListener("blur", () => setTimeout(() => {
           productMenu.hidden = !0;
         }, 120));
-        const tagSearch = root.querySelector("[data-add-tag-search]"),
-          tagMenu = root.querySelector("[data-add-tag-menu]"),
-          tagChips = root.querySelector("[data-add-tag-chips]");
-        if (tagSearch) {
-          renderSelectedTags2();
-          MappAssetForm.bindTagPicker(root,draft,renderSelectedTags2,updateAddValidity2);
-        }
+        MappAssetForm.bindTagPicker(root, draft, addTagChipsHtml, updateAddValidity2);
         const tagManage = root.querySelector("[data-add-tag-manage]");
         tagManage && (tagManage.onclick = () => {
           syncAddDraft2(), state.tagSaveCase = null, state.tagManageOriginals = [...(window.DATA.tags || [])], state.tagManageDraft = state.tagManageOriginals.map(tag => ({

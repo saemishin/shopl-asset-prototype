@@ -3070,20 +3070,36 @@ body.history-capture #prototype-qa { display: none; }
 /* DC01 – shared employee and leader controls */
 .dc01-product-row {display:flex;align-items:center;gap:8px}
 .dc01-product-row .mapp-add-input-wrap {flex:1;min-width:0}
-.dc01-product-row [data-mobile-manage-products], .mapp-tag-card [data-tag-apply],
-.mapp-tag-card [data-tag-cancel], .dc01-products [data-pm-add] {
+.dc01-product-row [data-mobile-manage-products], .mapp-tag-card [data-tag-close], .dc01-products [data-pm-add] {
   display:grid;place-items:center;flex:0 0 40px;height:40px;padding:0;border-radius:12px;
   background:#f9f9f9;color:var(--text-sub);font-size:19px;
 }
 .mapp-tag-card .tag-input-wrap {position:relative}
 .mapp-tag-card [data-tag-clear] {position:absolute;right:4px;top:50%;transform:translateY(-50%);width:28px;height:32px;color:var(--text-mut)}
 .mapp-tag-card .searching input {padding-right:32px}
-.mapp-tag-card .mapp-add-tag-picker:not(.searching) [data-tag-apply],
-.mapp-tag-card .mapp-add-tag-picker:not(.searching) [data-tag-cancel],
+.mapp-tag-card .mapp-add-tag-picker:not(.searching) [data-tag-close],
 .mapp-tag-card .searching [data-add-tag-manage] {display:none}
-.mapp-tag-card [data-tag-apply]:enabled, .dc01-products [data-pm-add]:enabled {
+.dc01-products [data-pm-add]:enabled {
   color:var(--primary);background:var(--primary-weak);border:1px solid var(--primary)
 }
+/* DC01 tag search keeps the same tap targets as selection changes. */
+.mapp-tag-card [data-add-tag-menu]:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-content:flex-start; gap:6px 8px; padding:8px;
+  overscroll-behavior:contain; overflow-anchor:none;
+}
+.mapp-tag-card [data-add-tag-pick] {
+  display:inline-flex; align-items:center; gap:6px; width:auto; max-width:100%;
+  min-height:44px; padding:6px 10px; overflow-wrap:anywhere; border:1px solid var(--line-strong);
+  border-radius:8px; color:var(--text); background:white;
+}
+.mapp-tag-card [data-add-tag-pick]::before {
+  content:""; flex:0 0 6px; height:10px; border:solid transparent; border-width:0 2px 2px 0;
+  transform:translateY(-1px) rotate(45deg);
+}
+.mapp-tag-card [data-add-tag-pick][aria-pressed="true"] {
+  border-color:var(--primary); background:var(--primary-weak); color:var(--primary);
+}
+.mapp-tag-card [data-add-tag-pick][aria-pressed="true"]::before { border-color:currentColor; }
 .dc01-products button:disabled, .mapp-tag-card button:disabled {opacity:.4}
 .dc01-products .mapp-add-field {margin-bottom:16px}
 .dc01-products [data-pm-category],.dc01-products [data-pm-name] {background:#f9f9f9;border:0}

@@ -256,76 +256,98 @@ window.MappAssetForm = (() => {
       root.querySelector('[data-add-category-empty]').hidden = groups.some(group=>!group.hidden);
     };
   }
-  function bindTagPicker(root,draft,renderChips,validate) {
-    const lookup = selector => root.querySelector(selector);
-    const input = lookup('[data-add-tag-search]');
-    const menu = lookup('[data-add-tag-menu]');
+  function bindTagPicker(root, draft, chipsHtml, validate) {
+    const input = root.querySelector('[data-add-tag-search]');
+    if (!input) return;
     const wrap = input.closest('.mapp-add-tag-picker');
-    const pending = new Set();
-    const limit=window.ASSET_TAG_MAX_COUNT;
-    input.after(Object.assign(document.createElement('button'),{type:'button',textContent:'×',hidden:true}));
-    const clear = input.nextElementSibling;
-    clear.dataset.tagClear='';
-    clear.setAttribute('aria-label','검색어 지우기');
-    menu.insertAdjacentHTML('beforebegin','<button type="button" data-tag-apply aria-label="태그 선택 적용" disabled>✓</button><button type="button" data-tag-cancel aria-label="태그 선택 취소">×</button>');
-    const apply = lookup('[data-tag-apply]');
-    const cancel = lookup('[data-tag-cancel]');
-    function update() {
-      apply.disabled = !pending.size;
-      for (const button of menu.querySelectorAll('[data-add-tag-pick]')) {
-        const picked = pending.has(button.dataset.addTagPick);
-        button.setAttribute('aria-pressed',String(picked));
-        button.disabled = !picked && draft.labels.length + pending.size >= limit;
+    const menu = wrap.querySelector('[data-add-tag-menu]');
+    const chips = root.querySelector('[data-add-tag-chips]');
+    const limit = window.ASSET_TAG_MAX_COUNT;
+
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = '×';
+    clear.hidden = true;
+    clear.dataset.tagClear = '';
+    clear.setAttribute('aria-label', '검색어 지우기');
+    input.after(clear);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.dataset.tagClose = '';
+    close.setAttribute('aria-label', '태그 검색 닫기');
+    menu.before(close);
+
+    function updateOptions() {
+      for (const option of menu.querySelectorAll('[data-add-tag-pick]')) {
+        const selected = draft.labels.includes(option.dataset.addTagPick);
+        option.setAttribute('aria-pressed', String(selected));
+        option.disabled = !selected && draft.labels.length >= limit;
       }
     }
-    function show() {
-      if(input.disabled) return;
-      wrap.classList.add('searching');
-      menu.hidden = false;
-      clear.hidden = !input.value;
-      const term=input.value.trim().toLowerCase();
-      const options=data.tags.filter(t=>!draft.labels.includes(t)&&t.toLowerCase().includes(term))
-        .sort((a,b)=>a.localeCompare(b,'ko'));
-      menu.replaceChildren();
-      if(!options.length)menu.innerHTML='<div class="mapp-add-suggest-empty">결과가 없습니다.</div>';
-      for (const name of options) {
-        const b=document.createElement('button');
-        b.type='button';b.textContent=name;b.dataset.addTagPick=name;
-        b.onclick=()=>{if(pending.has(name))pending.delete(name);else pending.add(name);update();};
-        menu.appendChild(b);
+    function toggle(name) {
+      if (draft.labels.includes(name)) {
+        draft.labels = draft.labels.filter(tag => tag !== name);
+      } else if (draft.labels.length < limit) {
+        draft.labels.push(name);
+      } else {
+        return;
       }
-      update();
-    }
-    function finish(commit) {
-      if(commit) draft.labels.push(...pending);
-      pending.clear();
-      input.value='';
-      wrap.classList.remove('searching');
-      clear.hidden=menu.hidden=true;
-      apply.disabled=true;
-      input.blur();
-      renderChips();
+      chips.innerHTML = chipsHtml(draft.labels);
+      updateOptions();
       validate();
     }
-    input.onfocus=input.oninput=input.onclick=show;
-    clear.onclick=()=>{input.value='';input.focus();show();};
-    apply.onclick=()=>finish(true);
-    cancel.onclick=()=>finish(false);
-    wrap.addEventListener('keydown',e=>{
-      if(e.key==='Escape'){e.stopPropagation();finish(false);}
-    });
-    // Closing the suggestion list does not apply or discard a pending selection.
-    function dismiss() {
-      if (menu.hidden) return;
-      menu.hidden=true;
-      input.blur();
-      if (!pending.size && !input.value) wrap.classList.remove('searching');
+    function show() {
+      wrap.classList.add('searching');
+      clear.hidden = !input.value;
+      const term = input.value.trim().toLowerCase();
+      const options = data.tags.filter(name => name.toLowerCase().includes(term))
+        .sort((a, b) => a.localeCompare(b, 'ko'));
+      menu.replaceChildren();
+      if (!options.length) menu.innerHTML = '<div class="mapp-add-suggest-empty">결과가 없습니다.</div>';
+      for (const name of options) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.textContent = name;
+        option.dataset.addTagPick = name;
+        menu.appendChild(option);
+      }
+      updateOptions();
+      menu.scrollTop = 0;
+      menu.hidden = false;
     }
-    const body=wrap.closest('.mapp-add-body');
-    body.parentElement.addEventListener('pointerdown',e=>{
-      if (!wrap.contains(e.target)) dismiss();
-    },true);
-    body.addEventListener('scroll',dismiss,{passive:true});
+    function dismiss() {
+      menu.hidden = true;
+      input.blur();
+      if (!input.value) wrap.classList.remove('searching');
+    }
+    function endSearch() {
+      input.value = '';
+      clear.hidden = true;
+      dismiss();
+    }
+    input.onfocus = input.oninput = show;
+    input.onclick = () => { if (menu.hidden) show(); };
+    // Keep the search keyboard and list position while tapping successive tags.
+    menu.onmousedown = event => { if (event.target.closest('button')) event.preventDefault(); };
+    menu.onclick = event => {
+      const option = event.target.closest('[data-add-tag-pick]');
+      if (option && !option.disabled) toggle(option.dataset.addTagPick);
+    };
+    chips.onclick = event => {
+      const remove = event.target.closest('[data-add-tag-remove]');
+      if (remove) toggle(remove.dataset.addTagRemove);
+    };
+    clear.onclick = () => { input.value = ''; input.focus({preventScroll:true}); show(); };
+    close.onclick = endSearch;
+    wrap.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.stopPropagation(); endSearch(); }
+    });
+    const body = wrap.closest('.mapp-add-body');
+    body.parentElement.addEventListener('pointerdown', event => {
+      if (!menu.hidden && !wrap.contains(event.target)) dismiss();
+    }, true);
+    body.addEventListener('scroll', () => { if (!menu.hidden) dismiss(); }, {passive:true});
   }
   // Only the first category assignment may consume an unedited AI suggestion.
   function matchAi(draft,category) {
