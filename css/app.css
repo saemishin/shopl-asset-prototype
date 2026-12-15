@@ -2548,6 +2548,63 @@ fieldset.asset-fixed-inputs{border:0;padding:0;margin:0;min-width:0;}
 .link-selected-row .thumb { width:32px; height:32px; flex:none; }
 .link-selected-row .link-row-main { flex:1; }
 .link-selected-remove { flex:none; color:var(--text-mut); font-size:20px; padding:0 4px; }
+/* 공통02 자산 필터 */
+.modal.asset-filter-modal {
+  width: 768px; height: 720px; max-height: 100%; display: flex; flex-direction: column;
+  overflow: hidden; border-radius: 8px; color: #333;
+}
+.asset-filter-modal [hidden] { display: none !important; }
+.asset-filter-modal > h3 { flex: none; padding: 20px 24px; font-size: 16px; line-height: 24px; border: none; }
+.asset-filter-modal .fmodal { flex: 1; min-height: 0; padding: 0 24px 24px; gap: 12px; }
+.asset-filter-modal .filter-side {
+  display: flex; flex-direction: column; flex: 0 0 41.6667%; min-width: 0; background: #f9f9f9; border-radius: 8px;
+}
+.asset-filter-modal .groups { width: 100%; min-height: 0; border: 0; flex: 1; padding: 4px; }
+.asset-filter-modal .groups button { border: 0; padding: 0 18px 0 12px; height: 56px; border-radius: 4px; }
+.asset-filter-modal .groups button:hover { background: #f1f3f5; }
+.asset-filter-modal .groups button.active { background: white; }
+.asset-filter-modal .groups .g-text { gap: 4px; }
+.asset-filter-modal .groups .g-name { font-size: 14px; line-height: 18px; font-weight: 500; }
+.asset-filter-modal .groups .g-sum { display: flex; gap: 3px; font-size: 12px; line-height: 16px; color: #888; }
+.asset-filter-modal .g-sum span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.asset-filter-modal .groups .dot { width: 8px; height: 8px; background: #3299fe; }
+#f-sum { margin: 0 16px 16px; padding: 10px 12px; line-height: 16px; background: white; border-radius: 8px; font-size: 12px; color: #888; }
+#f-sum b { color: #333; }
+.asset-filter-modal .opts { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
+.asset-filter-modal #f-search { width: calc(100% - 8px); margin-left: 8px; }
+.asset-filter-modal .picker-toolbar { height: 32px; margin: 0 0 8px 8px; padding: 0; }
+.asset-filter-modal .picker-check { padding-left: 4px; gap: 8px; font-size: 12px; }
+.asset-filter-modal .picker-check:has(:disabled) { color: #999; cursor: default; }
+#f-group-reset { display: grid; place-items: center; height: 28px; width: 24px; border-radius: 4px; }
+#f-group-reset:hover { background: var(--bg); }
+#f-group-reset svg { width: 18px; height: 18px; }
+#f-dynamic { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#f-dynamic .muted { display: grid; place-items: center; height: 100%; font-size: 14px; color: var(--text-mut); }
+#f-dynamic .opt { min-height: 48px; padding: 8px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.asset-filter-modal input[type="checkbox"] {
+  appearance: none; width: 16px; height: 16px; border-radius: 4px; background: #eaeaea;
+  display: grid; place-items: center; cursor: inherit;
+}
+.asset-filter-modal input[type="checkbox"]::before {
+  content: ""; width: 9px; height: 5px; border: solid white; border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.asset-filter-modal input:is(:checked, :indeterminate) { background: #3299fe; }
+.asset-filter-modal input:indeterminate::before { width: 10px; height: 0; border-width: 0 0 2px; transform: none; }
+.asset-filter-modal input:disabled { opacity: .45; }
+.asset-filter-modal input[type="checkbox"]:focus-visible { outline: 2px solid #237ed4; outline-offset: 1px; }
+.asset-filter-modal #f-search:focus { border-color: #3299fe; outline: none; }
+.asset-filter-modal .foot { flex: none; padding: 15px 24px 16px; gap: 12px; }
+.asset-filter-modal .foot .btn { justify-content: center; min-width: 72px; height: 40px; }
+.asset-filter-modal .foot [data-close]:not(:hover) { background: var(--bg); border-color: var(--line); }
+.asset-filter-modal .foot .primary:not(:hover) { background: #3299fe; border-color: #3299fe; }
+@media (max-width: 780px), (max-height: 440px) {
+  .asset-filter-modal > h3, .asset-filter-modal .foot { padding: 10px 12px; }
+  .asset-filter-modal .fmodal { padding: 0 12px 12px; gap: 6px; }
+  .asset-filter-modal .groups button { padding: 0 6px; gap: 3px; }
+  #f-sum { padding: 6px; margin: 4px; }
+}
+
 .modal.asset-category-scope-modal,
 .modal.category-pick-modal {
   display: flex; flex-direction: column; width: 500px; height: 720px;
@@ -2557,6 +2614,7 @@ fieldset.asset-fixed-inputs{border:0;padding:0;margin:0;min-width:0;}
 .category-pick-modal > h3 { flex: none; padding: 20px 24px; line-height: 24px; font-size: 16px; border: 0; }
 .asset-category-scope-modal > .body,
 .category-pick-modal > .body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 24px; }
+.asset-filter-modal .picker-search,
 .asset-category-scope-modal .picker-search,
 .category-pick-modal .picker-search {
   flex: none; width: 100%; height: 32px; padding-left: 32px; margin: 0 0 12px;
@@ -2792,6 +2850,31 @@ body.history-capture #prototype-qa { display: none; }
 .case-scenarios-note { margin:10px 1px; font-size:11px; color:#778596; }
 .case-scenarios-reset { font:inherit; width:100%; padding:8px; border:1px solid #d8e0e8; border-radius:7px; background:#fff; cursor:pointer; }
 @media(max-width:700px){.case-scenarios{right:8px;bottom:8px;width:248px;}.case-scenarios-body{max-height:55vh;}}
+/* 공통02 검수 패널의 좌우 전환과 접기 상태에 따라 필터 조작 영역을 확보한다. */
+@media (max-width: 1376px) {
+  body:has(.asset-filter-modal) { --filter-panel-width: clamp(210px, 26vw, 288px); }
+  body:has(.asset-filter-modal) .case-scenarios { width: var(--filter-panel-width); }
+  body:has(.asset-filter-modal) .case-scenarios:has(.case-scenarios-body[hidden]) { top: 8px; bottom: auto; }
+}
+@media (min-width: 600px) and (max-width: 1376px) {
+  body:has(.case-scenarios:not([data-side="left"]) .case-scenarios-body:not([hidden])) .modal-back:has(> .asset-filter-modal) {
+    padding-right: calc(var(--filter-panel-width) + 32px);
+  }
+  body:has(.case-scenarios[data-side="left"] .case-scenarios-body:not([hidden])) .modal-back:has(> .asset-filter-modal) {
+    padding-left: calc(var(--filter-panel-width) + 32px);
+  }
+}
+@media (max-width: 599px) {
+  body:has(.asset-filter-modal) .case-scenarios { top: 4px; bottom: auto; }
+  body:has(.asset-filter-modal) .case-scenarios-body { max-height: 20vh; }
+  body:has(.asset-filter-modal) .case-scenarios-context { position: static; }
+  body:has(.case-scenarios-body:not([hidden])) .modal-back:has(> .asset-filter-modal) { padding: calc(20vh + 62px) 8px 8px; }
+}
+@media (max-width: 599px) and (max-height: 590px) {
+  .asset-filter-modal .groups button { height: 32px; }
+  .asset-filter-modal .groups .g-text { flex-direction: row; align-items: center; gap: 6px; }
+  .asset-filter-modal .groups .g-name { flex: none; }
+}
 /* 좁은 창에서도 단일 분류 선택 모달의 취소·적용 버튼을 가리지 않는다. */
 @media (max-width: 1120px) {
   body:has(.category-pick-modal) .case-scenarios { top: 8px; bottom: auto; }

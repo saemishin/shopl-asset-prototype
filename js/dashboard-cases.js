@@ -69,7 +69,8 @@
     if(!p){p={id:'auto-modal-'+(++serial),root,active:'',sections:[],...info};remembered.set(root,p);}
     Object.assign(p,info);
     const items=[],add=(id,label,ref,run)=>items.push({id,label,reference:ref,run});
-    const search=!root.querySelector('#areg-name,#mf-groups,#wf-groups')&&root.querySelector('input.picker-search:not([readonly]),[data-cp-search],input[data-search],[data-assigned-search],input[placeholder="검색"]');
+    const assetFilter = root.querySelector("#f-groups");
+    const search=!assetFilter&&!root.querySelector('#areg-name,#mf-groups,#wf-groups')&&root.querySelector('input.picker-search:not([readonly]),[data-cp-search],input[data-search],[data-assigned-search],input[placeholder="검색"]');
     if(search && !search.hidden && !search.hasAttribute('data-cp-search')){
       const selector=search.id?'#'+search.id: search.classList.contains('picker-search')?'input.picker-search:not([readonly])':search.hasAttribute('data-assigned-search')?'[data-assigned-search]':'input[placeholder="검색"],input[data-search]';
       add('search-clear','검색어 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,''));
@@ -77,7 +78,7 @@
       add('search-empty','검색 결과 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,'일치하는 결과 없음 999'));
     }
     const choose='input[type="checkbox"]:not([disabled]),input[type="radio"]:not([disabled])';
-    if(root.querySelector(choose)&&(/필터|QR 다운로드|태그$|그룹 및 직무/.test(info.title)||/^Web 공통(09|10|14|16)$/.test(info.reference)||root.querySelector('[data-template-list]'))){
+    if(!assetFilter&&root.querySelector(choose)&&(/필터|QR 다운로드|태그$|그룹 및 직무/.test(info.title)||/^Web 공통(09|10|14|16)$/.test(info.reference)||root.querySelector('[data-template-list]'))){
       add('selection-one','후보 한 개 선택',info.list?`${info.list}번`:'선택',()=>{[...root.querySelectorAll(choose)].find(e=>!e.checked)?.click();});
       if(root.querySelector('input[type="checkbox"]')){
         add('selection-none','현재 목록 선택 해제',info.list?`${info.list}번`:'선택',()=>checked(root,'input[type="checkbox"]','none'));

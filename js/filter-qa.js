@@ -20,8 +20,12 @@
   }
 
   function openEmptyFilter() {
+    if (scenario === "category") {
+      document.getElementById("classification-scope").click();
+      return;
+    }
     document.getElementById("btn-filter").click();
-    document.querySelector(`#f-groups button[data-g="${scenario === "tags" ? "labels" : "category"}"]`).click();
+    document.querySelector('#f-groups button[data-g="labels"]').click();
   }
 
   function mount() {

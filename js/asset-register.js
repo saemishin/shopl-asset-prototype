@@ -192,10 +192,13 @@
           const r = renamed.find(rn => rn.from === l);
           return r ? r.to : l;
         }));
-      }), master.length = 0, master.push(...finalNames), back.remove(), toast("저장되었습니다."), onSaved && onSaved({
-        renamed,
-        deletedOrigs
       });
+      master.splice(0, master.length, ...finalNames);
+      back.remove();
+      toast("저장되었습니다.");
+      const detail = {renamed, deletedOrigs};
+      window.dispatchEvent(new CustomEvent("asset-tags-saved", {detail}));
+      onSaved?.(detail);
     }, back;
   }
   window.openAssetTagManageModal = openTagManageModal;

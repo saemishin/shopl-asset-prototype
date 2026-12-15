@@ -19,9 +19,6 @@
       disposed: ["폐기", "disposed"]
     },
     STATUS_ORDER = ["assigned", "repair", "lost", "disposed", "stock"],
-    TYPE_LABEL = {
-      individual: "자산"
-    },
     EXP_LABEL = {
       valid: "유효",
       soon: "만료 예정",
@@ -250,14 +247,7 @@
   function memoCell(a) {
     return displayField(a,"memo") && window.AssetMemo.has(a.note) ? '<span class="memo-flag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13h5M9 17h4"/></svg></span>' : "";
   }
-  const ALL_LABELS = [...new Set(assets.flatMap(a => a.labels || []))].sort(),
-    CAT_GROUPS = (() => {
-      const m = /* @__PURE__ */new Map();
-      return viewableCategories().forEach(c => {
-        m.has(c.group) || m.set(c.group, []), m.get(c.group).push(c.sub);
-      }), m;
-    })(),
-    CATEGORY_ORDER = new Map(window.DATA.categories.map((c, i) => [c.sub, i]));
+  const CATEGORY_ORDER = new Map(window.DATA.categories.map((c, i) => [c.sub, i]));
   function subOrder(sub) {
     return CATEGORY_ORDER.has(sub) ? CATEGORY_ORDER.get(sub) : 999;
   }
@@ -368,6 +358,7 @@
   state.productType = "individual";
   state.filters = Object.fromEntries(["category", "status", "expiry", "labels", "note"].map(key => [key, Array.isArray(state.filters?.[key]) ? state.filters[key] : []]));
   state.filters.status = state.filters.status.filter(value => Object.hasOwn(STATUS_LABEL, value));
+  state.filters.labels = state.filters.labels.filter(value => window.DATA.tags.includes(value));
   if (state.statFilter) {
     state.statFilter = Object.fromEntries(Object.entries(state.statFilter).filter(([key]) => ["status", "expiry"].includes(key)));
     if (!Object.keys(state.statFilter).length) state.statFilter = null;
@@ -779,7 +770,7 @@
         </select></span>
       </div>`;
   }
-  function filterChips(){const f=state.filters,chips=[],push=(k,label,v)=>chips.push(`<span class="fchip">${label}<button data-clear='${JSON.stringify({k,v})}'>✕</button></span>`);f.status.forEach(v=>push('status',STATUS_LABEL[v][0],v));f.expiry.forEach(v=>push('expiry',EXP_LABEL[v],v));f.labels.forEach(v=>push('labels',v,v));f.note.forEach(v=>push('note',v==='has'?'있음':'없음',v));return chips.length?`<div class="filterbar"><button class="filter-reset" id="filter-reset" aria-label="필터 전체 해제">${RESET_ICON}</button>${chips.join('')}</div>`:'';}
+  function filterChips(){const esc=window.AssetExtra.esc,f=state.filters,chips=[],push=(k,label,v)=>chips.push(`<span class="fchip">${esc(label)}<button data-clear='${esc(JSON.stringify({k,v}))}'>✕</button></span>`);f.status.forEach(v=>push('status',STATUS_LABEL[v][0],v));f.expiry.forEach(v=>push('expiry',EXP_LABEL[v],v));f.labels.forEach(v=>push('labels',v,v));f.note.forEach(v=>push('note',v==='has'?'있음':'없음',v));return chips.length?`<div class="filterbar"><button class="filter-reset" id="filter-reset" aria-label="필터 전체 해제">${RESET_ICON}</button>${chips.join('')}</div>`:'';}
   function tableInner(v) {
     const filtering = (isTargetFull() && classificationScopes[state.view].length > 0) || activeFilterCount() > 0 || !!state.statFilter || !!state.search.trim(),
       emptyMsg = hasViewScope() ? filtering ? "결과가 없습니다." : ["employee", "worksite"].includes(state.view) ? "표시할 목록이 없습니다." : state.view === "product" ? "등록된 품목이 없습니다." : "등록된 자산이 없습니다." : "조회 가능한 자산이 없습니다.",
@@ -1813,143 +1804,167 @@
       document.addEventListener("click", close);
     });
   }
-  function openFilterModal() {
-    const draft = JSON.parse(JSON.stringify(state.filters));
-    let group = "status",
-      query = "";
-    const GROUPS = [{
-        k: "status",
-        name: "상태"
-      }, {
-        k: "expiry",
-        name: "유효기한"
-      }, {
-        k: "labels",
-        name: "태그"
-      }, {
-        k: "note",
-        name: "메모"
-      }],
-      SEARCHABLE = ["category", "labels"],
-      summary = k => {
-        let labels = [];
-        if (k === "category" ? labels = draft.category.map(c => {
-          const [g, s] = c.split("/");
-          return s ? `${g} › ${s}` : g;
-        }) : k === "type" ? labels = draft.type.map(v => TYPE_LABEL[v]) : k === "status" ? labels = draft.status.map(v => STATUS_LABEL[v][0]) : k === "expiry" ? labels = draft.expiry.map(v => EXP_LABEL[v]) : k === "labels" ? labels = draft.labels : k === "note" && (labels = draft.note.map(v => v === "has" ? "있음" : "없음")), !labels.length) return "";
-        const rest = labels.length > 1 ? ` +${labels.length - 1}` : "";
-        return `${labels[0]}${rest}`;
-      };
-    function visibleValues() {
-      const q = query.trim().toLowerCase();
-      if (group === "category") {
-        const out = [];
-        return CAT_GROUPS.forEach((subs, g) => {
-          const groupMatches = !q || g.toLowerCase().includes(q),
-            filtered = subs.filter(s => groupMatches || s.toLowerCase().includes(q));
-          filtered.length && filtered.forEach(s => out.push(`${g}/${s}`));
-        }), out;
-      }
-      return group === "type" ? Object.keys(TYPE_LABEL) : group === "status" ? STATUS_ORDER : group === "expiry" ? Object.keys(EXP_LABEL) : group === "note" ? ["has", "none"] : ALL_LABELS.filter(l => !q || l.toLowerCase().includes(q));
+  // 태그 관리는 자산 추가·수정 취소와 관계없이 저장된다.
+  window.addEventListener("asset-tags-saved", ({detail: {renamed, deletedOrigs}}) => {
+    const labels = state.filters.labels;
+    if (!labels.some(v => deletedOrigs.includes(v) || renamed.some(r => r.from === v))) return;
+    const names = new Map(renamed.map(({from, to}) => [from, to]));
+    state.filters.labels = labels.filter(v => !deletedOrigs.includes(v))
+      .map(v => names.get(v) ?? v).sort((a, b) => a.localeCompare(b, "ko"));
+    if (labels.length !== state.filters.labels.length) {
+      state.page = 1;
+      state.statFilter = null;
     }
+    if (activeScreen === "list" && state.view === "all") render();
+  });
+
+  function openFilterModal() {
+    const esc = window.AssetExtra.esc;
+    const tags = window.DATA.tags.slice().sort((a, b) => a.localeCompare(b, "ko")).map(v => [v, v]);
+    const groups = {status: "상태", expiry: "유효기한", labels: "태그", note: "메모"};
+    const options = {
+      status: STATUS_ORDER.map(v => [v, STATUS_LABEL[v][0]]),
+      expiry: Object.entries(EXP_LABEL),
+      labels: tags,
+      note: [["has", "있음"], ["none", "없음"]]
+    };
+    const keys = Object.keys(groups);
+    const draft = {};
+    let group = "status";
     const back = modal(`
-      <div class="modal lg">
+      <div class="modal asset-filter-modal" role="dialog" aria-label="자산 필터" aria-modal="true">
         <h3>필터</h3>
         <div class="fmodal">
-          <div class="groups" id="f-groups"></div>
-          <div class="opts" id="f-opts"></div>
+          <div class="filter-side">
+            <div class="groups" id="f-groups">${keys.map(k => `
+              <button data-g="${k}">
+                <span class="g-text"><span class="g-name">${groups[k]}</span><span class="g-sum"></span></span>
+                <span class="dot" aria-hidden="true"></span>
+              </button>`).join("")}</div>
+            <div id="f-sum" aria-live="polite"></div>
+          </div>
+          <div class="opts" id="f-opts">
+            <input type="search" class="picker-search" id="f-search" placeholder="검색" aria-label="태그 검색" hidden>
+            <div class="picker-toolbar">
+              <label class="picker-check"><input type="checkbox" id="f-select-all">전체</label>
+              <button id="f-group-reset" class="right" aria-label="현재 항목 초기화" title="초기화">${RESET_ICON}</button>
+            </div>
+            <div id="f-dynamic"></div>
+          </div>
         </div>
         <div class="foot">
-          <span class="sum" id="f-sum"></span>
           <button class="btn" data-close>취소</button>
           <button class="btn primary" id="f-apply">적용</button>
         </div>
       </div>`);
-    function drawGroups() {
-      back.querySelector("#f-groups").innerHTML = GROUPS.map(g => {
-        const active = draft[g.k] && draft[g.k].length,
-          s = summary(g.k);
-        return `<button data-g="${g.k}" class="${g.k === group ? "active" : ""}">
-          <span class="g-text">
-            <span class="g-name">${g.name}</span>
-            ${s ? `<span class="g-sum">${s}</span>` : ""}
-          </span>
-          ${active ? '<span class="dot"></span>' : ""}
-        </button>`;
-      }).join(""), back.querySelectorAll("#f-groups button").forEach(b => b.onclick = () => {
-        group = b.dataset.g, query = "", drawGroups(), drawOpts();
-      });
+    const find = selector => back.querySelector(selector);
+    const search = find("#f-search"), all = find("#f-select-all"), list = find("#f-dynamic");
+    const buttons = [...back.querySelectorAll("[data-g]")];
+    const selected = k => options[k].filter(([v]) => draft[k].has(v));
+    const rows = () => [...list.querySelectorAll("[data-v]")];
+
+    function refreshSelection() {
+      const visible = rows();
+      let checked = 0;
+      for (const box of visible) {
+        box.checked = draft[group].has(box.dataset.v);
+        if (box.checked) checked++;
+      }
+      all.disabled = visible.length === 0;
+      all.checked = checked > 0 && checked === visible.length;
+      all.indeterminate = checked > 0 && checked < visible.length;
+      let count = 0, total = 0;
+      for (const button of buttons) {
+        const k = button.dataset.g;
+        // 왼쪽 요약은 검색·선택 순서와 무관하게 전체 옵션 순서를 따른다.
+        const values = selected(k);
+        count += values.length;
+        total += options[k].length;
+        button.classList.toggle("active", k === group);
+        button.setAttribute("aria-pressed", String(k === group));
+        button.querySelector(".dot").hidden = !values.length;
+        const summary = button.querySelector(".g-sum");
+        summary.innerHTML = `<span>${esc(values[0]?.[1] ?? "선택 항목 없음")}</span>` +
+          (values.length > 1 ? ` <span>+${values.length - 1}</span>` : "");
+      }
+      find("#f-sum").innerHTML = `선택됨 <b>${count}</b> / ${total}`;
     }
-    function optRow(checked, label, val, cls = "") {
-      return `<label class="opt ${cls}"><input type="checkbox" data-v="${val}" ${checked ? "checked" : ""}>${label}</label>`;
+
+    function drawOptions() {
+      const source = options[group];
+      search.hidden = group !== "labels" || !source.length;
+      find(".picker-toolbar").hidden = !source.length;
+      const q = search.hidden ? "" : search.value.trim().toLowerCase();
+      const matches = source.filter(([, label]) => label.toLowerCase().includes(q));
+      list.innerHTML = matches.length ? matches.map(([v, label]) =>
+        `<label class="opt"><input type="checkbox" data-v="${esc(v)}">${esc(label)}</label>`
+      ).join("") : `<div class="muted">${source.length ? "결과가 없습니다." : "표시할 목록이 없습니다."}</div>`;
+      list.scrollTop = 0;
+      refreshSelection();
     }
-    function drawOpts() {
-      const box = back.querySelector("#f-opts"),
-        showSearch = SEARCHABLE.includes(group);
-      box.innerHTML = `
-        ${showSearch ? `<input type="text" class="picker-search" id="f-search" placeholder="검색" value="${query.replace(/"/g, "&quot;")}">` : ""}
-        <div id="f-dynamic"></div>
-      `, showSearch && (box.querySelector("#f-search").oninput = e => {
-        query = e.target.value, renderDynamic();
-      }), renderDynamic();
+    function show(k, query = "") {
+      group = k;
+      search.value = query;
+      drawOptions();
     }
-    function renderDynamic() {
-      const dyn = back.querySelector("#f-dynamic"),
-        q = query.trim().toLowerCase();
-      let listHtml = "";
-      if (group === "category") listHtml = [...CAT_GROUPS.entries()].map(([g, subs]) => {
-        const groupMatches = !q || g.toLowerCase().includes(q),
-          filtered = subs.filter(s => groupMatches || s.toLowerCase().includes(q));
-        if (!filtered.length) return "";
-        const all = filtered.map(s => `${g}/${s}`).every(k => draft.category.includes(k)),
-          parent = groupMatches ? optRow(all, `<b>${g}</b>`, `grp:${g}`) : "",
-          kids = filtered.map(s => optRow(draft.category.includes(`${g}/${s}`), s, `${g}/${s}`, groupMatches ? "child" : "")).join("");
-        return parent + kids;
-      }).join(""), listHtml || (listHtml = `<p class="muted" style="padding:12px 2px">${CAT_GROUPS.size ? "결과가 없습니다." : "표시할 목록이 없습니다."}</p>`);else if (group === "type") listHtml = Object.entries(TYPE_LABEL).map(([v, l]) => optRow(draft.type.includes(v), l, v)).join("");else if (group === "status") listHtml = STATUS_ORDER.map(v => optRow(draft.status.includes(v), STATUS_LABEL[v][0], v)).join("");else if (group === "expiry") listHtml = Object.entries(EXP_LABEL).map(([v, l]) => optRow(draft.expiry.includes(v), l, v)).join("");else if (group === "labels") {
-        const filtered = ALL_LABELS.filter(l => !q || l.toLowerCase().includes(q));
-        listHtml = filtered.length ? filtered.map(l => optRow(draft.labels.includes(l), l, l)).join("") : `<p class="muted" style="padding:12px 2px">${ALL_LABELS.length ? "결과가 없습니다." : "표시할 목록이 없습니다."}</p>`;
-      } else group === "note" && (listHtml = [{
-        v: "has",
-        l: "있음"
-      }, {
-        v: "none",
-        l: "없음"
-      }].map(o => optRow(draft.note.includes(o.v), o.l, o.v)).join(""));
-      const vis = visibleValues(),
-        allChecked = vis.length > 0 && vis.every(v => (draft[group] || []).includes(v));
-      dyn.innerHTML = `
-        <div class="picker-toolbar">
-          <label class="picker-check"><input type="checkbox" id="f-select-all" ${allChecked ? "checked" : ""}><span>전체</span></label>
-          <span class="right"><button class="filter-reset" id="f-group-reset" aria-label="이 항목 초기화">${RESET_ICON}</button></span>
-        </div>
-        ${listHtml}
-      `, dyn.querySelector("#f-select-all").onchange = e => {
-        const vals = visibleValues();
-        draft[group] = e.target.checked ? [... /* @__PURE__ */new Set([...draft[group], ...vals])] : draft[group].filter(v => !vals.includes(v)), renderDynamic(), drawGroups(), drawSum();
-      }, dyn.querySelector("#f-group-reset").onclick = () => {
-        draft[group] = [], renderDynamic(), drawGroups(), drawSum();
-      }, dyn.querySelectorAll("input[type=checkbox][data-v]").forEach(cb => cb.onchange = () => {
-        const v = cb.dataset.v;
-        if (group === "category") {
-          if (v.startsWith("grp:")) {
-            const g = v.slice(4),
-              keys = CAT_GROUPS.get(g).filter(sub => !query || g.toLowerCase().includes(query.toLowerCase()) || sub.toLowerCase().includes(query.toLowerCase())).map(sub => `${g}/${sub}`);
-            draft.category = cb.checked ? [... /* @__PURE__ */new Set([...draft.category, ...keys])] : draft.category.filter(k => !keys.includes(k));
-          } else draft.category = cb.checked ? [...draft.category, v] : draft.category.filter(k => k !== v);
-        } else {
-          const arr = draft[group];
-          draft[group] = cb.checked ? [...arr, v] : arr.filter(x => x !== v);
-        }
-        renderDynamic(), drawGroups(), drawSum();
-      }), drawSum();
+    function resetDraft() {
+      options.labels = tags;
+      keys.forEach(k => { draft[k] = new Set(state.filters[k]); });
+      show("status");
     }
-    function drawSum() {
-      const n = GROUPS.reduce((sum, g) => sum + (draft[g.k] || []).length, 0);
-      back.querySelector("#f-sum").textContent = `선택됨 ${n}`;
-    }
-    back.querySelector("#f-apply").onclick = () => {
-      state.filters = draft, state.statFilter = null, state.page = 1, back.remove(), render();
-    }, drawGroups(), drawOpts();
+    buttons.forEach(button => button.onclick = () => {
+      if (group !== button.dataset.g) show(button.dataset.g);
+    });
+    search.oninput = drawOptions;
+    const toggle = (v, checked) => checked ? draft[group].add(v) : draft[group].delete(v);
+    list.onchange = ({target}) => {
+      toggle(target.dataset.v, target.checked);
+      refreshSelection();
+    };
+    all.onchange = () => {
+      rows().forEach(box => toggle(box.dataset.v, all.checked));
+      refreshSelection();
+    };
+    find("#f-group-reset").onclick = () => {
+      draft[group].clear();
+      refreshSelection();
+    };
+    find("#f-apply").onclick = () => {
+      keys.forEach(k => { state.filters[k] = selected(k).map(([v]) => v); });
+      state.statFilter = null;
+      state.page = 1;
+      back.remove();
+      render();
+    };
+    resetDraft();
+
+    // 케이스는 모달 초안만 바꾸고 회사 태그 원본은 유지한다.
+    const preview = (key, values, query = "", empty = false) => {
+      options.labels = empty ? [] : tags;
+      keys.forEach(k => { draft[k] = new Set(k === key ? values : []); });
+      show(key, query);
+    };
+    const hit = tags.some(([v]) => v.includes("점")) ? "점" : tags[0]?.[0];
+    const first = tags.find(([v]) => v.includes(hit))?.[0];
+    const outside = tags.find(([v]) => !v.includes(hit))?.[0];
+    window.DashboardCases?.attach(back, {
+      reference: "Web 공통02", reset: resetDraft,
+      summary: "예시는 모달 안에서만 바뀝니다. 취소(7번)로 버리거나 적용(8번) 후 목록과 통계를 확인하세요.",
+      cases: [
+        ["selection-none", "전체 미선택", "1·3·6번", () => preview("status", [])],
+        ["selection-one", "상태 한 개 선택", "1·3·5번", () => preview("status", ["lost"])],
+        ["selection-all", "상태 전체 선택", "3·5·6번", () => preview("status", STATUS_ORDER)],
+        ["expiry-partial", "유효기한 부분 선택", "1·3·5번", () => preview("expiry", ["over", "soon"])],
+        ["memo-has", "메모 있음", "3·5번", () => preview("note", ["has"])],
+        ...(tags.length ? [
+          ["search-clear", "태그 검색어 지우기", "2번", () => { options.labels = tags; show("labels"); }],
+          ["search-hit", "태그 검색 결과", "2·3번", () => preview("labels", [], hit)],
+          ["search-hidden", "검색 밖 선택 유지", "1~4·6번", () => preview("labels", [first, outside].filter(Boolean), hit)],
+          ["search-empty", "태그 검색 결과 없음", "2~4번", () => preview("labels", [first], "일치하는 결과 없음 999")]
+        ] : []),
+        ["tags-empty", "등록 태그 없음", "5·6번", () => preview("labels", [], "", true)]
+      ]
+    });
   }
   function applyClassificationScope(picked) {
     classificationScopes[state.view] = picked;
