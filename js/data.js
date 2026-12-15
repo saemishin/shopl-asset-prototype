@@ -1110,12 +1110,13 @@ window.archiveDeletedAsset = function (asset, actor) {
       before: "폐기",
       after: "배정 가능"
     });
-  }, window.openAssetRestoreConfirm = (asset, onDone, who) => {
+  }, window.openAssetRestoreConfirm = (asset, onDone, who, canConfirm) => {
     if (!window.canRestoreDisposedAsset(asset)) return;
     const back = document.createElement("div");
     back.className = "modal-back", back.style.zIndex = 340, back.innerHTML = `<div class="modal sm" role="dialog" aria-modal="true" aria-label="폐기 자산 복구">
       <h3>폐기 자산을 복구하시겠습니까?</h3><div class="body">배정이 없는 배정 가능 상태로 복구됩니다. 기존 배정은 복원되지 않습니다.</div>
       <div class="foot"><button type="button" class="btn" data-restore-cancel>취소</button><button type="button" class="btn primary" data-restore-confirm>확인</button></div></div>`, back.querySelector("[data-restore-cancel]").onclick = () => back.remove(), back.querySelector("[data-restore-confirm]").onclick = () => {
+      if (canConfirm && !canConfirm()) { back.remove(); return; }
       let message;
       try {
         window.restoreDisposedAsset(asset, who), message = "자산이 복구되었습니다.";

@@ -301,9 +301,19 @@
   function hasViewScope() {
     return viewableCategories().length > 0;
   }
+  // Mirror the server's refreshed results once on return from an unavailable detail.
+  const returning = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+  const unavailableIds = new Set(returning ? history.state?.unavailableIds : []);
+  function consumeUnavailable() {
+    const id = sessionStorage.getItem("asset-unavailable-return");
+    if (!id) return;
+    sessionStorage.removeItem("asset-unavailable-return");
+    unavailableIds.add(id);
+  }
+  consumeUnavailable();
   function viewableAssets() {
     const categories = new Set(viewableCategories().map(cat => JSON.stringify([cat.group, cat.sub])));
-    return assets.filter(a => !a.deleted_at && categories.has(JSON.stringify([a.group, a.sub])));
+    return assets.filter(a => !a.deleted_at && !unavailableIds.has(a.id) && categories.has(JSON.stringify([a.group, a.sub])));
   }
   let selected = /* @__PURE__ */new Set(),
     activeScreen = new URLSearchParams(location.search).get("screen")==="bulk-register"?"bulk-register":"list",
@@ -354,10 +364,9 @@
       },
       productType: "individual"
     };
-  if (performance.getEntriesByType("navigation")[0]?.type === "back_forward") try {
-    const saved = JSON.parse(sessionStorage.getItem("asset-overview-return") || "null");
-    saved && Object.assign(state, saved);
-  } catch {}
+  if (returning && history.state?.overview) {
+    Object.assign(state, history.state.overview);
+  }
   // 이전 목업의 유형·보유 필터를 복원하지 않고 현재 제공하는 조건만 유지한다.
   state.productType = "individual";
   state.filters = Object.fromEntries(["category", "status", "expiry", "labels", "note"].map(key => [key, Array.isArray(state.filters?.[key]) ? state.filters[key] : []]));
@@ -384,7 +393,12 @@
   // 분류 선택만 브라우저에 기억한다. 보기 방식은 진입할 때마다 요약으로 시작한다.
   const targetModes={employee:'summary',worksite:'summary'};
   const isTargetFull=()=>['employee','worksite'].includes(state.view)&&targetModes[state.view]==='full';
-  window.addEventListener('pageshow',e=>{if(e.persisted&&isTargetFull()){targetModes.employee='summary';targetModes.worksite='summary';render();}});
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    consumeUnavailable();
+    if (isTargetFull()) targetModes.employee = targetModes.worksite = 'summary';
+    if (activeScreen === 'list') render();
+  });
   function targetModeToggleHtml(filterButton){return `<div class="target-view-row"><div class="seg-toggle" role="tablist">${[['summary','요약'],['full','종합']].map(([k,t])=>`<button type="button" role="tab" data-target-mode="${k}" class="${targetModes[state.view]===k?'active':''}" aria-selected="${targetModes[state.view]===k}">${t}</button>`).join('')}</div>${isTargetFull()?classificationScopeHtml():''}${filterButton}</div>`;}
   function scopedCategories(){const chosen=classificationScopes[state.view]||[];return viewableCategories().filter(c=>c.type==='individual'&&(!chosen.length||chosen.includes(scopeKey(c))));}
   function classificationScopeHtml() {
@@ -395,7 +409,13 @@
     const clearable = ['all','product','employee','worksite'].includes(state.view);
     return `<div class="overview-scope">${clearable ? '' : '<span>분류</span>'}<button type="button" class="btn sm" id="classification-scope" aria-label="분류 선택: ${label}">${label} ▾</button>${clearable && first ? '<button class="btn sm" id="scope-clear" aria-label="전체 분류로 복귀">×</button>' : ''}</div>`;
   }
-  const rememberOverview = () => sessionStorage.setItem("asset-overview-return", JSON.stringify(state));
+  function openDetail(id) {
+    // Keep a separate snapshot per browser history entry, including the full result order across pages.
+    history.replaceState({...history.state, overview: state, unavailableIds: [...unavailableIds]}, "");
+    const order = sortList(getFiltered()).map(a => a.id);
+    sessionStorage.setItem("asset-detail-entry", JSON.stringify({id, order, from: location.href}));
+    location.href = "asset-detail.html?id=" + encodeURIComponent(id);
+  }
   let productGroupsByKey = /* @__PURE__ */new Map(),
     memberRowsByName = /* @__PURE__ */new Map(),
     worksiteRowsByName = /* @__PURE__ */new Map();
@@ -707,6 +727,8 @@
         dir: "asc"
       }, state.pageSize = 20, state.page = 1, render();
     }, confirm.focus();
+    window.DashboardCases?.attach(back, {title: "조회 불가 안내", reference: "Web 공통05 · Case 1-2",
+      summary: "확인 후 현재 탭에서 검색·필터를 초기화하고 목록과 건수를 다시 조회합니다."});
   }
   function simulateMemberChange(name, items) {
     if (!memberQaPending) return;
@@ -930,7 +952,7 @@
   }
   function bindRows(scope) {
     scope.querySelectorAll("tbody tr[data-id]").forEach(tr => tr.onclick = () => {
-      rememberOverview(), location.href = `asset-detail.html?id=${tr.dataset.id}`;
+      openDetail(tr.dataset.id);
     });
   }
   function bindBulkSelect(scope) {
@@ -2376,6 +2398,8 @@
     const copy=value=>JSON.parse(JSON.stringify(value)), seedAssets=copy(assets),seedCategories=copy(window.DATA.categories),originalManage=window.hasPrototypeAssetManagePermission;
     let activeCase='default';
     function resetOverviewCase(){
+      unavailableIds.clear();
+      memberQaHiddenCategories.clear();
       assets.splice(0,assets.length,...copy(seedAssets));
       window.DATA.categories.splice(0,window.DATA.categories.length,...copy(seedCategories));
       window.hasPrototypeAssetManagePermission=originalManage;
@@ -2432,7 +2456,7 @@
     const C=window.DashboardCases, P=window.PrototypeCases;
     for(const [view,title,num] of [['product','품목별','03'],['employee','구성원별','04'],['worksite','근무지별','05']]){
       const apply=key=>{
-        C.restore();state.search='';state.filters=emptyFilters();state.statFilter=null;state.page=1;selected.clear();classificationScopes[view]=[];
+        C.restore();memberQaHiddenCategories.clear();unavailableIds.clear();state.search='';state.filters=emptyFilters();state.statFilter=null;state.page=1;selected.clear();classificationScopes[view]=[];
         window.ASSET_MEMBER_NUMBER_ENABLED=true;window.ASSET_WORKSITE_CODE_ENABLED=true;
         if(view!=='product')targetModes[view]='summary';
         if(key==='empty'){assets.splice(0);if(view==='product')window.DATA.products.splice(0);}
@@ -2454,6 +2478,20 @@
       };
       const cases=[['default','기본 데이터','7·8번',()=>apply('default')],['empty','배정·자산 관계 없음','7번',()=>apply('empty')],['search-empty','검색 결과 없음','5번',()=>apply('search-empty')],['many','다수 행·페이지네이션',view==='product'?'8번':'10번',()=>apply('many')],['view','조회만 가능','도입부',()=>apply('view')],['partial','일부 소분류만 조회 가능','도입부',()=>apply('partial')],['no-view','조회 가능한 소분류 없음','도입부',()=>apply('no-view')]];
       cases.push(['manage','자산 관리 권한','상단 작업 버튼 · Web02 1~3번',()=>apply('manage')],['state','조회·배정 및 상태 관리 가능','상단 작업 버튼 · Web02 2·3번',()=>apply('state')]);
+      if (view !== 'product') cases.push(['target-unavailable', '첫 행의 배정 관계 종료', 'Web 공통05 · Case 1-2', () => {
+        const key = view === 'employee' ? 'mkey' : 'wkey';
+        let row = document.querySelector('tr[data-' + key + ']');
+        if (!row) { apply('default'); row = document.querySelector('tr[data-' + key + ']'); }
+        if (!row) return;
+        const name = row.dataset[key];
+        // Only end assignments within the row's active category scope.
+        for (const {asset} of currentTargetItems(view, name)) {
+          asset.assignments = asset.assignments.filter(r => r[view] !== name);
+          if (!asset.assignments.length && asset.status === 'assigned') asset.status = 'stock';
+        }
+        memberQaPending = false;
+        row.click();
+      }]);
       if(view==='worksite')cases.push(['filter','근무지 필터','6·11번',()=>{apply('default');openWorksiteFilterModal();}]);
       if(view==='employee')cases.push(['filter','구성원 필터','6·11번',()=>{apply('default');openMemberFilterModal();}],['profile','구성원 프로필','9번',()=>{apply('default');document.querySelector('[data-profile]')?.click();}]);
       if(view!=='product')cases.push(['full','종합 보기','1번',()=>apply('full')],['summary','요약 보기','1번',()=>apply('default')],['no-code',view==='employee'?'사번 사용 OFF':'근무지 코드 사용 OFF','4·9번',()=>apply('no-code')]);

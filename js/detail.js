@@ -148,7 +148,8 @@
     const t = document.createElement("div");
     t.textContent = msg, t.style.cssText = "position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:300", document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
-  function openStatusConfirmModal(title, note, onConfirm) {
+  function openStatusConfirmModal(asset, title, note, onConfirm) {
+    let simulatedReason;
     const cb = document.createElement("div");
     cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
       <div class="modal" style="width:380px">
@@ -159,8 +160,18 @@
           <button class="btn primary" data-cok>확인</button>
         </div>
       </div>`, cb.querySelector("[data-cclose]").onclick = () => cb.remove(), cb.querySelector("[data-cok]").onclick = () => {
-      cb.remove(), onConfirm();
+      cb.remove();
+      if (canCommit(asset, "state", null, simulatedReason)) onConfirm();
     }, document.body.appendChild(cb);
+    window.DashboardCases?.attach(cb, {
+      reference: "Web08 · 4번",
+      summary: "케이스를 선택한 후 확인을 누르면 저장 직전의 조회 가능 여부를 확인합니다.",
+      cases: [
+        ["status-deleted", "확인 시 자산 삭제", "Web 공통05 · Case 1-1", () => simulatedReason = "deleted"],
+        ["status-view-lost", "확인 시 조회 권한 상실", "Web 공통05 · Case 1-2", () => simulatedReason = "view"]
+      ],
+      reset: () => simulatedReason = null
+    });
   }
   function applyStatusChange(a, script, newStatus, successMessage) {
     const before = STATUS_LABEL[a.status][0];
@@ -172,16 +183,16 @@
   }
   const deriveReturnStatus = a => (a.assignments || []).length > 0 ? "assigned" : "stock";
   function handleRepairStart(a) {
-    openStatusConfirmModal("수리/점검을 접수하시겠습니까?", "수리/점검을 접수하면 기존 배정은 유지되고 자산 상태가 수리/점검 중으로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 접수", "repair", "수리/점검이 접수되었습니다."));
+    openStatusConfirmModal(a, "수리/점검을 접수하시겠습니까?", "수리/점검을 접수하면 기존 배정은 유지되고 자산 상태가 수리/점검 중으로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 접수", "repair", "수리/점검이 접수되었습니다."));
   }
   function handleLostReport(a) {
-    openStatusConfirmModal("분실 신고하시겠습니까?", "분실 신고 시 기존 배정은 유지된 채 상태만 분실로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 분실 신고", "lost"));
+    openStatusConfirmModal(a, "분실 신고하시겠습니까?", "분실 신고 시 기존 배정은 유지된 채 상태만 분실로 변경됩니다.", () => applyStatusChange(a, "상태 변경: 분실 신고", "lost"));
   }
   function handleRepairDone(a) {
-    openStatusConfirmModal("수리/점검을 완료하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 완료", deriveReturnStatus(a), "수리/점검이 완료되었습니다."));
+    openStatusConfirmModal(a, "수리/점검을 완료하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 수리/점검 완료", deriveReturnStatus(a), "수리/점검이 완료되었습니다."));
   }
   function handleLostRecover(a) {
-    openStatusConfirmModal("분실 회수 처리하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 분실 회수", deriveReturnStatus(a)));
+    openStatusConfirmModal(a, "분실 회수 처리하시겠습니까?", "배정 여부에 따라 배정 중 또는 배정 가능 상태로 돌아갑니다.", () => applyStatusChange(a, "상태 변경: 분실 회수", deriveReturnStatus(a)));
   }
   function openDisposeModal(a, after = render) {
     const cb = document.createElement("div");
@@ -206,7 +217,7 @@
     input.addEventListener("input", () => {
       okBtn.disabled = !confirmed();
     }), okBtn.onclick = () => {
-      if (!confirmed()) return;
+      if (!confirmed() || !canCommit(a, "manage", () => cb.remove())) return;
       if(!window.hasPrototypeAssetManagePermission()){cb.remove();toast("자산 관리 권한이 없습니다.");return;}
       const before = STATUS_LABEL[a.status][0];
       a.status = "disposed", a.assignments = [], logActivity(a, {
@@ -226,7 +237,7 @@
     "폐기 처리": openDisposeModal,
     "폐기 복구": a => window.openAssetRestoreConfirm(a, message => {
       render(), toast(message);
-    })
+    }, undefined, () => canCommit(a, "manage"))
   };
   function statusDropdown(anchor, items, a) {
     document.querySelectorAll(".dropdown-menu").forEach(m => m.remove());
@@ -270,6 +281,7 @@
     window.AssetMemo.open({
       value: before,
       onSave: after => {
+        if (!canCommit(a, "memo")) return;
         a.note = after, a._noteFormat = "html", logActivity(a, {
           script: "자산 정보 수정: 메모 수정",
           before: before || "",
@@ -302,13 +314,62 @@
     input.addEventListener("input", () => {
       okBtn.disabled = !confirmed();
     }), okBtn.onclick = () => {
-      if (!confirmed()) return;
+      if (!confirmed() || !canCommit(a, "manage", () => cb.remove())) return;
       if (!canManageAssets()) { cb.remove(); toast("자산 관리 권한이 없습니다."); after?.(); return; }
       const deleted = window.archiveDeletedAsset(a, "dana");
       if (after) { cb.remove(); toast("삭제되었습니다."); after(); } else { sessionStorage.setItem("justDeletedAssetRecord", JSON.stringify(deleted)), sessionStorage.setItem("justDeletedAssetId", a.id), sessionStorage.setItem("pendingToast", "삭제되었습니다."), location.href = "assets.html"; }
     }, document.body.appendChild(cb), input.focus();
   }
-  function showUnavailableAfterEdit(reason) {
+  const isDetailPage = location.pathname.endsWith("asset-detail.html");
+  const currentId = () => new URLSearchParams(location.search).get("id");
+  const findAsset = id => assets.find(asset => asset.id === id);
+  // Consume the list handoff once. Pasted links and new tabs have no overview entry.
+  if (isDetailPage) {
+    const pending = sessionStorage.getItem("asset-detail-entry");
+    if (pending) {
+      sessionStorage.removeItem("asset-detail-entry");
+      const entry = JSON.parse(pending);
+      if (entry.id === currentId() && entry.from.split("#")[0] === document.referrer && history.length > 1) {
+        history.replaceState({...history.state, overviewOrder: entry.order}, "");
+      }
+    }
+  }
+  function returnToOverview() {
+    if (history.state?.overviewOrder && history.length > 1) history.back();
+    else location.replace("assets.html");
+  }
+  function unavailableReason(asset) {
+    if (!asset || asset.deleted_at) return "deleted";
+    if (window.AssetAccess.canView(asset)) return null;
+    // Only the original asset opened from one's own member page has the personal view exception.
+    const ref = document.referrer && new URL(document.referrer);
+    if (ref && ref.origin === location.origin && ref.pathname.endsWith("/member-detail.html")) {
+      const me = ref.searchParams.get("me") || "김민수";
+      if (ref.searchParams.get("name") === me && asset.id === initialId &&
+          asset.assignments?.some(r => r.employee === me)) return null;
+    }
+    return "view";
+  }
+  const initialId = currentId();
+  let defaultOrder;
+  function navigationOrder() {
+    if (history.state?.overviewOrder) return history.state.overviewOrder;
+    // Snapshot the visible order once. Access to each destination is checked again before rendering.
+    return defaultOrder ??= assets.filter(a => !unavailableReason(a))
+      .sort((a,b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""), "ko") ||
+                     String(a.id).localeCompare(String(b.id))).map(a => a.id);
+  }
+  function visitDetail(id, simulatedReason) {
+    document.querySelectorAll(".qty-popover, .qr-popover, .dropdown-menu").forEach(el => el.remove());
+    const url = new URL(location.href);
+    url.searchParams.set("id", id);
+    url.hash = "";
+    // Keep one detail entry so both the back arrow and [확인] return to the original list.
+    history.replaceState(history.state, "", url);
+    render(simulatedReason);
+  }
+  function showUnavailable(reason) {
+    if (document.querySelector("[data-confirm-unavailable]")) return;
     historyObserver?.disconnect();
     document.getElementById("content").replaceChildren();
     const deleted = reason === "deleted";
@@ -328,16 +389,31 @@
       }
     });
     confirm.onclick = () => {
-      const nav = window.navigation;
-      const previous = nav ? nav.entries()[nav.currentEntry.index - 1]?.url : history.length > 1 && document.referrer;
-      const url = previous && new URL(previous);
-      if (url && url.origin === location.origin && url.pathname === new URL("assets.html", location.href).pathname) {
-        history.back();
-      } else {
-        location.replace("assets.html");
-      }
+      if (currentId()) sessionStorage.setItem("asset-unavailable-return", currentId());
+      returnToOverview();
     };
     confirm.focus();
+  }
+  // A failed lookup takes precedence over action permissions. Never show a second failure toast.
+  function canCommit(asset, action, close, simulatedReason) {
+    if (!isDetailPage) return true; // Member/worksite row actions use their own refresh rules.
+    const latest = findAsset(asset.id);
+    const reason = unavailableReason(latest) || simulatedReason;
+    if (reason) {
+      close?.();
+      showUnavailable(reason);
+      return false;
+    }
+    const allowed = action === "state" ? window.AssetAccess.canState(latest)
+      : action === "photo" ? window.AssetAccess.canInfo(latest)
+      : action === "memo" ? window.AssetAccess.canField(latest, "memo") : true;
+    if (latest !== asset || !allowed) {
+      close?.();
+      toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+      render();
+      return false;
+    }
+    return true;
   }
   function moreDropdown(anchor, items, a) {
     document.querySelectorAll(".dropdown-menu").forEach(m => m.remove());
@@ -350,7 +426,7 @@
       label === "자산 삭제" ? openDeleteAssetModal(a) : label === "자산 수정" ? window.openAssetAddModal({
         asset: a,
         logActivity: (entry, asset) => logActivity(asset, entry),
-        onUnavailable: showUnavailableAfterEdit,
+        onUnavailable: showUnavailable,
         onRefresh: scenario => {
           // Only the review panel simulates a server-side change in the page's sample data.
           if (scenario === "edit-permission-lost") window.DashboardCases.access("view");
@@ -669,6 +745,7 @@
       if (!v) return;
       const x = a.assignments[idx];
       pop.remove(), confirmModal("배정일을 수정하시겠습니까?", () => {
+        if (!canCommit(a, "state")) return;
         x.since = v, logActivity(a, {
           script: "배정 관리: 배정일 변경",
           target: x,
@@ -749,7 +826,7 @@
   }
   function wireLinkRows(scope, a, after) {
     scope.querySelectorAll("[data-link-open]").forEach(row => row.onclick = e => {
-      e.target.closest("[data-link-cut]") || (location.href = `asset-detail.html?id=${row.dataset.linkOpen}`);
+      if (!e.target.closest("[data-link-cut]")) visitDetail(row.dataset.linkOpen);
     });
     scope.querySelectorAll("[data-link-cut]").forEach(b => b.onclick = e => {
       e.stopPropagation();
@@ -767,7 +844,8 @@
     cb.querySelector("[data-cclose]").onclick = () => cb.remove();
     cb.querySelector("[data-cok]").onclick = () => {
       cb.remove();
-      if (!window.AssetLinks.remove(a, b)) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), after();
+      if (!canCommit(a, "state")) return;
+      if (!window.AssetAccess.canState(b) || !window.AssetLinks.remove(a, b)) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), after();
       logActivity(a, { script: "자산 연결: 연결 해제", relatedAssetId:b.id, before: linkLabel(b), after: "" });
       logActivity(b, { script: "자산 연결: 연결 해제", relatedAssetId:a.id, before: linkLabel(a), after: "" });
       toast("연결이 해제되었습니다."), after();
@@ -854,6 +932,7 @@
     });
     back.querySelector("[data-close]").onclick = () => selected.same.length || selected.fresh.length || back.querySelector("[data-dtext]").value.trim() ? confirmWriteExit(() => back.remove()) : back.remove();
     save.onclick = () => {
+      if (!canCommit(a, "state", () => back.remove())) return;
       const same = new Set(links.candidates(a)), fresh = new Set(selected.fresh);
       const targets = [...selected.same, ...selected.fresh], d = getDate();
       const stale = new Set(targets.filter(b => links.count(b.id) >= links.MAX ||
@@ -907,6 +986,7 @@
     document.body.appendChild(back); choice.wire(back);
     back.querySelector("[data-close]").onclick = () => back.remove();
     back.querySelector("[data-save]").onclick = () => confirmModal("반납하시겠습니까?", () => {
+      if (!canCommit(a, "state", () => back.remove())) return;
       if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
       const returnOne = (x, note) => {
         const rec = x.assignments[0];
@@ -998,6 +1078,7 @@
           since: d
         };
       confirmModal("배정하시겠습니까?", () => {
+        if (!canCommit(a, "state", () => back.remove())) return;
         back.remove(), (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, {
           script: "배정 관리: 신규 배정",
           target: record,
@@ -1101,6 +1182,7 @@
         back.remove(); pruneLinks("이동"); toast("이동되었습니다."); after();
       };
       confirmModal("이동하시겠습니까?", () => {
+        if (!canCommit(a, "state", () => back.remove())) return;
         if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
         move(choice.mode === "all" ? choice.plan.move : [a], choice.mode === "all" ? choice.plan : null);
       });
@@ -1174,6 +1256,7 @@
       cur !== (a._primary || 0) && list.push({
         t: "대표 사진으로 지정",
         fn: () => confirmModal("자산 대표 사진으로 지정하시겠습니까?", () => {
+          if (!canCommit(a, "photo", dismissViewer)) return;
           window.logAssetActivities(window.assetPhotoActivities(items, a._primary || 0, items, cur), e => logActivity(a, e)), a._primary = cur, toast("자산 대표 사진으로 지정되었습니다."), draw();
         })
       }), list.push({
@@ -1202,6 +1285,7 @@
       });
     }
     function delCur() {
+      if (!canCommit(a, "photo", dismissViewer)) return;
       const wasPrimary = cur === a._primary,
         beforeItems = items.map(p => ({
           ...p
@@ -1213,8 +1297,14 @@
       }
       cur >= items.length && (cur = items.length - 1), zoom = 1, draw(), toast("자산 사진이 삭제되었습니다.");
     }
+    function dismissViewer() {
+      clearTimeout(idleTimer);
+      back.remove();
+      document.removeEventListener("keydown", key);
+    }
     function close() {
-      back.remove(), document.removeEventListener("keydown", key), DetailScreen.render();
+      dismissViewer();
+      DetailScreen.render();
     }
     const key = e => {
       e.key === "Escape" ? close() : e.key === "ArrowLeft" ? go(-1) : e.key === "ArrowRight" ? go(1) : e.key === "+" || e.key === "=" ? zoomBy(0.25) : e.key === "-" ? zoomBy(-0.25) : e.key.toLowerCase() === "i" && toggleInfo();
@@ -1223,16 +1313,24 @@
       e.target === back && close();
     }), V.querySelectorAll("[data-vprev]").forEach(b => b.onclick = () => go(-1)), V.querySelectorAll("[data-vnext]").forEach(b => b.onclick = () => go(1)), V.querySelector("[data-vclose]").onclick = close, V.querySelector("[data-vinfo]").onclick = toggleInfo, V.querySelector("[data-vzin]").onclick = () => zoomBy(0.25), V.querySelector("[data-vzout]").onclick = () => zoomBy(-0.25), V.querySelector("[data-vfs]").onclick = () => V.classList.toggle("fs"), V.querySelector("[data-vmore]").onclick = e => moreMenu(e.currentTarget), document.addEventListener("keydown", key), document.body.appendChild(back), draw(), showBar();
   }
-  function render() {
-    const id = new URLSearchParams(location.search).get("id"),
-      idx = Math.max(0, assets.findIndex(x => x.id === id)),
-      a = assets[idx],
+  function render(simulatedReason) {
+    const id = currentId(), a = findAsset(id);
+    const reason = unavailableReason(a) || simulatedReason;
+    if (reason) return showUnavailable(reason);
+    if (document.querySelector("[data-confirm-unavailable]")) return;
+    const order = navigationOrder(), idx = order.indexOf(id),
       c = document.getElementById("content"),
       isIndiv = !0,
-      prevA = assets[(idx - 1 + assets.length) % assets.length],
-      nextA = assets[(idx + 1) % assets.length],
-      prevId = prevA.id,
-      nextId = nextA.id,
+      prevId = idx > 0 ? order[idx - 1] : null,
+      nextId = idx >= 0 ? order[idx + 1] : null,
+      navLink = (target, label, icon) => {
+        if (!target) return `<a role="link" aria-label="${label}" aria-disabled="true">${icon}</a>`;
+        const asset = findAsset(target);
+        const tip = unavailableReason(asset) ? "" : `data-tip="${esc(asset.product)}"`;
+        const url = new URL(location.href);
+        url.searchParams.set("id", target);
+        return `<a href="${esc(url.pathname + url.search)}" data-detail-id="${esc(target)}" aria-label="${label}" ${tip}>${icon}</a>`;
+      },
       photos = photosOf(a),
       primColor = photos.length ? photos[a._primary || 0].color : null,
       thumb = photos.length ? `<button class="dthumb" style="background:${primColor}" data-viewer aria-label="사진 보기">
@@ -1292,8 +1390,8 @@
       <div class="dgrid">
         <section class="dcard">
           <span class="navbtns">
-            <a href="asset-detail.html?id=${prevId}" aria-label="이전 자산" data-tip="${prevA.product}">‹</a>
-            <a href="asset-detail.html?id=${nextId}" aria-label="다음 자산" data-tip="${nextA.product}">›</a>
+            ${navLink(prevId, "이전 자산", "‹")}
+            ${navLink(nextId, "다음 자산", "›")}
           </span>
           <div class="dhead-top" style="position:relative">
             ${moreItems.length?mgrBtn:""}
@@ -1316,6 +1414,12 @@
         ${holdCard}
       </div>
     `, c.classList.add("detail-split"), bindActs(c), c.querySelector("[data-qr]").onclick = e => openQrPopover(a, e.currentTarget), c.querySelector("[data-more]")?.addEventListener("click",e => moreDropdown(e.currentTarget, moreItems, a));
+    c.querySelectorAll(".backbtn, [data-detail-id]").forEach(link => link.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      if (link.dataset.detailId) visitDetail(link.dataset.detailId);
+      else returnToOverview();
+    });
     const sc = c.querySelector("[data-statuschange]");
     sc && (sc.onclick = e => statusDropdown(e.currentTarget, statusItems, a));
     const tb = c.querySelector("[data-viewer]");
@@ -1362,7 +1466,7 @@
   };
 
   if(window.DashboardCases && location.pathname.endsWith('asset-detail.html')){
-    const C=window.DashboardCases,D=window.DATA,id=new URLSearchParams(location.search).get('id'),current=()=>assets.find(a=>a.id===id)||assets[0];
+    const C=window.DashboardCases,D=window.DATA,current=()=>findAsset(currentId());
 
     const axes={permission:null,status:null,links:null,photos:null,memo:null,extra:null,history:null};
     const apply=next=>{
@@ -1425,8 +1529,18 @@
       }
       render();
     };
+    function demoMove(reason) {
+      const nav = document.querySelector(".navbtns [aria-label='다음 자산'][data-detail-id]") ||
+        document.querySelector(".navbtns [data-detail-id]");
+      if (nav) visitDetail(nav.dataset.detailId, reason);
+      else toast("이전·다음 자산이 있는 목록에서 확인해주세요.");
+    }
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>true,summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+      ['detail-deleted','상세 진입 · 삭제·미존재','Web 공통05 · Case 1-1',()=>render('deleted')],
+      ['detail-view-lost','상세 진입 · 조회 권한 상실','Web 공통05 · Case 1-2',()=>render('view')],
+      ['move-deleted','이전·다음 이동 · 자산 삭제','Web08 · Case 2-5 / 공통05 · Case 1-1',()=>demoMove('deleted')],
+      ['move-view-lost','이전·다음 이동 · 조회 권한 상실','Web08 · Case 2-5 / 공통05 · Case 1-2',()=>demoMove('view')],
       make('default','현재 자산 기본 상태','Web08 · 도입부'),...Object.entries(STATUS_LABEL).map(([s,l])=>make('status:'+s,l[0]+' 상태','Web08 · 4번')),
       ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
