@@ -74,7 +74,7 @@
   add(4,'add-empty-category','분류 선택 후보 없음','assets.html',{qa:'asset-add',scenario:'empty-category'});
   add(4,'tag-duplicate','태그 수정 중복 오류','assets.html',{qa:'asset-add',scenario:'tag-duplicate'});
   add(4,'bulk-ai','사진 AI 일괄 추가','assets.html',{qa:'bulk-ai'});
-  add(4,'bulk-memo','일괄 메모 500자 초과','assets.html',{qa:'bulk-ai',scenario:'memo-over-limit'});
+  add(4,'bulk-memo','엑셀 메모 501자 → 500자','assets.html',{screen:'bulk-register',qa:'bulk-excel',scenario:'memo-trim'});
   add(5,'links-default','연결된 자산·연결 검색',mobile?file:'asset-detail.html',{...(mobile?{qa:'access',scenario:'manage'}:{}),id:'A023'});
   add(5,'links-permissions','연결 자산 권한 혼합',mobile?file:'asset-detail.html',{qa:'review',scenario:'links-permissions',manage:'0',role:'leader',id:'A001'});
   add(5,'links-empty','연결된 자산 없음',mobile?file:'asset-detail.html',{qa:'review',scenario:'links-empty',id:'A001'});

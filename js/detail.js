@@ -144,9 +144,10 @@
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   }
   const zipName = a => window.assetDownloadFileName(`${a.assetNo || a.product}_Photos_${tsNow()}.zip`);
-  function toast(msg) {
+  function toast(msg, aboveModal = false) {
     const t = document.createElement("div");
-    t.textContent = msg, t.style.cssText = "position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:300", document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
+    t.setAttribute("role", "status");
+    t.textContent = msg, t.style.cssText = "position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:" + (aboveModal ? 350 : 300), document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
   function openStatusConfirmModal(asset, title, note, onConfirm) {
     let simulatedReason;
@@ -278,16 +279,23 @@
   }
   function openMemoQuickEditModal(a) {
     const before = window.AssetMemo.normalize(a.note || "");
-    window.AssetMemo.open({
+    let failOnce = false;
+    const overlay = window.AssetMemo.open({
       value: before,
+      onSaveError: () => toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.", true),
       onSave: after => {
         if (!canCommit(a, "memo")) return;
+        if (failOnce) { failOnce = false; return false; }
         a.note = after, a._noteFormat = "html", logActivity(a, {
           script: "자산 정보 수정: 메모 수정",
           before: before || "",
           after: after || ""
         }), toast("저장되었습니다."), render();
       }
+    });
+    window.DashboardCases?.attach(overlay, {
+      cases: [["memo-save-failure", "다음 저장 1회 실패 · 재시도", "Web 공통08 · 4번 / Web08 · 9번", () => { failOnce = true; }]],
+      reset: () => { failOnce = false; }
     });
   }
   const WARN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 9v4M12 16.5h.01M10.3 3.9 2.5 17.5a1.7 1.7 0 0 0 1.47 2.55h16.06a1.7 1.7 0 0 0 1.47-2.55L13.7 3.9a1.7 1.7 0 0 0-2.94 0z"/></svg>';

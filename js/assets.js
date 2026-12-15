@@ -326,6 +326,7 @@
       method: "company",
       type: "individual",
       fileName: "",
+      file: null, reader: null, fileApplied: false,
       groups: [],
       selectedPhotos: /* @__PURE__ */new Set(),
       lastSelectedPhoto: null,
@@ -1007,7 +1008,19 @@
     }, document.body.appendChild(cb), input.focus();
   }
   function render() {
-    !qaBulkInitialized && new URLSearchParams(location.search).get("qa") === "bulk-ai" && (qaBulkInitialized = !0, activeScreen = "bulk-register", bulkRegister.method = "ai"), mountMemberQaPanel();
+    if (!qaBulkInitialized) {
+      const params = new URLSearchParams(location.search);
+      if (params.get("scenario") === "memo-over-limit" || params.get("scenario") === "memo-trim") {
+        qaBulkInitialized = true;
+        activeScreen = "bulk-register";
+        memoExample("company");
+      } else if (params.get("qa") === "bulk-ai") {
+        qaBulkInitialized = true;
+        activeScreen = "bulk-register";
+        bulkRegister.method = "ai";
+      }
+    }
+    mountMemberQaPanel();
     const pendingToast = sessionStorage.getItem("pendingToast");
     if (pendingToast && (sessionStorage.removeItem("pendingToast"), toast(pendingToast)), activeScreen === "bulk-register") {
       renderBulkRegister();
@@ -1266,6 +1279,10 @@
     return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   function resetBulkRegister() {
+    bulkRegister.reader?.terminate();
+    bulkRegister.reader = null;
+    bulkRegister.file = null;
+    bulkRegister.fileApplied = false;
     designBulkHold=false;
     bulkRegister.groups.flatMap(g => g.photos).forEach(p => {
       p.url?.startsWith("blob:") && URL.revokeObjectURL(p.url);
@@ -1413,6 +1430,78 @@
       bulkRegister.groups.some(group => group.id === groupId) && bulkRegister.dirtyGroups.add(groupId);
     }), bulkRegister.selectedPhotos.clear(), bulkRegister.lastSelectedPhoto = null, renderBulkRegister();
   }
+  // Match AssetMemo.fromText: spreadsheet line breaks become paragraph boundaries,
+  // which do not consume CharacterCount text units. Stop before a split UTF-16 pair.
+  function excelNote(value, limit = 500) {
+    const text = String(value ?? "").replace(/\r\n?/g, "\n");
+    let end = 0, length = 0;
+    for (const char of text) {
+      if (char !== "\n") length += char.length;
+      if (length > limit) break;
+      end += char.length;
+    }
+    const prefix = text.slice(0, end);
+    return prefix.trim() ? prefix : "";
+  }
+  function clearFileResults() {
+    bulkRegister.groups = [];
+    bulkRegister.results.clear();
+    bulkRegister.selectedRows.clear();
+    bulkRegister.excluded.clear();
+    bulkRegister.duplicateErrors.clear();
+    bulkRegister.page = 1;
+    bulkRegister.errorsOnly = false;
+    bulkRegister.hasAnalyzed = false;
+  }
+  function showExcelRows(rows) {
+    clearFileResults();
+    bulkRegister.groups = rows.map((row,index) => {
+      const id = "excel-" + index;
+      const result = {...row, status:"success", note:excelNote(row.note)};
+      for (const field of ["expiry","manufactured","purchaseDate","price"]) {
+        if (!bulkFieldEnabled(result,field==="price"?"purchasePrice":field)) delete result[field];
+      }
+      bulkRegister.results.set(id,result);
+      return {id,photos:[]};
+    });
+    bulkRegister.hasAnalyzed = true;
+    bulkRegister.fileApplied = true;
+    bulkRegister.errorsOnly = bulkErrorCount() > 0;
+  }
+  function memoExample(method) {
+    bulkRegister.method = method;
+    bulkRegister.fileName = method === "company" ? "회사_자산대장.xlsx" : "Shopl_자산.xlsx";
+    // Ten 50-unit paragraphs and one extra character after the last period.
+    const note = Array.from({length:10}, (_,i) =>
+      String(i+1).padStart(2,"0")+"차 점검 · 외관과 키보드 상태 확인. 전원 어댑터와 케이블 정상. 충전 상태도 양호."
+    ).join("\n") + "✓";
+    showExcelRows([{category:"전자기기류/노트북",product:"MacBook Pro 14",note}]);
+  }
+  function applyWorkbook() {
+    if (bulkRegister.reader || bulkRegister.fileApplied || !bulkRegister.fileName) return;
+    // The panel's file fixture follows the same mapping as a selected workbook.
+    if (!bulkRegister.file) {
+      memoExample(bulkRegister.method);
+      renderBulkRegister();
+      return;
+    }
+    clearFileResults();
+    const worker = new Worker("js/asset-bulk-excel.js?v=20261215memo1");
+    bulkRegister.reader = worker;
+    renderBulkRegister();
+    function finish({rows,error}) {
+      if (worker !== bulkRegister.reader) return;
+      worker.terminate();
+      bulkRegister.reader = null;
+      if (!error) showExcelRows(rows);
+      renderBulkRegister();
+      if (error) toast(error==="rows" ? "한 번에 최대 3,000개까지 등록할 수 있습니다." : "파일을 읽을 수 없습니다. 양식을 확인해 주세요.");
+    }
+    worker.onmessage = event => finish(event.data);
+    worker.onerror = () => finish({error:"file"});
+    const extras = window.DATA.extraFields.filter(f=>!f.deleted).map(({id,name})=>({id,name}));
+    worker.postMessage({file:bulkRegister.file,method:bulkRegister.method,extras});
+  }
   function bulkTags(result) {
     return [...new Set(String(result?.tags || "").split("|").map(tag => tag.trim().replace(/\s+/g, " ")).filter(Boolean))].slice(0, window.ASSET_TAG_MAX_COUNT || 10);
   }
@@ -1521,7 +1610,7 @@
       price && !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,5})?$/.test(price) && (errors.price = !0);
     }
     for(const f of window.DATA.extraFields.filter(f=>!f.deleted)){const cat=window.DATA.categories.find(c=>`${c.group}/${c.sub}`===result.category);if(window.AssetExtra.enabled(cat,f.id)&&String((result.extraValues||{})[f.id]||'').length>100)errors[f.id]=true;}
-    return bulkUnknownTags(result).length && (errors.tags = !0), window.AssetMemo.count(window.AssetMemo.fromText(result.note)) > 500 && (errors.note = !0), errors;
+    return bulkUnknownTags(result).length && (errors.tags = !0), errors;
   }
   function bulkResultHasError(result, groupId) {
     return Object.keys(bulkInputErrors(result)).length > 0 || !!bulkRegister.duplicateErrors.get(groupId)?.size;
@@ -1617,7 +1706,7 @@
           mode: "decimal",
           value: window.formatPurchasePriceInput(result.price)
         })}
-        <td><button type="button" class="bulk-pick-field bulk-note-button ${errors.note ? "is-error" : ""}" data-pick-note="${group.id}" aria-invalid="${!!errors.note}">${result.note?.trim() ? bulkEsc(result.note.slice(0, 32)) : "입력"}<span>›</span></button></td>
+        <td><button type="button" class="bulk-pick-field bulk-note-button" data-pick-note="${group.id}" aria-label="메모 수정">${result.note?.trim() ? bulkEsc(excelNote(result.note,32)) : "입력"}<span>›</span></button></td>
         ${window.DATA.extraFields.filter(f=>!f.deleted).map(f=>{const cat=window.DATA.categories.find(c=>`${c.group}/${c.sub}`===result.category),enabled=window.AssetExtra.enabled(cat,f.id),v=(result.extraValues||{})[f.id]||'';return `<td><input data-result-extra="${f.id}" data-gid="${group.id}" value="${enabled?bulkEsc(v):''}" placeholder="${enabled?'입력':''}" ${enabled?'':'disabled'} class="${enabled&&String(v).length>100?'is-error':''}"></td>`;}).join('')}
       </tr>`;
       }).join(""),
@@ -1634,12 +1723,13 @@
       return `<div class="bulk-step bulk-file-step">
         <span class="bulk-step-label">STEP 2</span><h3>파일 선택</h3>
         <p>${bulkRegister.method === "company" ? "회사에서 사용하던 자산 양식을 업로드해 주세요." : "Shopl 양식에 입력한 파일을 업로드해 주세요."}</p>
+        <p data-memo-guide>메모는 최대 500자까지 등록할 수 있으며, 초과한 내용은 제외됩니다.</p>
         ${bulkRegister.method === "template" ? '<button class="btn" type="button" data-open-template>양식 열기 ↗</button>' : ""}
         <label class="bulk-file-drop ${hasFile ? "has-file" : ""}" data-file-drop>
-          <input type="file" accept=".xlsx,.xls" data-bulk-file hidden>
+          <input type="file" accept=".xlsx,.xls" data-bulk-file hidden ${bulkRegister.reader ? "disabled" : ""}>
           ${hasFile ? `<b>✓ 파일 업로드가 완료되었습니다.</b><span>${bulkEsc(bulkRegister.fileName)}</span>` : "<b>파일을 끌어 넣거나 찾아보기로 선택해 주세요.</b><span>엑셀 XLSX, XLS 형식의 파일을 지원합니다.</span>"}
         </label>
-        <div class="bulk-panel-actions"><button class="btn" type="button" data-find-file>찾아보기</button><button class="btn primary" type="button" data-apply-file ${hasFile ? "" : "disabled"}>적용</button></div>
+        <div class="bulk-panel-actions"><button class="btn" type="button" data-find-file>찾아보기</button><button class="btn primary" type="button" data-apply-file ${hasFile && !bulkRegister.fileApplied && !bulkRegister.reader ? "" : "disabled"}>${bulkRegister.reader ? "적용 중…" : "적용"}</button></div>
       </div>`;
     }
     const selected2 = bulkRegister.selectedPhotos.size,
@@ -1667,8 +1757,8 @@
       saveEnabled = bulkCanSave();
     content.innerHTML = `<div class="bulk-page">
       <div class="bulk-page-head"><div><button type="button" data-bulk-back aria-label="뒤로가기">‹</button><h2>자산 일괄 추가</h2></div><button class="btn primary" type="button" data-bulk-save ${saveEnabled ? "" : "disabled"}>일괄 추가</button></div>
-      <section class="bulk-upload-card">
-        <h3>파일 업로드</h3>
+      <details class="bulk-upload-card" ${bulkRegister.method === "ai" || !bulkRegister.fileApplied ? "open" : ""}>
+        <summary>파일 업로드</summary>
         <div class="bulk-upload-grid">
           <div class="bulk-step bulk-method-step">
             <span class="bulk-step-label">STEP 1</span><h3>템플릿 다운로드</h3>
@@ -1681,8 +1771,8 @@
           </div>
           ${bulkMethodPanelHtml()}
         </div>
-      </section>
-      ${bulkRegister.method === "ai" ? bulkResultTableHtml() : ""}
+      </details>
+      ${bulkResultTableHtml()}
     </div>`, content.querySelector("[data-bulk-back]").onclick = leaveBulkRegister;
     const resetAnalysis = content.querySelector("[data-reset-analysis]");
     if (resetAnalysis && (resetAnalysis.onclick = () => openBulkDiscardConfirm(() => openBulkAnalyzeLoading(!0), {
@@ -1749,7 +1839,10 @@
       if (!input.checked || input.value === bulkRegister.method) return;
       const change = () => {
         const type = bulkRegister.type;
-        bulkHasDraft() && resetBulkRegister(), bulkRegister.method = input.value, bulkRegister.type = type, renderBulkRegister(), input.value === "template" && window.open(BULK_REGISTER_SHEET_LINKS[bulkRegister.type], "_blank", "noopener");
+        if (bulkHasDraft()) resetBulkRegister();
+        bulkRegister.method = input.value;
+        bulkRegister.type = type;
+        renderBulkRegister();
       };
       bulkHasDraft() ? (openBulkDiscardConfirm(change, {
         title: "등록 방식을 변경하시겠습니까?",
@@ -1763,7 +1856,12 @@
             toast("XLSX, XLS 형식의 500MB 이하의 파일만 업로드할 수 있습니다.");
             return;
           }
-          bulkRegister.fileName = file.name, renderBulkRegister(), toast("파일 업로드가 완료되었습니다.");
+          if (bulkRegister.reader) return;
+          bulkRegister.file = file;
+          bulkRegister.fileApplied = false;
+          bulkRegister.fileName = file.name;
+          renderBulkRegister();
+          toast("파일 업로드가 완료되었습니다.");
         };
       content.querySelector("[data-find-file]").onclick = () => fileInput.click(), fileInput.onchange = () => applyFile(fileInput.files);
       const drop = content.querySelector("[data-file-drop]");
@@ -1771,7 +1869,8 @@
         event.preventDefault(), drop.classList.add("dragover");
       }, drop.ondragleave = () => drop.classList.remove("dragover"), drop.ondrop = event => {
         event.preventDefault(), drop.classList.remove("dragover"), applyFile(event.dataTransfer.files);
-      }, content.querySelector("[data-apply-file]").onclick = () => toast("공통 일괄 등록 확인 화면으로 이동합니다.");
+      }, content.querySelector("[data-apply-file]").onclick = applyWorkbook;
+      bindBulkResultInputs(content);
       const templateButton = content.querySelector("[data-open-template]");
       templateButton && (templateButton.onclick = () => window.open(BULK_REGISTER_SHEET_LINKS[bulkRegister.type], "_blank", "noopener"));
       return;
@@ -1843,7 +1942,7 @@
       const staged = /* @__PURE__ */new Map();
       targets.forEach((g, i) => {
         const values = analyzedBulkValues(bulkRegister.groups.indexOf(g));
-        qa && i === 0 && new URLSearchParams(location.search).get("scenario") === "memo-over-limit" && (values.note = "메".repeat(501)), staged.set(g.id, {
+        staged.set(g.id, {
           ...values,
           status: "success"
         }), outcome === "review" && i === 0 && staged.set(g.id, {
@@ -2506,6 +2605,7 @@
     const bulk=key=>{
       resetBulkRegister();
       if(key==='file')bulkRegister.fileName='디자인_확인.xlsx';
+      if(key==='memo-company'||key==='memo-template')memoExample(key==='memo-template'?'template':'company');
       if(key.startsWith('ai')){
         designBulkHold=true;bulkRegister.method='ai';addBulkQaPhotos();
         if(key!=='ai-photos'){
@@ -2516,8 +2616,11 @@
       }
       renderBulkRegister();
     };
-    P.fixture({id:'bulk-add',title:'일괄 작업 > 일괄 추가',reference:'Web14·15',matches:()=>activeScreen==='bulk-register',reset:()=>bulk('default'),summary:'현재 구현된 파일 선택·AI 그룹·확인 테이블을 검토합니다. 일괄 배정(Web16·17)은 현재 프로토타입에 화면 구현이 없습니다.',cases:[
-      ['default','파일 선택 전','Web14 · 3~5번',()=>bulk('default')],['file','파일 선택 완료','Web14 · 5번',()=>bulk('file')],['ai-photos','AI 사진 그룹·최초 분석 전','Web14 · 7번',()=>bulk('ai-photos')],['ai-result','AI 분석 결과 테이블','Web15 · 11·12번',()=>bulk('ai-result')],['ai-error','필수값 누락·오류 라인','Web15 · 12번',()=>bulk('ai-error')]
+    P.fixture({id:'bulk-add',title:'일괄 작업 > 일괄 추가',reference:'Web14·15',matches:()=>activeScreen==='bulk-register',reset:()=>bulk('default'),summary:'메모 예시에서 메모 셀을 눌러 앞 500자만 반영됐는지 확인하세요. 실제 엑셀은 브라우저에서 읽으며 회사 양식은 열 제목으로 매칭합니다.',cases:[
+      ['default','파일 선택 전','Web14 · 3~5번',()=>bulk('default')],['file','파일 선택 완료','Web14 · 5번',()=>bulk('file')],
+      ['memo-company','회사 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-company')],
+      ['memo-template','Shopl 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-template')],
+      ['ai-photos','AI 사진 그룹·최초 분석 전','Web14 · 7번',()=>bulk('ai-photos')],['ai-result','AI 분석 결과 테이블','Web15 · 11·12번',()=>bulk('ai-result')],['ai-error','필수값 누락·오류 라인','Web15 · 12번',()=>bulk('ai-error')]
     ]});
   }
   window.AssetsScreen = {

@@ -111,12 +111,19 @@ input { font: inherit; }
 
 /* ============ 자산 일괄 추가 ============ */
 .bulk-page { max-width: 1440px; margin: 0 auto; }
+/* Keep file actions and the last columns clear of the review panel. */
+@media (min-width: 1380px) {
+  body:has(.case-scenarios:not([data-side="left"]) .case-scenarios-body:not([hidden])) .bulk-page:has(.bulk-file-step) {
+    margin-right: 300px;
+  }
+}
 .bulk-page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .bulk-page-head > div { display: flex; align-items: center; gap: 10px; }
 .bulk-page-head h2 { font-size: 19px; }
 .bulk-page-head [data-bulk-back] { width: 30px; height: 30px; font-size: 28px; line-height: 1; color: var(--text-sub); }
 .bulk-upload-card, .bulk-results-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
-.bulk-upload-card > h3 { font-size: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.bulk-upload-card > summary { cursor: pointer; font-weight: 700; font-size: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.bulk-upload-card:not([open]) > summary { padding-bottom: 0; border-bottom: 0; }
 .bulk-upload-grid { display: grid; grid-template-columns: minmax(340px, .9fr) minmax(480px, 1.45fr); min-height: 520px; }
 .bulk-step { padding: 24px 26px; min-width: 0; }
 .bulk-step + .bulk-step { border-left: 1px solid var(--line); }

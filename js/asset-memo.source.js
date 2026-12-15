@@ -18,6 +18,7 @@
  * - 정적 인메모리 프로토타입. 실제 API/DB·네이티브 키보드·엑셀 생성 구현을 뜻하지 않음.
  */
 import { Editor, generateHTML, generateJSON, getSchema } from '@tiptap/core';
+import { DOMParser as MemoParser, Slice } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
 import { Highlight } from '@tiptap/extension-highlight';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -31,6 +32,11 @@ const base = [
   TaskList, TaskItem.configure({ nested: true }),
 ];
 const schema = getSchema(base);
+// A synthetic final paragraph would change history, bulk text and Select All.
+// Keep real empty paragraphs, and keep the cursor target after a divider.
+const dashboardExtensions = base.map(ext => ext.name === 'starterKit'
+  ? ext.configure({ trailingNode: { notAfter: ['heading','bulletList','orderedList','blockquote','taskList','codeBlock'] } })
+  : ext);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const legacyHTML = value => String(value ?? '').split(/\r?\n/).map(line => `<p>${escape(line)}</p>`).join('');
 // Filter before parsing so an image cannot split a paragraph or leave a blank line.
@@ -51,7 +57,18 @@ function withoutImages(html) {
   }
   return template.innerHTML;
 }
-const json = value => generateJSON(withoutImages(value || '<p></p>'), base);
+// Preserve spreadsheet spaces when loading, counting and reopening a memo.
+// The default HTML parser would drop leading, trailing and repeated spaces.
+const parseOptions = document.currentScript?.hasAttribute('data-preserve-memo-spaces')
+  ? {preserveWhitespace:true} : null;
+const parser = MemoParser.fromSchema(schema);
+function json(value) {
+  const html = withoutImages(value || '<p></p>');
+  if (!parseOptions) return generateJSON(html,base);
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return parser.parse(template.content,parseOptions).toJSON();
+}
 
 // Swallow an image-only transfer before the editor can replace a selection
 // with an empty slice or fall back to a copied image URL.
@@ -63,6 +80,32 @@ function ignoreImageOnly(view, event) {
   if (!file && !/<(?:img|image|picture|svg|input\b[^>]*type=["']?image)\b/i.test(html)) return false;
   if (html && hasContent(json(html))) return false;
   event.preventDefault();
+  return true;
+}
+// CharacterCount measures UTF-16 units. Cut the pasted slice before a split
+// surrogate pair, preserving marks, the existing suffix and the selection if nothing fits.
+function protectPasteBoundary(view, event, slice) {
+  const {doc, selection:{from,to}} = view.state;
+  const available = LIMIT - doc.textBetween(0,from,undefined,' ').length
+    - doc.textBetween(to,doc.content.size,undefined,' ').length;
+  if (available < 1) return false;
+  const fragment = slice.content;
+  const text = fragment.textBetween(0,fragment.size,undefined,' ');
+  if (!/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(text.slice(available-1,available+1))) return false;
+  if (available === 1) return true;
+  let remaining = available - 1, end;
+  fragment.descendants((node,pos) => {
+    if (end !== undefined) return false;
+    if (!node.isLeaf) return;
+    const size = node.isText ? node.text.length : 1;
+    if (size >= remaining) end = pos + remaining;
+    remaining -= size;
+  });
+  if (end === undefined) return true;
+  const prefix = fragment.cut(0,end);
+  const clipped = new Slice(prefix,slice.openStart,Slice.maxOpen(prefix).openEnd);
+  const tr = view.state.tr.replaceSelection(clipped);
+  view.dispatch(tr.scrollIntoView().setMeta('paste',true).setMeta('uiEvent','paste'));
   return true;
 }
 function hasContent(node) {
@@ -265,11 +308,13 @@ function mountTextarea(input) {
   };
   const editor = new Editor({
     element: shell.querySelector('.asset-memo-body'),
-    extensions: [...base, Placeholder.configure({placeholder:'입력'}), CharacterCount.configure({limit:mobile ? null : LIMIT,autoTrim:false})],
+    extensions: [...(mobile ? base : dashboardExtensions), Placeholder.configure({placeholder:'입력'}), CharacterCount.configure({limit:mobile ? null : LIMIT,autoTrim:false})],
     content: input.value || '<p></p>',
+    parseOptions: parseOptions || {},
     editorProps: {
       attributes: { role:'textbox', 'aria-label':'메모', 'aria-multiline':'true', 'data-memo-content':'' },
       handleDOMEvents: { paste: ignoreImageOnly, drop: ignoreImageOnly },
+      handlePaste: mobile ? undefined : protectPasteBoundary,
       transformPastedHTML: withoutImages,
     },
     onUpdate: ({editor: instance}) => {
@@ -284,6 +329,11 @@ function mountTextarea(input) {
     if (key==='link') {
       if(mobile)mobileLinkInput(editor,shell);else openLinkInput(editor);
     } else if (/^h[123]$/.test(key)) chain.toggleHeading({level:Number(key[1])}).run();
+    else if (!mobile && key==='blockquote' && editor.isActive(key) && editor.state.selection.from===0) {
+      // Lift the selected paragraphs inside the quote, not the entire document node.
+      chain.setTextSelection(editor.state.selection).toggleBlockquote().run();
+    }
+    else if (!mobile && key==='left') chain.unsetTextAlign().run();
     else if (['left','center','right','justify'].includes(key)) chain.setTextAlign(key).run();
     else if (key==='undo'||key==='redo') chain[key]().run();
     else chain[`toggle${key[0].toUpperCase()+key.slice(1)}`]().run();
@@ -307,7 +357,7 @@ function confirmDiscard(back,onDiscard) {
   confirm.querySelector('[data-stay]').onclick=()=>confirm.remove();
   confirm.querySelector('[data-discard]').onclick=onDiscard;
 }
-function open({value='',back,mobile=false,plainTextOnly=false,onSave}) {
+function open({value='',back,mobile=false,plainTextOnly=false,onSave,onSaveError}) {
   // Bulk row drafts are literal text. Never interpret spreadsheet input as HTML.
   if (plainTextOnly) value=fromText(value);
   const savedValue = plainTextOnly ? bodyText : normalize;
@@ -361,8 +411,8 @@ function open({value='',back,mobile=false,plainTextOnly=false,onSave}) {
       if(await onSave(plainTextOnly ? bodyText(next) : next)===false)throw new Error('Memo save rejected');
       close();
     } catch {
-      // Reuse the existing app save-failure feedback; retain the same editor/undo state.
-      error.textContent='저장하지 못했습니다. 다시 시도해주세요.';error.hidden=false;
+      if (onSaveError) onSaveError();
+      else {error.textContent='저장하지 못했습니다. 다시 시도해주세요.';error.hidden=false;}
     } finally {
       saving=false;
       if(overlay.isConnected&&!api.editor.isDestroyed){
