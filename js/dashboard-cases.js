@@ -71,7 +71,7 @@
     const items=[],add=(id,label,ref,run)=>items.push({id,label,reference:ref,run});
     const assetFilter = root.querySelector("#f-groups");
     const search=!assetFilter&&!root.querySelector('#areg-name,#mf-groups,#wf-groups')&&root.querySelector('input.picker-search:not([readonly]),[data-cp-search],input[data-search],[data-assigned-search],input[placeholder="검색"]');
-    if(search && !search.hidden && !search.hasAttribute('data-cp-search')){
+    if(search && !extra?.handlesSearch && !search.hidden && !search.hasAttribute('data-cp-search')){
       const selector=search.id?'#'+search.id: search.classList.contains('picker-search')?'input.picker-search:not([readonly])':search.hasAttribute('data-assigned-search')?'[data-assigned-search]':'input[placeholder="검색"],input[data-search]';
       add('search-clear','검색어 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,''));
       add('search-hit','일부 검색 결과',info.search?`${info.search}번`:'검색',()=>{const name=root.querySelector('.picker-member-info b,.link-row-name')?.textContent?.trim();input(root,selector,name||'김');});

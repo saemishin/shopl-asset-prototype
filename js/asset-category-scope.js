@@ -1,13 +1,13 @@
 // 공통01 조회 범위 분류 선택: 임시 선택 후 적용, 검색/전체/초기화.
 (() => {
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  window.openAssetCategoryScopeModal = ({categories, selected=[], onApply, zIndex=360}) => {
+  window.openAssetCategoryScopeModal = ({categories, selected=[], onApply, zIndex=360, keyOf=c=>`${c.group}/${c.sub}`}) => {
     const baseline=categories.slice(),groups=new Map(),ordered=[];
     const draft=new Set(),back=document.createElement('div');
     let query='',activeCase='default';
     function prepare(list){
       groups.clear();ordered.splice(0);
-      list.forEach(c=>{const key=`${c.group}/${c.sub}`;if(ordered.includes(key))return;ordered.push(key);if(!groups.has(c.group))groups.set(c.group,[]);groups.get(c.group).push({sub:c.sub,key});});
+      list.forEach(c=>{const key=keyOf(c);if(ordered.includes(key))return;ordered.push(key);if(!groups.has(c.group))groups.set(c.group,[]);groups.get(c.group).push({sub:c.sub,key});});
     }
     // 선택 없음과 모든 후보 선택은 같은 조회 범위다. 검색 결과가 아닌 전체 후보와 비교한다.
     function normalize(keys){

@@ -124,10 +124,14 @@
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
     return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
   }
+  function memberLabel(name) {
+    const retired = ['retired','resigned','inactive'].includes(window.DATA.targetStatuses.employee[name]);
+    return bulkEsc(retired ? '[퇴사] ' + window.assetHistoryMaskedName(name) : name);
+  }
   function memberIdentity(name) {
     const team = (MEMBER_INFO[name] || {}).team;
-    return `<span class="acard-avatar" style="background:${avatarColor(name)}">${name[0]}</span>
-      <div><div class="acard-name">${name}</div><div class="acard-sub">${team || '<span class="muted">—</span>'}</div></div>`;
+    return `<span class="acard-avatar" style="background:${avatarColor(name)}">${bulkEsc(name[0])}</span>
+      <div><div class="acard-name">${memberLabel(name)}</div><div class="acard-sub">${bulkEsc(team) || '<span class="muted">—</span>'}</div></div>`;
   }
   const MEMBER_GROUP_TREE = [{
       name: "샤플앤컴퍼니",
@@ -369,7 +373,7 @@
     try{
       const stored=JSON.parse(localStorage.getItem(scopeStorageKey(view))||'[]');
       if(!Array.isArray(stored)||!stored.length)continue;
-      const allowed=viewableCategories().filter(c=>c.type==='individual').map(c=>`${c.group}/${c.sub}`);
+      const allowed=viewableCategories().filter(c=>c.type==='individual').map(c=>scopeKey(c, view));
       const saved=new Set(stored);
       const picked=allowed.filter(key=>saved.has(key));
       const scope=picked.length===allowed.length?[]:picked;
@@ -382,10 +386,11 @@
   const isTargetFull=()=>['employee','worksite'].includes(state.view)&&targetModes[state.view]==='full';
   window.addEventListener('pageshow',e=>{if(e.persisted&&isTargetFull()){targetModes.employee='summary';targetModes.worksite='summary';render();}});
   function targetModeToggleHtml(filterButton){return `<div class="target-view-row"><div class="seg-toggle" role="tablist">${[['summary','요약'],['full','종합']].map(([k,t])=>`<button type="button" role="tab" data-target-mode="${k}" class="${targetModes[state.view]===k?'active':''}" aria-selected="${targetModes[state.view]===k}">${t}</button>`).join('')}</div>${isTargetFull()?classificationScopeHtml():''}${filterButton}</div>`;}
-  function scopedCategories(){const chosen=classificationScopes[state.view]||[];return viewableCategories().filter(c=>c.type==='individual'&&(!chosen.length||chosen.includes(`${c.group}/${c.sub}`)));}
+  function scopedCategories(){const chosen=classificationScopes[state.view]||[];return viewableCategories().filter(c=>c.type==='individual'&&(!chosen.length||chosen.includes(scopeKey(c))));}
   function classificationScopeHtml() {
     const chosen = classificationScopes[state.view] || [];
-    const first = viewableCategories().find(c => chosen.includes(`${c.group}/${c.sub}`));
+    const candidates = viewableCategories();
+    const first = (isTargetFull() ? orderedTargetCategories(candidates) : candidates).find(c => chosen.includes(scopeKey(c)));
     const label = first ? bulkEsc(first.sub) + (chosen.length > 1 ? ' +' + (chosen.length - 1) : '') : '전체';
     const clearable = ['all','product','employee','worksite'].includes(state.view);
     return `<div class="overview-scope">${clearable ? '' : '<span>분류</span>'}<button type="button" class="btn sm" id="classification-scope" aria-label="분류 선택: ${label}">${label} ▾</button>${clearable && first ? '<button class="btn sm" id="scope-clear" aria-label="전체 분류로 복귀">×</button>' : ''}</div>`;
@@ -427,7 +432,7 @@
   function getFiltered(forStats=false) {
  const f=state.filters,scope=['employee','worksite'].includes(state.view)&&!isTargetFull()?[]:classificationScopes[state.view]||[],q=forStats?'':state.search.trim().toLowerCase();
  return viewableAssets().filter(a=>{
-  if(scope.length&&!scope.includes(`${a.group}/${a.sub}`))return false;
+  if(scope.length&&!scope.includes(scopeKey(a)))return false;
   if(!forStats&&state.statFilter){const p=state.statFilter;if(p.status&&!p.status.includes(a.status)||p.expiry&&(!displayField(a,'expiry')||!p.expiry.includes(expiryKey(a.expiry))))return false;}
   return !(f.status.length&&!f.status.includes(a.status)||f.expiry.length&&(!displayField(a,'expiry')||!f.expiry.includes(expiryKey(a.expiry)))||f.note.length&&(!displayField(a,'memo')||!f.note.includes(window.AssetMemo.has(a.note)?'has':'none'))||f.labels.length&&(!displayField(a,'tags')||f.labels.some(l=>!(a.labels||[]).includes(l)))||q&&state.view==='all'&&!`${a.product} ${a.assetNo||''}`.toLowerCase().includes(q)||q&&state.view==='product'&&!a.product.toLowerCase().includes(q));
  });
@@ -530,28 +535,161 @@
       count: groups.length
     };
   }
-  function assetsSummaryCell(items){
- if(!items.length)return '<span class="muted">—</span>';
- const groups=new Map();for(const item of items){const key=`${item.asset.group}/${item.asset.sub}`;if(!groups.has(key))groups.set(key,{group:item.asset.group,sub:item.asset.sub,count:0});groups.get(key).count++;}
- const order=x=>window.DATA.categories.findIndex(c=>c.group===x.group&&c.sub===x.sub);
- return `<span class="asset-fit-chips">${[...groups.values()].sort((a,b)=>order(a)-order(b)).map(x=>`<span class="chip">${x.sub} ${x.count}</span>`).join('')}<span class="chip" data-chip-rest hidden></span></span>`;
-}
-  function openAssignedAssetsModal(headerHtml,items) {
- const back=modal(`<div class="modal help-modal"><div class="help-modal-head"><h3>배정 자산</h3><button class="btn icon-only sm" data-close aria-label="닫기">×</button></div><div class="body"><div class="modal-info-box">${headerHtml}</div><input class="search" data-assigned-search placeholder="품목명/고유관리번호"><div data-assigned-list></div></div></div>`,{closeOnBackdrop:true});
- const query=back.querySelector('[data-assigned-search]'),list=back.querySelector('[data-assigned-list]'),collapsed=new Set();
- function draw(){const q=query.value.trim().toLowerCase(),groups=new Map();items.filter(x=>!q||`${x.asset.product} ${x.asset.assetNo||''}`.toLowerCase().includes(q)).forEach(x=>{const key=`${x.asset.group}/${x.asset.sub}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);});
- list.innerHTML=[...groups.values()].sort((a,b)=>window.DATA.categories.findIndex(c=>c.group===a[0].asset.group&&c.sub===a[0].asset.sub)-window.DATA.categories.findIndex(c=>c.group===b[0].asset.group&&c.sub===b[0].asset.sub)).map(rows=>{rows.sort((a,b)=>a.asset.product.localeCompare(b.asset.product,'ko')||(a.asset.assetNo||'').localeCompare(b.asset.assetNo||''));const a=rows[0].asset,key=`${a.group}/${a.sub}`;return `<div class="assign-group"><button class="assign-group-label" data-assigned-group="${key}"><span>▾</span>${a.group} › ${a.sub} <span class="muted">${rows.length}</span></button><div class="assign-group-body"${collapsed.has(key)?' hidden':''}>${rows.map(x=>`<a class="assign-row" href="asset-detail.html?id=${x.asset.id}" target="_blank" rel="noopener"><div><div>${x.asset.product}</div><div class="acard-sub">${x.asset.assetNo}</div></div><span class="badge ${STATUS_LABEL[x.asset.status][1]}">${STATUS_LABEL[x.asset.status][0]}</span><span class="assign-date">${x.since?x.since.replaceAll('-','.'):'—'}</span></a>`).join('')}</div></div>`;}).join('')||'<p class="muted" style="padding:24px">결과가 없습니다.</p>';
- list.querySelectorAll('[data-assigned-group]').forEach(b=>b.onclick=()=>{const key=b.dataset.assignedGroup;collapsed.has(key)?collapsed.delete(key):collapsed.add(key);draw();});}
- query.oninput=draw;draw();
-}
-  function currentMemberItems(name) {
-    return viewableAssets().flatMap(asset => (asset.assignments || []).filter(relation => relation.employee === name).map(relation => ({
-      sub: asset.sub,
-      since: relation.since,
-      qty: 1,
-      asset
-    })));
+  // Keep parent and child distinct even when a category name contains a slash.
+  function categoryPair({group, sub}) {
+    return JSON.stringify([group, sub]);
   }
+  function scopeKey(category, view = state.view) {
+    const {group, sub} = category;
+    if (['employee', 'worksite'].includes(view) && (group.includes('/') || sub.includes('/'))) {
+      return categoryPair(category);
+    }
+    return `${group}/${sub}`;
+  }
+  function orderedTargetCategories(categories) {
+    const parents = new Map();
+    for (const category of categories) {
+      if (!parents.has(category.group)) parents.set(category.group, []);
+      parents.get(category.group).push(category);
+    }
+    return [...parents.values()].flat();
+  }
+  function assignedGroups(items) {
+    const categories = new Map();
+    for (const item of items) {
+      const id = categoryPair(item.asset);
+      if (!categories.has(id)) categories.set(id, []);
+      categories.get(id).push(item);
+    }
+    return orderedTargetCategories(window.DATA.categories)
+      .filter(category => categories.has(categoryPair(category)))
+      .map(category => ({category, rows: categories.get(categoryPair(category))}));
+  }
+  function assetsSummaryCell(items) {
+    if (!items.length) return '<span class="muted">—</span>';
+    const chips = assignedGroups(items).map(({category, rows}) =>
+      `<span class="chip">${bulkEsc(category.sub)} ${rows.length}</span>`);
+    return `<span class="asset-fit-chips">${chips.join("")}<span class="chip" data-chip-rest hidden></span></span>`;
+  }
+
+  function openAssignedAssetsModal(headerHtml, items) {
+    const back = modal(`<div class="modal assigned-modal" role="dialog" aria-modal="true" aria-labelledby="assigned-title">
+      <div class="help-modal-head"><h3 id="assigned-title">배정 자산</h3><button type="button" data-close aria-label="닫기">×</button></div>
+      <div class="modal-info-box">${headerHtml}</div>
+      <div class="assigned-query"><input class="search" data-assigned-search aria-label="품목명 또는 고유관리번호 검색" placeholder="품목명/고유관리번호"></div>
+      <div data-assigned-list></div>
+    </div>`, {closeOnBackdrop: true});
+    bindMemberProfiles(back);
+    const query = back.querySelector('[data-assigned-search]');
+    const list = back.querySelector('[data-assigned-list]');
+    const collapsed = new Set();
+    let source = items;
+    function assetRow({asset, since}) {
+      const [status, style] = STATUS_LABEL[asset.status];
+      const link = asset.id ? `href="asset-detail.html?id=${encodeURIComponent(asset.id)}" target="_blank" rel="noopener"` : '';
+      return `<a class="assign-row" ${link}>
+        <span class="assign-number">${bulkEsc(asset.assetNo)}</span>
+        <span class="assign-meta"><span class="badge ${style}">${bulkEsc(status)}</span>
+          <span class="assign-date">${since ? bulkEsc(since.replaceAll('-', '.')) : '—'}</span></span>
+      </a>`;
+    }
+    function products(rows) {
+      const grouped = new Map();
+      for (const item of rows) {
+        const name = item.asset.product;
+        if (!grouped.has(name)) grouped.set(name, []);
+        grouped.get(name).push(item);
+      }
+      return [...grouped].sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([name, units]) => {
+        units.sort((a,b) => String(a.asset.assetNo || '').localeCompare(b.asset.assetNo || '', 'ko'));
+        return `<section class="assigned-product">
+          <h4><span>${bulkEsc(name)}</span> <span class="assigned-count">(${units.length})</span></h4>
+          ${units.map(assetRow).join('')}
+        </section>`;
+      }).join('');
+    }
+    function draw() {
+      const term = query.value.trim().toLowerCase();
+      const hits = source.filter(({asset}) => !term ||
+        [asset.product, asset.assetNo].some(v => String(v || '').toLowerCase().includes(term)));
+      list.innerHTML = assignedGroups(hits).map(({category, rows}, index) => {
+        const key = categoryPair(category);
+        const closed = !term && collapsed.has(key);
+        return `<div class="assign-group">
+          <button type="button" class="assign-group-label" data-assigned-group="${bulkEsc(key)}"
+              aria-expanded="${!closed}" aria-controls="assigned-items-${index}">
+            <span class="assign-chevron" aria-hidden="true">${closed ? '▸' : '▾'}</span>
+            <span>${bulkEsc(category.group)} › ${bulkEsc(category.sub)}&nbsp;${rows.length}</span>
+          </button>
+          <div id="assigned-items-${index}" class="assign-group-body"${closed ? ' hidden' : ''}>${products(rows)}</div>
+        </div>`;
+      }).join('') || '<p class="assigned-empty">결과가 없습니다.</p>';
+      list.scrollTop = 0;
+    }
+    list.onclick = event => {
+      const toggle = event.target.closest('[data-assigned-group]');
+      if (!toggle) return;
+      const group = toggle.nextElementSibling;
+      group.hidden = !group.hidden;
+      toggle.setAttribute('aria-expanded', String(!group.hidden));
+      toggle.querySelector('.assign-chevron').textContent = group.hidden ? '▸' : '▾';
+      if (!query.value.trim()) {
+        const key = toggle.dataset.assignedGroup;
+        if (group.hidden) collapsed.add(key);
+        else collapsed.delete(key);
+      }
+    };
+    query.oninput = draw;
+    draw();
+
+    if (!window.DashboardCases) return;
+    const sample = items[0];
+    const preview = (rows = items, term = '', closeAll = false) => {
+      source = rows;
+      collapsed.clear();
+      if (closeAll) rows.forEach(item => collapsed.add(categoryPair(item.asset)));
+      query.value = term;
+      draw();
+    };
+    const demo = (n, long = false) => ({...sample, asset: {...sample.asset, id: null,
+      product: long ? 'W'.repeat(50) : sample.asset.product,
+      assetNo: long ? 'W'.repeat(30) : 'DEMO-' + String(n).padStart(4, '0')}});
+    const seenProducts = new Map();
+    let hit = sample;
+    for (const item of items) {
+      const {group, sub, product} = item.asset;
+      const key = JSON.stringify([group, sub, product]);
+      if (seenProducts.has(key)) {
+        hit = seenProducts.get(key);
+        break;
+      }
+      seenProducts.set(key, item);
+    }
+    window.DashboardCases.attach(back, {
+      reference: 'Web 공통04', reset: () => preview(), handlesSearch: true,
+      summary: '선택한 대상의 배정 자산을 확인합니다. 예시용 가상 번호는 상세 이동을 제공하지 않습니다.',
+      cases: [
+        ['assigned-open', '전체 펼침', '3번', () => preview()],
+        ['assigned-closed', '전체 접힘', '3번', () => preview(items, '', true)],
+        ['assigned-grouped', '동일 품목 두 대', '3번', () => preview([demo(1), demo(2)])],
+        ['search-clear', '검색어 없음', '2번', () => { query.value = ''; draw(); }],
+        ['search-hit', '일부 검색 결과', '2번', () => preview(items, hit.asset.product)],
+        ['search-empty', '검색 결과 없음', '2번', () => preview(items, '일치하는 결과 없음 999')],
+        ['assigned-match', '접힌 분류 내 번호 검색', '2·3번', () => preview(items, hit.asset.assetNo, true)],
+        ['assigned-long', '긴 품목명·고유관리번호', '3번', () => preview([demo(1, true)])],
+        ['assigned-many', '다수 자산 · 목록 스크롤', '3번', () => preview(Array.from({length: 100}, (_,i) => demo(i+1)))]
+      ]
+    });
+  }
+  function currentTargetItems(target, name) {
+    const scope = isTargetFull() ? classificationScopes[state.view] : [];
+    return viewableAssets()
+      .filter(asset => !scope.length || scope.includes(scopeKey(asset)))
+      .flatMap(asset => (asset.assignments || [])
+        .filter(relation => relation[target] === name)
+        .map(({since}) => ({asset, since})));
+  }
+
   function openMemberUnavailableModal(view = "employee") {
     const back = modal(`
       <div class="modal sm" role="dialog" aria-modal="true" aria-describedby="member-unavailable-body">
@@ -615,13 +753,23 @@
       <tr>${categories.map(c => `<th class="num tf-sub">${bulkEsc(c.sub)}</th>`).join('')}</tr>`;
     const body = rows.map(row => {
       const counts = new Map();
-      const key = c => JSON.stringify([c.group,c.sub]);
+      const key = categoryPair;
       for (const {asset} of row.items) counts.set(key(asset), (counts.get(key(asset)) || 0) + 1);
       const values = categories.map(c => counts.get(key(c)) || 0);
       const leadingCells = [...cells(row),values.reduce((sum,n) => sum+n,0)];
       return `<tr class="clickable" ${keyAttr}="${bulkEsc(row.name)}">${leadingCells.map((v,i) => `<td ${attrs[i]}>${v}</td>`).join('')}${values.map(n => `<td class="num${n ? '' : ' tf-zero'}">${n}</td>`).join('')}</tr>`;
     }).join('');
     return {head, rows:body, cols:columns.length + categories.length};
+  }
+  function bindMemberProfiles(root) {
+    root.querySelectorAll('[data-profile]').forEach(button => button.onclick = e => {
+      e.stopPropagation();
+      const name = button.dataset.profile, info = MEMBER_INFO[name] || {};
+      const card = document.getElementById('member-profile'), rect = button.getBoundingClientRect();
+      card.innerHTML = `<strong>${memberLabel(name)}</strong><p>${bulkEsc([info.team,info.jobTitle].filter(Boolean).join(' · '))}</p><p>${bulkEsc(info.phone || '—')}</p><a href="member-detail.html?name=${encodeURIComponent(name)}">구성원 상세</a>`;
+      card.style.left = Math.min(rect.left,window.innerWidth - 232) + 'px';
+      card.style.top = (rect.bottom + 134 < window.innerHeight ? rect.bottom : Math.max(0, rect.top - 134)) + 'px';
+    });
   }
   function memberProfileTrigger(name) {
     return `<button type="button" class="acard-id member-profile-trigger" data-profile="${bulkEsc(name)}" popovertarget="member-profile">${memberIdentity(name)}</button>`;
@@ -661,7 +809,7 @@
     }
     const rows = paged.map(r => {
       const info = MEMBER_INFO[r.name] || {};
-      return `<tr class="clickable" data-mkey="${r.name}">
+      return `<tr class="clickable" data-mkey="${bulkEsc(r.name)}">
         <td>${memberProfileTrigger(r.name)}</td>
         ${window.ASSET_MEMBER_NUMBER_ENABLED !== !1 ? `<td>${info.empNo || '<span class="muted">—</span>'}</td>` : ""}
         <td>${info.phone || '<span class="muted">—</span>'}</td>
@@ -912,21 +1060,17 @@
       const r = memberRowsByName.get(tr.dataset.mkey);
       if (!r) return;
       simulateMemberChange(r.name, r.items);
-      const items = currentMemberItems(r.name);
+      const items = visibleMemberGroup(memberFilterFields(r.name)['그룹'])
+        ? currentTargetItems('employee', r.name) : [];
       if (!items.length) {
         openMemberUnavailableModal();
         return;
       }
-      openAssignedAssetsModal(`<div class="acard-id">${memberIdentity(r.name)}</div>`, items);
+      openAssignedAssetsModal(memberProfileTrigger(r.name), items);
     }), c.querySelectorAll("tbody tr[data-wkey]").forEach(tr => tr.onclick = () => {
       const r = worksiteRowsByName.get(tr.dataset.wkey);
       if (r) {
-        const current = viewableAssets().flatMap(asset => (asset.assignments || []).filter(x => x.worksite === r.name).map(x => ({
-          asset,
-          sub: asset.sub,
-          since: x.since,
-          qty: 1
-        })));
+        const current = currentTargetItems('worksite', r.name);
         if (!visibleWorksite(r.name) || !current.length) {
           openMemberUnavailableModal("worksite");
           return;
@@ -964,14 +1108,7 @@
     }), c.querySelectorAll(".pager button[data-page]").forEach(b => b.onclick = () => {
       state.page = +b.dataset.page, render();
     });
-    c.querySelectorAll('[data-profile]').forEach(button => button.onclick = e => {
-      e.stopPropagation();
-      const name = button.dataset.profile, info = MEMBER_INFO[name] || {};
-      const card = c.querySelector('#member-profile'), rect = button.getBoundingClientRect();
-      card.innerHTML = `<strong>${bulkEsc(name)}</strong><p>${bulkEsc([info.team,info.jobTitle].filter(Boolean).join(' · '))}</p><p>${bulkEsc(info.phone || '—')}</p><a href="member-detail.html?name=${encodeURIComponent(name)}">구성원 상세</a>`;
-      card.style.left = Math.min(rect.left,window.innerWidth - 232) + 'px';
-      card.style.top = (rect.bottom + 134 < window.innerHeight ? rect.bottom : Math.max(0, rect.top - 134)) + 'px';
-    });
+    bindMemberProfiles(c);
     const pageSizeSel = document.getElementById("page-size");
     pageSizeSel && (pageSizeSel.onchange = () => {
       state.pageSize = +pageSizeSel.value, state.page = 1, render();
@@ -1976,11 +2113,12 @@
   function openCategoryFilterModal() {
     return window.openAssetCategoryScopeModal({
       categories:viewableCategories().filter(cat => cat.type === state.productType),
+      keyOf: category => scopeKey(category),
       selected:classificationScopes[state.view] || [],
       onApply:applyClassificationScope
     });
   }
-  // 구성원 기능의 데모 설정과 데이터를 사용하며, 분류 선택은 종합 보기의 집계에만 적용한다.
+  // 구성원 기능의 데모 설정과 데이터를 사용하며, 종합 보기의 분류 범위는 배정 자산 목록에도 적용한다.
   function memberFilterFields(name) {
     const info = MEMBER_INFO[name] || {};
     return {
