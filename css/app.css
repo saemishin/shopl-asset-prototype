@@ -1172,6 +1172,41 @@ button.usebullet { background: var(--panel); font: inherit; cursor: pointer; }
 .areg-tag-hint { margin: -1px 0 7px; }
 .tag-manage-add { display: flex; gap: 8px; }
 .tag-manage-add input { flex: 1; }
+.modal.sm.tag-manager { display: flex; flex-direction: column; max-height: min(76vh, 720px); overflow: hidden; border-radius: 8px; color: #333; }
+.tag-manager > h3 { flex: none; padding: 20px 24px; font-size: 16px; line-height: 24px; border: 0; }
+.tag-manager > .body { flex: none; padding: 0 24px 20px; border-bottom: 1px solid #eaeaea; }
+.tag-manager .tpl-manage-desc { margin: 0 0 16px; color: #999; font-size: 14px; line-height: 22px; }
+.tag-manager .tag-manage-add input { min-width: 0; }
+.tag-manager .tag-manage-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 12px; padding: 16px 24px 40px; }
+.tag-manager .tag-manage-list:has(.tag-manage-empty) { padding: 40px 24px 24px; }
+.tag-manager .tag-manage-empty { margin: 0; padding: 0; font-size: 14px; line-height: 22px; text-align: center; color: #999; }
+.tag-manager .cat-manage-row { flex: none; padding: 0; gap: 8px; }
+.tag-manager .cat-manage-input, .tag-manager .cat-manage-name-input { height: 32px; border: 1px solid #ddd; border-radius: 6px; padding: 0 8px; font-size: 14px; }
+.tag-manager input::placeholder { color: #ccc; }
+.tag-manager input:focus { border-color: var(--primary); }
+.tag-manager .field-err { line-height: 20px; font-size: 13px; margin: 4px 0 0; }
+.tag-manager [data-tm-add], .tag-manager [data-tm-del] { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; flex: none; }
+.tag-manager [data-tm-add] { color: #333; border: 1px solid #ccc; }
+.tag-manager [data-tm-add]:disabled { color: #ccc; border-color: #eaeaea; cursor: not-allowed; }
+.tag-manager [data-tm-del] { color: #ccc; }
+.tag-manager [data-tm-add]:enabled:hover { background: #f9f9f9; }
+.tag-manager .cat-manage-icon[data-tm-del]:hover { color: #ccc; background: #f9f9f9; }
+.tag-manager [data-tm-add] svg, .tag-manager [data-tm-del] svg { width: 20px; height: 20px; pointer-events: none; }
+.tag-manager .cat-manage-icon[data-tip]:hover::after { content: none; }
+.tm-tooltip { position: fixed; z-index: 1; pointer-events: none; max-width: min(219px, 90vw); border-radius: 4px; background: #333; color: white; font-size: 12px; line-height: 16px; padding: 4px 8px; word-break: keep-all; }
+.tag-manager > .foot { flex: none; padding: 16px; gap: 8px; border-color: #ddd; }
+.tag-manager > .foot .btn { height: 40px; min-width: 72px; font-size: 14px; }
+.tag-manager [data-tm-cancel] { background: #f4f4f4; border-color: #ddd; color: #333; }
+.tag-manager [data-tm-cancel]:hover { background: #eaeaea; }
+.tag-manager [data-tm-save] { background: #3299fe; border-color: #3299fe; }
+.tag-manager [data-tm-save]:enabled:hover { background: #2d89e4; }
+.tag-manager [data-tm-save]:disabled { background: #3299fe; border-color: #3299fe; opacity: .3; }
+@media (max-height: 490px) {
+  .modal.sm.tag-manager { max-height: 96vh; }
+  .tag-manager > h3, .tag-manager > .foot { padding-block: 8px; }
+  .tag-manager .tpl-manage-desc { margin-bottom: 6px; }
+  .tag-manager > .body { padding-bottom: 8px; }
+}
 .tag-manage-list { display: flex; flex-direction: column; gap: 2px; }
 .tag-manage-empty { padding: 10px 4px; font-size: 12.5px; color: var(--text-mut); }
 .category-pick-modal .catpick-list {

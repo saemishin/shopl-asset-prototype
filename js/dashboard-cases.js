@@ -88,8 +88,8 @@
       add('tag-empty','태그명 미입력','1번',()=>input(root,'[data-tm-input]',''));
       add('tag-ready','추가 가능한 태그명','1번',()=>input(root,'[data-tm-input]','검토용 신규 태그'));
       add('tag-duplicate','추가 태그명 중복','1번',()=>input(root,'[data-tm-input]',root.querySelector('[data-tm-rename]')?.value||''));
-      add('tag-required','기존 태그명 빈값 오류','2번',()=>input(root,'[data-tm-rename]',''));
-      add('tag-rename-duplicate','기존 태그명 중복 오류','2번',()=>input(root,'[data-tm-rename]',root.querySelectorAll('[data-tm-rename]')[1]?.value||''));
+      add('tag-required','기존 태그명 빈값 오류','2-1번',()=>input(root,'[data-tm-rename]',''));
+      add('tag-rename-duplicate','기존 태그명 중복 오류','2-1번',()=>input(root,'[data-tm-rename]',root.querySelectorAll('[data-tm-rename]')[1]?.value||''));
     }
     for(const [prefix,field,rename] of [['product','[data-pm-input]','[data-pm-name]'],['extra','[data-extra-name]','[data-extra-rename]']])if(root.querySelector(field)){
       add(prefix+'-empty','추가 명칭 미입력',`${info.search}번`,()=>input(root,field,''));
@@ -143,7 +143,14 @@
       add('memo-limit','메모 500자',memoRef,()=>change('가'.repeat(500)));
     }
     if(extra){for(const [id,label,reference,run] of (typeof extra.cases==='function'?extra.cases():extra.cases||[]))add(id,label,reference,run);p.reset=extra.reset;}
-    for(const item of items){if(/required|rename-duplicate/.test(item.id)){const sel=item.id.startsWith('tag')?'[data-tm-rename]':item.id.startsWith('product')?'[data-pm-name]':'[data-extra-rename]';item.disabled=root.querySelectorAll(sel).length<(item.id.endsWith('rename-duplicate')?2:1);}}
+    // Tag examples are independent, including a simulated save failure or empty master.
+    if (extra?.resetBeforeCase) {
+      for (const item of items) {
+        const apply = item.run;
+        item.run = () => { extra.reset(); apply(); };
+      }
+    }
+    for(const item of items){if(/required|rename-duplicate/.test(item.id)){const sel=item.id.startsWith('tag')?'[data-tm-rename]':item.id.startsWith('product')?'[data-pm-name]':'[data-extra-rename]';item.disabled=!extra?.resetBeforeCase && root.querySelectorAll(sel).length<(item.id.endsWith('rename-duplicate')?2:1);}}
     p.sections=items.length?[{title:'현재 화면에서 확인',items}]:[];
     p.summary=items.length?'실제 입력·선택 이벤트로 상태를 바꿉니다. 저장·확인은 화면에서 직접 실행해주세요.':'이 확인·안내 화면은 단일 표현입니다. 버튼 동작은 실제 화면에서 확인해주세요.';
     if(extra?.summary)p.summary=extra.summary;

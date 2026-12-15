@@ -813,7 +813,7 @@ function openManagementMenu(button,sel) {
   menu.querySelector('[data-manage-classification]').onclick=()=>{menu.remove();openManageModal(sel);};
   menu.querySelector('[data-manage-extra]').onclick=()=>{menu.remove();openExtraInfoManager();};
   menu.querySelector('[data-manage-product]').onclick=()=>{menu.remove();window.openAssetProductManageModal(()=>render(sel),sel);};
-  menu.querySelector('[data-manage-tag]').onclick=()=>{menu.remove();if(window.hasPrototypeAssetManagePermission())window.openAssetTagManageModal(()=>render(sel));};
+  menu.querySelector('[data-manage-tag]').onclick=()=>{menu.remove();if(window.hasPrototypeAssetManagePermission())window.openAssetTagManageModal(()=>render(sel),()=>render(sel));};
   menu.querySelector('[data-manage-template]').onclick=()=>{menu.remove();window.AssetTemplates.openTemplateManager();};
   const close=e=>{if(!menu.contains(e.target)&&!button.contains(e.target)){menu.remove();document.removeEventListener('click',close);}};document.addEventListener('click',close);
 }

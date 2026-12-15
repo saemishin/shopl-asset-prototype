@@ -30,7 +30,6 @@
     t.textContent = msg, t.style.cssText = "position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1b1d1f;color:#fff;padding:10px 16px;border-radius:8px;font-size:12.5px;z-index:300;box-shadow:0 8px 24px rgba(0,0,0,.25)", document.body.appendChild(t), setTimeout(() => t.remove(), 1800);
   }
   const CLOSE_ICON_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-    TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M9.5 7l.7 13a1 1 0 0 0 1 1h5.6a1 1 0 0 0 1-1l.7-13"/></svg>',
     TAG_COLORS = [{
       fg: "#3461c9",
       bg: "#eaf1ff"
@@ -55,25 +54,44 @@
     for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
     return TAG_COLORS[Math.abs(h) % TAG_COLORS.length];
   }
-  function openTagManageModal(onSaved) {
-    const master = window.DATA && window.DATA.tags || [], originalTags = [...master], caseSeedTags = [...master];
+  // The saved name is the tag identity in the in-memory model. Keep it on undo.
+  window.AssetTagDraft = {
+    add(rows, originals, name) {
+      const restore = originals.includes(name) && !rows.some(row => row.orig === name);
+      rows.unshift({name, orig: restore ? name : null});
+    },
+    changed(rows, originals) {
+      return rows.length !== originals.length ||
+        rows.some(row => row.orig === null || row.orig !== normalizeTagName(row.name));
+    }
+  };
+
+  function openTagManageModal(onSaved, onPermissionLost) {
+    if (!window.hasPrototypeAssetManagePermission()) return;
+    const esc = window.AssetExtra.esc;
+    // Synthetic case lists stay inside the modal until a successful save.
+    const companyTags = window.DATA.tags;
+    let master = companyTags, saveCase = "";
+    const originalTags = [...master], caseSeedTags = [...master];
     let draft = master.map(t => ({
       name: t,
       orig: t
     }));
     const back = document.createElement("div");
     back.className = "modal-back", back.innerHTML = `
-      <div class="modal sm">
+      <div class="modal sm tag-manager" role="dialog" aria-modal="true" aria-label="태그 관리">
         <h3>태그 관리</h3>
         <div class="body">
           <p class="tpl-manage-desc">자산에 사용할 태그를 추가하고 관리합니다.</p>
           <div class="tag-manage-add">
-            <input type="text" class="cat-manage-input" data-tm-input placeholder="입력" maxlength="20">
-            <button type="button" class="btn primary" data-tm-add>+ 추가</button>
+            <input type="text" class="cat-manage-input" data-tm-input placeholder="입력" aria-label="추가할 태그명" aria-describedby="tm-add-err" maxlength="20">
+            <button type="button" data-tm-add aria-label="태그 추가" disabled>
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14M10 3v14" stroke="currentColor" stroke-width="1.8"/></svg>
+            </button>
           </div>
-          <p class="field-err" data-tm-add-err hidden>동일한 명칭이 존재합니다.</p>
-          <div class="tag-manage-list" data-tm-list style="margin-top:14px"></div>
+          <p class="field-err" id="tm-add-err" data-tm-add-err hidden>동일한 명칭이 존재합니다.</p>
         </div>
+        <div class="tag-manage-list" data-tm-list></div>
         <div class="foot">
           <button type="button" class="btn" data-tm-cancel>취소</button>
           <button type="button" class="btn primary" data-tm-save disabled>저장</button>
@@ -85,11 +103,14 @@
       addErr = back.querySelector("[data-tm-add-err]"),
       saveBtn = back.querySelector("[data-tm-save]");
     function dupNameSet() {
-      const counts = {};
-      return draft.forEach(t => {
-        const n = normalizeTagName(t.name);
-        n && (counts[n] = (counts[n] || 0) + 1);
-      }), new Set(Object.keys(counts).filter(n => counts[n] > 1));
+      const names = new Set(), duplicates = new Set();
+      for (const row of draft) {
+        const name = normalizeTagName(row.name);
+        if (row.conflict !== name) delete row.conflict;
+        if (name && (row.conflict || names.has(name))) duplicates.add(name);
+        names.add(name);
+      }
+      return duplicates;
     }
     function confirmTagLeave(onLeave) {
       const cb = document.createElement("div");
@@ -103,9 +124,7 @@
       };
     }
     function isDirty() {
-      const current = [...new Set(draft.map(t => normalizeTagName(t.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
-        orig = [...originalTags].sort((a, b) => a.localeCompare(b, "ko"));
-      return current.length !== orig.length ? !0 : current.some((v, i) => v !== orig[i]);
+      return window.AssetTagDraft.changed(draft, originalTags);
     }
     function updateValidity() {
       const dups = dupNameSet();
@@ -114,26 +133,55 @@
           invalid = !name || dups.has(name);
         inp.classList.toggle("has-err", invalid), inp.setAttribute("aria-invalid", String(invalid)), listEl.querySelector(`[data-tm-required="${inp.dataset.tmRename}"]`).hidden = !!name, listEl.querySelector(`[data-tm-duplicate="${inp.dataset.tmRename}"]`).hidden = !name || !dups.has(name);
       });
-      const addDup = draft.some(t => normalizeTagName(t.name) === normalizeTagName(addInput.value));
+      const addDup = !!normalizeTagName(addInput.value) && draft.some(t => normalizeTagName(t.name) === normalizeTagName(addInput.value));
+      addInput.setAttribute("aria-invalid", String(addDup && !!normalizeTagName(addInput.value)));
       addInput.classList.toggle("has-err", !!normalizeTagName(addInput.value) && addDup), addErr.hidden = !(normalizeTagName(addInput.value) && addDup), addBtn.disabled = draft.length >= window.ASSET_COMPANY_TAG_MAX_COUNT || !normalizeTagName(addInput.value) || addDup, saveBtn.disabled = draft.length > window.ASSET_COMPANY_TAG_MAX_COUNT || !isDirty() || dups.size > 0 || draft.some(t => !normalizeTagName(t.name));
     }
     function renderList() {
       listEl.innerHTML = draft.length ? draft.map((t, i) => `
         <div class="cat-manage-row">
           <div class="tag-manage-name-field">
-            <input type="text" class="cat-manage-name-input" data-tm-rename="${i}" value="${t.name}" maxlength="20" aria-describedby="tm-name-required-${i} tm-name-duplicate-${i}">
+            <input type="text" class="cat-manage-name-input" data-tm-rename="${i}" value="${esc(t.name)}" aria-label="태그명 ${i+1}" maxlength="20" aria-describedby="tm-name-required-${i} tm-name-duplicate-${i}">
             <p class="field-err" id="tm-name-required-${i}" data-tm-required="${i}" hidden>명칭은 필수로 입력해야 합니다.</p>
             <p class="field-err" id="tm-name-duplicate-${i}" data-tm-duplicate="${i}" hidden>동일한 명칭이 존재합니다.</p>
           </div>
           <div class="cat-manage-row-acts">
-            <button type="button" class="cat-manage-icon" data-tm-del="${i}" aria-label="삭제"
-              data-tip="삭제 시 이 태그를 사용 중인 자산에서 모두 삭제됩니다.">${TRASH_ICON}</button>
+            <button type="button" class="cat-manage-icon" data-tm-del="${i}" aria-label="태그 삭제"
+              data-tip="삭제 시 이 태그를 사용 중인 자산에서 모두 삭제됩니다.">
+              <svg aria-hidden="true" viewBox="0 0 20 20"><circle fill="currentColor" cx="10" cy="10" r="8"/><path d="M7 7l6 6m0-6l-6 6" stroke="white" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
           </div>
         </div>`).join("") : '<p class="tag-manage-empty">등록된 태그가 없습니다.</p>', listEl.querySelectorAll("[data-tm-rename]").forEach(input => bindTagNameInput(input, () => {
         draft[+input.dataset.tmRename].name = input.value, updateValidity();
       })), updateValidity();
     }
 
+    const tip = document.createElement("span");
+    tip.className = "tm-tooltip";
+    tip.hidden = true;
+    tip.setAttribute("role", "tooltip");
+    tip.id = "tm-delete-tip";
+    back.appendChild(tip);
+    function showDeleteTip(event) {
+      const button = event.target.closest("[data-tm-del]");
+      if (!button) return;
+      tip.textContent = button.dataset.tip;
+      tip.hidden = false;
+      button.setAttribute("aria-describedby", tip.id);
+      const r = button.getBoundingClientRect();
+      tip.style.left = Math.max(4, r.right - tip.offsetWidth) + "px";
+      tip.style.top = (r.bottom + tip.offsetHeight + 6 < innerHeight ? r.bottom + 6 : r.top - tip.offsetHeight - 6) + "px";
+    }
+    function hideDeleteTip() {
+      if (tip.hidden) return;
+      tip.hidden = true;
+      listEl.querySelector('[aria-describedby="tm-delete-tip"]')?.removeAttribute("aria-describedby");
+    }
+    for (const type of ["mouseover", "focusin"]) listEl.addEventListener(type, showDeleteTip);
+    for (const type of ["mouseleave", "focusout", "scroll", "click"]) listEl.addEventListener(type, hideDeleteTip);
+    listEl.addEventListener("mouseout", event => {
+      if (!event.target.closest("[data-tm-del]")?.contains(event.relatedTarget)) hideDeleteTip();
+    });
     function setTagCount(count) {
       draft = caseSeedTags.slice(0, count).map(name => ({name, orig: name}));
       let i = 1;
@@ -141,19 +189,57 @@
         const name = '디자인 태그 ' + String(i++).padStart(3, '0');
         if (!draft.some(tag => tag.name === name)) draft.push({name, orig: name});
       }
-      master.splice(0, master.length, ...draft.map(tag => tag.name));
+      master = draft.map(tag => tag.name);
       originalTags.splice(0, originalTags.length, ...master);
+      addInput.value = freshName();
+      renderList();
+    }
+    function freshName() {
       let nextName = '새 태그', suffix = 1;
       while (draft.some(tag => tag.name === nextName)) nextName = '새 태그 ' + suffix++;
-      addInput.value = nextName; renderList();
+      return nextName;
     }
-    if(window.DashboardCases){const seed=JSON.parse(JSON.stringify(draft));window.DashboardCases.attach(back,{reference:'Web 공통07',reset:()=>{master.splice(0,master.length,...caseSeedTags);originalTags.splice(0,originalTags.length,...caseSeedTags);draft=JSON.parse(JSON.stringify(seed));addInput.value='';renderList();},cases:[
-      ['tag-list-99','99개 · 추가 가능','1번',()=>setTagCount(99)],
-      ['tag-list-limit','100개 · 추가 불가','1번',()=>setTagCount(window.ASSET_COMPANY_TAG_MAX_COUNT)],
-      ['tag-concurrent-limit','동시 추가 · 저장 시 상한 초과','4-5번',()=>{setTagCount(99);draft.unshift({name:'내가 추가한 태그',orig:null});master.push('다른 사용자가 추가한 태그');addInput.value='';renderList();}],
-      ['tag-list-empty','등록된 태그 없음','2번',()=>{draft=[];addInput.value='';renderList();}],
-      ['tag-list-many','긴 태그 목록','2번',()=>{draft=Array.from({length:40},(_,i)=>({name:'디자인 태그 '+String(i+1).padStart(2,'0'),orig:null}));renderList();}]
-    ]});}
+    function resetCase() {
+      saveCase = "";
+      master = companyTags;
+      originalTags.splice(0, originalTags.length, ...master);
+      draft = master.map(name => ({name, orig:name}));
+      addInput.value = "";
+      listEl.scrollTop = 0;
+      hideDeleteTip();
+      renderList();
+    }
+    function prepareSave(scenario) {
+      if (draft.length >= window.ASSET_COMPANY_TAG_MAX_COUNT) {
+        draft[0].name = freshName();
+        renderList();
+      } else {
+        addInput.value = freshName();
+        addRow();
+      }
+      saveCase = scenario;
+    }
+    window.DashboardCases?.attach(back, {
+      reference:"Web 공통07", reset:resetCase, resetBeforeCase:true,
+      cases:[
+        ["tag-list-99","99개 · 추가 가능","1번",()=>setTagCount(99)],
+        ["tag-list-limit","100개 · 추가 불가","1번",()=>setTagCount(100)],
+        ["tag-list-empty","등록된 태그 없음","2-2번",()=>{setTagCount(0);addInput.value="";updateValidity();}],
+        ["tag-list-cleared","기존 태그 전체 삭제","2-2번",()=>{draft=[];renderList();}],
+        ["tag-list-many","긴 태그 목록","2번",()=>{setTagCount(40);addInput.value="";updateValidity();}],
+        ["tag-restore","같은 이름으로 삭제 취소","3-1번",()=>{
+          const index = Math.max(0, draft.findIndex(row => row.name === "개발팀"));
+          const [row] = draft.splice(index,1);
+          if (row) { addInput.value = row.name; addRow(); }
+        }],
+        ["tag-save-error","일시적 오류 · 다시 저장","4-2번",()=>prepareSave("error")],
+        ["tag-permission-lost","저장 시 관리 권한 상실","4-3번",()=>prepareSave("permission")],
+        ["tag-server-duplicate","저장 시 태그명 중복","4-4번",()=>prepareSave("duplicate")],
+        ["tag-concurrent-limit","동시 추가 · 저장 시 상한 초과","4-5번",()=>{
+          setTagCount(99);addRow();master.push("다른 사용자가 추가한 태그");
+        }]
+      ]
+    });
     renderList();
     function addRow() {
       const name = normalizeTagName(addInput.value).slice(0, 20);
@@ -161,10 +247,10 @@
         addInput.focus();
         return;
       }
-      draft.unshift({
-        name,
-        orig: null
-      }), addInput.value = "", renderList();
+      window.AssetTagDraft.add(draft, originalTags, name);
+      addInput.value = "";
+      renderList();
+      listEl.scrollTop = 0;
     }
     return addBtn.onclick = addRow, bindTagNameInput(addInput, updateValidity), addInput.addEventListener("keydown", e => {
       e.key === "Enter" && e.preventDefault();
@@ -173,7 +259,35 @@
       d && (draft.splice(+d.dataset.tmDel, 1), renderList());
     }), back.querySelector("[data-tm-cancel]").onclick = () => isDirty() ? confirmTagLeave(() => back.remove()) : back.remove(), saveBtn.onclick = () => {
       if (draft.length > window.ASSET_COMPANY_TAG_MAX_COUNT || !isDirty() || dupNameSet().size > 0 || draft.some(t => !normalizeTagName(t.name))) return;
-      const finalNames = window.assetTagSaveNames(draft, originalTags),
+      const scenario = saveCase;
+      saveCase = "";
+      if (scenario === "permission") window.DashboardCases.access("view");
+      if (!window.hasPrototypeAssetManagePermission()) {
+        back.remove();
+        onPermissionLost?.();
+        toast("자산 관리 권한이 없습니다.");
+        return;
+      }
+      if (scenario === "error") {
+        toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+        return;
+      }
+      // Check the live master before merging names. A Set merge alone hides a conflict.
+      const external = new Set(master.filter(name => !originalTags.includes(name)).map(normalizeTagName));
+      if (scenario === "duplicate") {
+        const changed = draft.find(row => row.orig !== normalizeTagName(row.name));
+        if (changed) external.add(normalizeTagName(changed.name));
+      }
+      for (const row of draft) {
+        const name = normalizeTagName(row.name);
+        if (external.has(name)) row.conflict = name;
+      }
+      if (draft.some(row => row.conflict)) {
+        updateValidity();
+        listEl.querySelector('[aria-invalid="true"]')?.scrollIntoView({block:"nearest"});
+        return;
+      }
+      const finalNames = window.assetTagSaveNames(draft, originalTags, master),
         remainingOrigs = new Set(draft.filter(t => t.orig).map(t => t.orig)),
         deletedOrigs = originalTags.filter(t => !remainingOrigs.has(t)),
         renamed = draft.filter(t => t.orig && t.orig !== normalizeTagName(t.name)).map(t => ({
@@ -193,7 +307,7 @@
           return r ? r.to : l;
         }));
       });
-      master.splice(0, master.length, ...finalNames);
+      companyTags.splice(0, companyTags.length, ...finalNames);
       back.remove();
       toast("저장되었습니다.");
       const detail = {renamed, deletedOrigs};
@@ -758,7 +872,7 @@
     function renderChips() {
       chipsEl.innerHTML = tags.map(t => {
         const c = tagColor(t);
-        return `<span class="tag-chip" style="background:${c.bg};border-color:${c.fg};color:${c.fg}">${t}<button type="button" data-untag="${t}" aria-label="태그 제거" style="color:${c.fg}">${CLOSE_ICON_SM}</button></span>`;
+        return `<span class="tag-chip" style="background:${c.bg};border-color:${c.fg};color:${c.fg}">${window.AssetExtra.esc(t)}<button type="button" data-untag="${window.AssetExtra.esc(t)}" aria-label="태그 제거" style="color:${c.fg}">${CLOSE_ICON_SM}</button></span>`;
       }).join(""), chipsEl.querySelectorAll("[data-untag]").forEach(b => b.onclick = () => {
         tags.splice(tags.indexOf(b.dataset.untag), 1), renderChips();
       }), tagInput.placeholder = tags.length ? "" : "검색", checkValid();
@@ -773,7 +887,7 @@
     function openMenu() {
       if (tags.length >= window.ASSET_TAG_MAX_COUNT) return;
       const opts2 = tagOptions();
-      closeMenu(), menu = document.createElement("div"), menu.className = "dropdown-menu", hiIndex = opts2.length ? 0 : -1, menu.innerHTML = opts2.length ? opts2.map((l, i) => `<button type="button" data-pick="${l}" class="${i === 0 ? "active" : ""}">${l}</button>`).join("") : '<div class="dropdown-empty">결과가 없습니다.</div>';
+      closeMenu(), menu = document.createElement("div"), menu.className = "dropdown-menu", hiIndex = opts2.length ? 0 : -1, menu.innerHTML = opts2.length ? opts2.map((l, i) => `<button type="button" data-pick="${window.AssetExtra.esc(l)}" class="${i === 0 ? "active" : ""}">${window.AssetExtra.esc(l)}</button>`).join("") : '<div class="dropdown-empty">결과가 없습니다.</div>';
       const r = tagWrap.getBoundingClientRect();
       menu.style.cssText = `position:fixed;top:${r.bottom + 4}px;left:${r.left}px;min-width:${r.width}px`, document.body.appendChild(menu), menu.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => addTag(b.dataset.pick));
     }
@@ -1338,21 +1452,21 @@
         renamed,
         deletedOrigs
       }) => {
-        let changed = !1;
-        for (let i = tags.length - 1; i >= 0; i--) {
-          if (deletedOrigs.includes(tags[i])) {
-            tags.splice(i, 1), changed = !0;
-            continue;
-          }
-          const r = renamed.find(rn => rn.from === tags[i]);
-          r && (tags[i] = r.to, changed = !0);
-        }
+        const names = new Map(renamed.map(({from, to}) => [from, to]));
+        const remap = values => values.filter(t => !deletedOrigs.includes(t)).map(t => names.get(t) ?? t);
+        tags.splice(0, tags.length, ...remap(tags));
+        for (const saved of categoryDrafts.values()) saved.tags = remap(saved.tags);
         if (initialEditValues) {
           initialEditValues.tags = [...(opts.asset.labels || [])].sort();
-          if (changed) opts.onRefresh?.();
+          if (renamed.length || deletedOrigs.length) opts.onRefresh?.();
         }
-        if (changed) renderChips();
+        renderChips();
         checkValid();
+      }, () => {
+        closeMenu();
+        closeProdMenu();
+        back.remove();
+        opts.onRefresh?.();
       });
     }, saveBtn.addEventListener("click", () => {
       closeMenu();

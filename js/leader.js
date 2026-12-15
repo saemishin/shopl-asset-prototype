@@ -2589,9 +2589,7 @@
             return conflicts;
           },
           tagManageDirty2 = function () {
-            const next = [...new Set(tagDraft.map(tag => normalizeTagName(tag.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
-              before = [...state.tagManageOriginals].sort((a, b) => a.localeCompare(b, "ko"));
-            return next.length !== before.length || next.some((name, index) => name !== before[index]);
+            return window.AssetTagDraft.changed(tagDraft, state.tagManageOriginals);
           },
           updateTagManageValidity2 = function () {
             const duplicates = duplicateNames2();
@@ -2612,10 +2610,8 @@
               updateTagManageValidity2();
               return;
             }
-            tagDraft.unshift({
-              name,
-              orig: null
-            }), draw();
+            window.AssetTagDraft.add(tagDraft, state.tagManageOriginals, name);
+            draw();
           };
         var duplicateNames = duplicateNames2,
           tagManageDirty = tagManageDirty2,

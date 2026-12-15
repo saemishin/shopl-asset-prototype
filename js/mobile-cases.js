@@ -188,7 +188,15 @@
         item('tags-99','99개 · 추가 가능',shared(1)+' · 16-1번',()=>setTagCount(99)),
         item('tags-limit','100개 · 추가 불가',shared(1)+' · 16-1번',()=>setTagCount(window.ASSET_COMPANY_TAG_MAX_COUNT)),
         item('tags-concurrent-limit','동시 추가 · 저장 시 상한 초과',shared(1)+' · 16-3-5번',()=>{setTagCount(99);formState.tagManageDraft.unshift({name:'내가 추가한 태그',orig:null});D.tags.push('다른 사용자가 추가한 태그');render();}),
-        item('tags-none','등록 태그 없음',shared(1)+' · 16번',()=>{formState.tagManageDraft=[];render();}),
+        item('tags-none','등록 태그 없음',shared(1)+' · 16-2번',()=>{
+          formState.tagSaveCase=null;formState.tagManageOriginals=[];formState.tagManageDraft=[];render();
+        }),
+        item('tags-restore','저장 전 동일 명칭으로 복원',shared(1)+' · 16-4-1번',()=>{
+          const names=[...D.tags], rows=names.map(name=>({name,orig:name}));
+          const [removed]=rows.splice(Math.max(0,names.indexOf('개발팀')),1);
+          if(removed)window.AssetTagDraft.add(rows,names,removed.name);
+          formState.tagSaveCase=null;formState.tagManageOriginals=names;formState.tagManageDraft=rows;render();
+        },!D.tags.length),
         item('tags-duplicate','기등록 태그명 중복',shared(1)+' · 16번',()=>{const t=formState.tagManageDraft;if(t.length<2)return;t[1].name=t[0].name;render();},formState.tagManageDraft.length<2)])];
       if(formState.screen==='asset-add-category')return[group('분류 후보',[
         item('cat-none','선택 가능한 분류 없음',shared(1)+' · 15-2번',()=>{api.managed=false;D.categories.forEach(c=>c.view='관리자만');render();})])];

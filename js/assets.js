@@ -1154,7 +1154,7 @@
       c.querySelector('#scope-clear')?.addEventListener('click', () => applyClassificationScope([]));
       const addButton = document.getElementById("btn-add");
       addButton && (addButton.onclick = () => {
-        canManageAssets() && window.openAssetAddModal();
+        canManageAssets() && window.openAssetAddModal({onRefresh: render});
       });
       const assignButton = document.getElementById("btn-assign");
       const openDirectAssign = () => window.AssetAssignment.open({members:Object.entries(MEMBER_INFO).map(([name,info]) => ({name,...info})),worksites:WS_CODE,onSaved:render,onChanged:render,toast});
@@ -1473,6 +1473,12 @@
         });
         const nextSelected = remap([...selected2]);
         selected2.clear(), nextSelected.forEach(tag => selected2.add(tag)), renderOptions(), renderBulkRegister();
+      }, () => {
+        back.remove();
+        sessionStorage.removeItem("asset-bulk-origin");
+        state.view = "all";
+        history.replaceState(null, "", "assets.html");
+        returnFromBulk();
       });
     }, back.querySelector("[data-cancel]").onclick = () => back.remove(), back.querySelector("[data-apply]").onclick = () => {
       back.remove(), updateBulkResult(groupId, "tags", [...selected2].join("|"));
@@ -1966,7 +1972,7 @@
   // 태그 관리는 자산 추가·수정 취소와 관계없이 저장된다.
   window.addEventListener("asset-tags-saved", ({detail: {renamed, deletedOrigs}}) => {
     const labels = state.filters.labels;
-    if (!labels.some(v => deletedOrigs.includes(v) || renamed.some(r => r.from === v))) return;
+    if (!deletedOrigs.length && !renamed.length) return;
     const names = new Map(renamed.map(({from, to}) => [from, to]));
     state.filters.labels = labels.filter(v => !deletedOrigs.includes(v))
       .map(v => names.get(v) ?? v).sort((a, b) => a.localeCompare(b, "ko"));
