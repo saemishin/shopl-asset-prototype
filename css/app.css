@@ -3085,9 +3085,12 @@ body.history-capture #prototype-qa { display: none; }
 
 .mapp-tag-card .mapp-add-tag-picker { display:flex; align-items:center; gap:8px; }
 .mapp-tag-card .tag-input-wrap { flex:1; min-width:0; }
-.mapp-tag-card .tag-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.mapp-tag-card .tag-chips {
+  display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; padding:10px 12px;
+  border-radius:12px; background:#f9f9f9;
+}
 .mapp-tag-card .tag-chips:empty { display:none; }
-.mapp-tag-card .mapp-add-tag-hint { margin:8px 0 0; }
+.mapp-tag-card .mapp-add-tag-hint { margin:10px 0 0; font-size:12px; line-height:16px; color:#9a9a9a; }
 .mapp-add-field-label .mapp-add-photo-plus { width:28px; height:28px; background:#f7f8fa; border:0; border-radius:8px; font-size:20px; }
 .mapp-add-photos:has(.mapp-add-photo-tile) { margin-top:10px; }
 .mapp-add-photos .mapp-add-photo-tile { width:calc((100% - 27px)/4); height:auto; aspect-ratio:1; border:0; }
@@ -3108,24 +3111,30 @@ body.history-capture #prototype-qa { display: none; }
 .dc01-products [data-pm-add]:enabled {
   color:var(--primary);background:var(--primary-weak);border:1px solid var(--primary)
 }
-/* DC01 tag search keeps the same tap targets as selection changes. */
+/* DC01 태그 검색과 선택 완료 칩 */
 .mapp-tag-card [data-add-tag-menu]:not([hidden]) {
-  display:flex; flex-wrap:wrap; align-content:flex-start; gap:6px 8px; padding:8px;
-  overscroll-behavior:contain; overflow-anchor:none;
+  display:flex; flex-wrap:wrap; align-content:flex-start; gap:0 10px; padding:4px 12px;
+  top:calc(100% + 10px); left:-12px; right:-12px; max-height:212px; border:0;
+  border-radius:16px; box-shadow:0 2px 12px rgba(0,0,0,.08); overscroll-behavior:contain; overflow-anchor:none;
 }
-.mapp-tag-card [data-add-tag-pick] {
-  display:inline-flex; align-items:center; gap:6px; width:auto; max-width:100%;
-  min-height:44px; padding:6px 10px; overflow-wrap:anywhere; border:1px solid var(--line-strong);
-  border-radius:8px; color:var(--text); background:white;
+.mapp-tag-card button[data-add-tag-pick] {
+  display:inline-flex; align-items:center; width:auto; max-width:100%; min-height:44px;
+  padding:0; background:transparent;
 }
-.mapp-tag-card [data-add-tag-pick]::before {
-  content:""; flex:0 0 6px; height:10px; border:solid transparent; border-width:0 2px 2px 0;
-  transform:translateY(-1px) rotate(45deg);
+.mapp-tag-card .tag-chip, .mapp-tag-card [data-add-tag-pick] > span {
+  display:inline-flex; align-items:center; gap:3px; max-width:100%; min-width:0;
+  height:auto; min-height:28px; padding:4px 9px; border:1px solid #ddd; border-radius:8px;
+  background:#fff; color:#333; font:400 14px/18px Pretendard, "Apple SD Gothic Neo", sans-serif;
+  white-space:normal; overflow-wrap:anywhere;
 }
-.mapp-tag-card [data-add-tag-pick][aria-pressed="true"] {
-  border-color:var(--primary); background:var(--primary-weak); color:var(--primary);
+/* 체크와 간격으로 쓰는 17px을 미선택 시 좌우에 나눠 선택 전후의 줄 배치를 유지한다. */
+.mapp-tag-card [data-add-tag-pick][aria-pressed="false"] > span { padding-inline:17.5px; }
+.mapp-tag-card [data-add-tag-pick][aria-pressed="true"] > span::before {
+  content:""; flex:0 0 14px; height:14px; background:currentColor;
+  clip-path:polygon(9% 51%, 20% 40%, 40% 60%, 80% 20%, 91% 31%, 40% 82%);
 }
-.mapp-tag-card [data-add-tag-pick][aria-pressed="true"]::before { border-color:currentColor; }
+.mapp-tag-card .tag-chip [data-add-tag-remove] { flex:none; padding:6px 4px; margin:-6px -4px; opacity:1; }
+.mapp-tag-card .tag-chip [data-add-tag-remove] svg { width:14px; height:14px; }
 .dc01-products button:disabled, .mapp-tag-card button:disabled {opacity:.4}
 .dc01-products .mapp-add-field {margin-bottom:16px}
 .dc01-products [data-pm-category],.dc01-products [data-pm-name] {background:#f9f9f9;border:0}

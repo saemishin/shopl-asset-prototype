@@ -250,34 +250,10 @@
     return window.formatPurchasePriceInput(value);
   }
   const CLOSE_ICON_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-    CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
-    TAG_COLORS = [{
-      fg: "#3461c9",
-      bg: "#eaf1ff"
-    }, {
-      fg: "#6b3fd4",
-      bg: "#f1ecff"
-    }, {
-      fg: "#c23c56",
-      bg: "#fdecef"
-    }, {
-      fg: "#1f8f5f",
-      bg: "#e8f8f0"
-    }, {
-      fg: "#b5790a",
-      bg: "#fdf3e0"
-    }, {
-      fg: "#1f8fae",
-      bg: "#e6f6fa"
-    }];
+    CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
   function todayStr() {
     const p = n => String(n).padStart(2, "0");
     return `${TODAY.getFullYear()}-${p(TODAY.getMonth() + 1)}-${p(TODAY.getDate())}`;
-  }
-  function tagColor(name) {
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 997;
-    return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length];
   }
   function toast(msg) {
     const t = document.createElement("div");
@@ -538,12 +514,6 @@
       shown = value ? mode === "month" ? value.replace("-", ".") : window.fmtDate(value) : "선택";
     return `<div class="mapp-add-field"><label>${label}</label><button type="button" class="mapp-add-date${value ? " selected" : ""}" data-add-date="${key}" data-add-date-mode="${mode}"><span>${shown}</span>${CAL_ICON}</button></div>`;
   }
-  function addTagChipsHtml(labels) {
-    return labels.map(tag => {
-      const color = tagColor(tag);
-      return `<span class="tag-chip" style="background:${color.bg};border-color:${color.fg};color:${color.fg}">${esc(tag)}<button type="button" data-add-tag-remove="${esc(tag)}" aria-label="${esc(tag)} 태그 제거" style="color:${color.fg}">${CLOSE_ICON_SM}</button></span>`;
-    }).join("");
-  }
   function assetAddTagManageScreenHtml(draft) {
     return `<div class="mapp-add-category-popup"><div class="mapp-topbar mapp-add-category-head"><span class="mapp-topbar-title">태그 관리</span><button type="button" class="mapp-add-category-close" data-add-tag-manage-close aria-label="닫기">×</button></div>
       <div class="mapp-add-tag-manage-body"><div class="mapp-add-tag-create"><input type="text" data-add-tag-create placeholder="입력" maxlength="20"><button type="button" class="btn primary" data-add-tag-create-btn aria-label="태그 추가">✓</button></div><p class="field-err" data-add-tag-create-error hidden>동일한 명칭이 존재합니다.</p>
@@ -581,7 +551,7 @@
               <button type="button" data-add-tag-manage aria-label="태그 관리" title="태그 관리">${MappAssetForm.gear}</button>
               <div class="mapp-add-suggest" data-add-tag-menu hidden></div>
             </div>
-            <div class="tag-chips" data-add-tag-chips>${addTagChipsHtml(draft.labels)}</div>
+            <div class="tag-chips" data-add-tag-chips>${MappAssetForm.tagChipsHtml(draft.labels)}</div>
             <p class="hint mapp-add-tag-hint">최대 10개까지 선택할 수 있습니다.</p>
           </div>
           <fieldset class="asset-fixed-inputs">
@@ -2500,7 +2470,7 @@
         productInput.addEventListener("blur", () => setTimeout(() => {
           productMenu.hidden = !0;
         }, 120));
-        MappAssetForm.bindTagPicker(root, draft, addTagChipsHtml, updateAddValidity2);
+        MappAssetForm.bindTagPicker(root, draft, updateAddValidity2);
         const tagManage = root.querySelector("[data-add-tag-manage]");
         tagManage && (tagManage.onclick = () => {
           syncAddDraft2(), state.tagSaveCase = null, state.tagManageOriginals = [...(window.DATA.tags || [])], state.tagManageDraft = state.tagManageOriginals.map(tag => ({

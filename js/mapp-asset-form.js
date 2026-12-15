@@ -256,7 +256,19 @@ window.MappAssetForm = (() => {
       root.querySelector('[data-add-category-empty]').hidden = groups.some(group=>!group.hidden);
     };
   }
-  function bindTagPicker(root, draft, chipsHtml, validate) {
+  function tagChipsHtml(labels) {
+    const esc = window.AssetExtra.esc;
+    return labels.map(tag => `<span class="tag-chip">
+      <span>${esc(tag)}</span>
+      <button type="button" data-add-tag-remove="${esc(tag)}" aria-label="${esc(tag)} 태그 제거">
+        <svg aria-hidden="true" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="7" fill="#eee"/>
+          <path d="m4.5 4.5 5 5m0-5-5 5" stroke="#999" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </span>`).join('');
+  }
+  function bindTagPicker(root, draft, validate) {
     const input = root.querySelector('[data-add-tag-search]');
     if (!input) return;
     const wrap = input.closest('.mapp-add-tag-picker');
@@ -293,7 +305,7 @@ window.MappAssetForm = (() => {
       } else {
         return;
       }
-      chips.innerHTML = chipsHtml(draft.labels);
+      chips.innerHTML = tagChipsHtml(draft.labels);
       updateOptions();
       validate();
     }
@@ -308,7 +320,9 @@ window.MappAssetForm = (() => {
       for (const name of options) {
         const option = document.createElement('button');
         option.type = 'button';
-        option.textContent = name;
+        const label = document.createElement('span');
+        label.textContent = name;
+        option.appendChild(label);
         option.dataset.addTagPick = name;
         menu.appendChild(option);
       }
@@ -488,5 +502,5 @@ window.MappAssetForm = (() => {
       }}))}]});
   }
 
-  return {bindPhotoPicker,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
+  return {bindPhotoPicker,tagChipsHtml,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
 })();
