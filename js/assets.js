@@ -1017,7 +1017,7 @@
       } else if (params.get("qa") === "bulk-ai") {
         qaBulkInitialized = true;
         activeScreen = "bulk-register";
-        bulkRegister.method = "ai";
+        bulkRegister.method = window.ASSET_PHOTO_AI_ENABLED ? "ai" : "company";
       }
     }
     mountMemberQaPanel();
@@ -1766,7 +1766,7 @@
             <div class="bulk-method-list">
               <div class="bulk-method-row"><label><input type="radio" name="bulk-method" value="company" ${bulkRegister.method === "company" ? "checked" : ""}><span>우리 회사의 기존 양식 그대로 업로드할게요.</span></label><button type="button" class="help-icon bulk-method-help" aria-label="회사 양식 등록 방식 도움말" data-tip="업로드한 파일을 AI가 분석해 자산 등록에 필요한 정보를 자동으로 매칭합니다. 일치하지 않거나 누락된 정보가 있으면 추가 입력 또는 재업로드가 필요할 수 있습니다.">?</button></div>
               <div class="bulk-method-row"><label><input type="radio" name="bulk-method" value="template" ${bulkRegister.method === "template" ? "checked" : ""}><span>템플릿을 다운로드한 후, 형식에 맞게 입력하여 업로드할게요.</span></label><button type="button" class="help-icon bulk-method-help" aria-label="Shopl 양식 등록 방식 도움말" data-tip="템플릿에 맞춰 입력한 파일을 업로드하면 더 정확하고 빠르게 자산을 등록할 수 있습니다.">?</button></div>
-              <div class="bulk-method-row"><label><input type="radio" name="bulk-method" value="ai" ${bulkRegister.method === "ai" ? "checked" : ""}><span>AI로 자산 사진을 분석해 업로드할게요.</span></label><button type="button" class="help-icon bulk-method-help" aria-label="AI 사진 등록 방식 도움말" data-tip="자산 사진을 올리고 자산별로 묶으면 AI가 정보를 분석해 등록할 내용을 채웁니다. 결과를 확인하고 필요한 정보를 수정한 뒤 등록할 수 있습니다.">?</button></div>
+              ${window.ASSET_PHOTO_AI_ENABLED ? `<div class="bulk-method-row"><label><input type="radio" name="bulk-method" value="ai" ${bulkRegister.method === "ai" ? "checked" : ""}><span>AI로 자산 사진을 분석해 업로드할게요.</span></label><button type="button" class="help-icon bulk-method-help" aria-label="AI 사진 등록 방식 도움말" data-tip="자산 사진을 올리고 자산별로 묶으면 AI가 정보를 분석해 등록할 내용을 채웁니다. 결과를 확인하고 필요한 정보를 수정한 뒤 등록할 수 있습니다.">?</button></div>` : ""}
             </div>
           </div>
           ${bulkMethodPanelHtml()}
@@ -2620,7 +2620,11 @@
       ['default','파일 선택 전','Web14 · 3~5번',()=>bulk('default')],['file','파일 선택 완료','Web14 · 5번',()=>bulk('file')],
       ['memo-company','회사 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-company')],
       ['memo-template','Shopl 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-template')],
-      ['ai-photos','AI 사진 그룹·최초 분석 전','Web14 · 7번',()=>bulk('ai-photos')],['ai-result','AI 분석 결과 테이블','Web15 · 11·12번',()=>bulk('ai-result')],['ai-error','필수값 누락·오류 라인','Web15 · 12번',()=>bulk('ai-error')]
+      ...(window.ASSET_PHOTO_AI_ENABLED ? [
+        ['ai-photos','AI 사진 그룹·최초 분석 전','Web14 · 7번',()=>bulk('ai-photos')],
+        ['ai-result','AI 분석 결과 테이블','Web15 · 11·12번',()=>bulk('ai-result')],
+        ['ai-error','필수값 누락·오류 라인','Web15 · 12번',()=>bulk('ai-error')]
+      ] : [])
     ]});
   }
   window.AssetsScreen = {

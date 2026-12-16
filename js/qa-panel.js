@@ -37,7 +37,7 @@
     const samples=clone(D.templates);
     D.templates.splice(0,D.templates.length,...Array.from({length:45},(_,i)=>({...clone(samples[i%samples.length]),id:`QA-TPL-${i+1}`,name:`QA 자산 그룹 ${String(i+1).padStart(2,'0')}`})));
   }
-  const entries=[], groups=['화면 바로가기','권한','빈 상태','상한·많은 데이터','추가·AI 입력','연결·자산 그룹','설정·이력'];
+  const entries=[], groups=['화면 바로가기','권한','빈 상태','상한·많은 데이터',window.ASSET_PHOTO_AI_ENABLED ? '추가·AI 입력' : '자산 추가','연결·자산 그룹','설정·이력'];
   const add=(group,id,label,page,query={},open='')=>entries.push({group,id,label,page,query,open});
   if(mobile){
     add(0,'menu','메뉴',file);add(0,'assets','자산',file,{},'mobile-assets');
@@ -73,7 +73,7 @@
   add(4,'add-default','자산 추가','assets.html',{qa:'asset-add',scenario:'default'});
   add(4,'add-empty-category','분류 선택 후보 없음','assets.html',{qa:'asset-add',scenario:'empty-category'});
   add(4,'tag-duplicate','태그 수정 중복 오류','assets.html',{qa:'asset-add',scenario:'tag-duplicate'});
-  add(4,'bulk-ai','사진 AI 일괄 추가','assets.html',{qa:'bulk-ai'});
+  if (window.ASSET_PHOTO_AI_ENABLED) add(4,'bulk-ai','사진 AI 일괄 추가','assets.html',{qa:'bulk-ai'});
   add(4,'bulk-memo','엑셀 메모 501자 → 500자','assets.html',{screen:'bulk-register',qa:'bulk-excel',scenario:'memo-trim'});
   add(5,'links-default','연결된 자산·연결 검색',mobile?file:'asset-detail.html',{...(mobile?{qa:'access',scenario:'manage'}:{}),id:'A023'});
   add(5,'links-permissions','연결 자산 권한 혼합',mobile?file:'asset-detail.html',{qa:'review',scenario:'links-permissions',manage:'0',role:'leader',id:'A001'});

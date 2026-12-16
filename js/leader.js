@@ -530,7 +530,7 @@
       <div class="mapp-topbar mapp-add-topbar">
         <button type="button" class="mapp-back" data-mapp-back aria-label="뒤로">←</button>
         <span class="mapp-topbar-title">${draft.editingId ? "자산 수정" : "자산 추가"}</span>
-        ${draft.editingId ? "" : '<button type="button" class="mapp-add-ai-trigger" data-add-ai>AI로 입력</button>'}
+        ${!window.ASSET_PHOTO_AI_ENABLED || draft.editingId ? "" : '<button type="button" class="mapp-add-ai-trigger" data-add-ai>AI로 입력</button>'}
       </div>
       <div class="mapp-add-body">
         <div class="mapp-add-field"><label>분류 <span class="req">*</span></label>

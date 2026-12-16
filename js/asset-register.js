@@ -514,7 +514,7 @@
       <div class="modal scroll-body areg">
         <div class="areg-head">
           <h3>${opts.asset ? "자산 수정" : "자산 추가"}</h3>
-          ${opts.asset ? "" : '<button type="button" class="areg-ai-trigger" data-ai-input>AI로 입력</button>'}
+          ${!window.ASSET_PHOTO_AI_ENABLED || opts.asset ? "" : '<button type="button" class="areg-ai-trigger" data-ai-input>AI로 입력</button>'}
         </div>
         <div class="body">
           <div class="areg-col-left">

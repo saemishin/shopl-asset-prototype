@@ -908,6 +908,8 @@ window.isAssetGroupPositionSubset = function (target, viewTarget) {
     return fmt.position === "prefix" ? `${fmt.symbol}${n}` : `${n}${fmt.symbol}`;
   };
 })();
+// 단건 사진 분석과 일괄 추가 사진 AI의 진입점만 제어한다. 엑셀 열 매칭은 유지한다.
+window.ASSET_PHOTO_AI_ENABLED = false;
 window.ASSET_PHOTO_MAX_COUNT = 10;
 window.ASSET_TAG_MAX_COUNT = 10;
 window.ASSET_COMPANY_TAG_MAX_COUNT = 100;
