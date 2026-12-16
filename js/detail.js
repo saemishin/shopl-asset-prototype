@@ -295,10 +295,12 @@
     history.replaceState(history.state, "", url);
     render(simulatedReason);
   }
-  function showUnavailable(reason) {
+  function showUnavailable(reason, onRefresh) {
     if (document.querySelector("[data-confirm-unavailable]")) return;
-    historyObserver?.disconnect();
-    document.getElementById("content").replaceChildren();
+    if (!onRefresh) {
+      historyObserver?.disconnect();
+      document.getElementById("content").replaceChildren();
+    }
     const deleted = reason === "deleted";
     const back = document.createElement("div");
     back.className = "modal-back";
@@ -316,6 +318,7 @@
       }
     });
     confirm.onclick = () => {
+      if (onRefresh) { back.remove(); onRefresh(); return; }
       if (currentId()) sessionStorage.setItem("asset-unavailable-return", currentId());
       returnToOverview();
     };
@@ -886,9 +889,8 @@
     draw();
   }
   // The first step owns selection; the final confirmation never repeats asset details.
-  function linkedAssetChoice(a, kind) {
+  function moveAssetChoice(a) {
     const hasLinks = !!window.AssetLinks.count(a.id), plan = window.AssetLinks.togetherPlan(a);
-    const verb = kind === "reassign" ? "이동" : "반납";
     let mode = "all";
     const rows = list => list.map(b => `<div class="link-row static"><div class="link-row-main"><span class="link-row-name">${window.AssetExtra.esc(b.product)}</span><span class="link-row-no">${window.AssetExtra.esc(b.assetNo)}</span></div><span class="badge ${STATUS_LABEL[b.status][1]}">${STATUS_LABEL[b.status][0]}</span></div>`).join("");
     const html = () => hasLinks ? `<div class="field" data-linked-choice><label>연결 자산 처리</label><label class="radio-row"><input type="radio" name="tg-mode" value="all"${mode === "all" ? " checked" : ""}><span>연결된 자산과 함께</span></label><label class="radio-row"><input type="radio" name="tg-mode" value="one"${mode === "one" ? " checked" : ""}><span>이 자산만</span></label><div data-tg-body style="margin-top:10px"></div></div>` : "";
@@ -898,32 +900,234 @@
       const draw = () => {
         const cutCount = plan.cutVisible.length + plan.cutHidden, others = plan.move.filter(b => b.id !== a.id);
         area.querySelector("[data-tg-body]").innerHTML = mode === "all" ? `
-          ${others.length ? `<div class="tg-sec"><div class="tg-sec-head">함께 ${verb}될 자산 <b>${others.length}</b>건</div><div class="link-list">${rows(others)}</div></div>` : ""}${kind === "return" ? '<p class="muted" style="margin-top:6px">반납 시 연결은 모두 해제됩니다.</p>' : ""}
-          ${cutCount ? `<div class="tg-sec"><div class="tg-sec-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="muted">${kind === "return" ? "반납 시 연결은 모두 해제됩니다." : "이 자산에 연결된 자산들은 해제됩니다."}</p>`;
+          ${others.length ? `<div class="tg-sec"><div class="tg-sec-head">함께 이동될 자산 <b>${others.length}</b>건</div><div class="link-list">${rows(others)}</div></div>` : ""}
+          ${cutCount ? `<div class="tg-sec"><div class="tg-sec-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="muted">이 자산에 연결된 자산들은 해제됩니다.</p>`;
       };
       area.querySelectorAll('[name="tg-mode"]').forEach(r => r.onchange = () => { mode = r.value; draw(); });
       draw();
     };
     return { html, wire, plan, get mode() { return mode; }, valid: () => !hasLinks || mode !== "all" || window.AssetLinks.togetherPlan(a).signature === plan.signature };
   }
-  function returnAssignment(a, idx, after = render) {
-    const old = a.assignments[idx], choice = linkedAssetChoice(a, "return"), back = document.createElement("div");
-    back.className = "modal-back";
-    back.innerHTML = `<div class="modal scroll-body" style="width:460px"><h3>반납</h3><div class="body">${assetAssignmentSummaryHtml(a, old)}<div class="ra-current"><div class="perm-info-note">${INFO_ICON}<span>현재 배정을 종료합니다.</span></div></div>${choice.html()}</div><div class="foot"><button class="btn" data-close>취소</button><button class="btn primary" data-save>저장</button></div></div>`;
-    document.body.appendChild(back); choice.wire(back);
-    back.querySelector("[data-close]").onclick = () => back.remove();
-    back.querySelector("[data-save]").onclick = () => confirmModal("반납하시겠습니까?", () => {
-      if (!canCommit(a, "state", () => back.remove())) return;
-      if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
-      const returnOne = (x, note) => {
-        const rec = x.assignments[0];
-        x.assignments = []; x.status === "assigned" && (x.status = "stock");
-        logActivity(x, { script: "배정 관리: 반납" + (note || ""), ...(x !== a ? {originAssetId:a.id} : {}), target: rec, before: window.fmtDate(rec.since), after: "" });
-      };
-      (choice.mode === "all" ? choice.plan.move : [a]).forEach(x => returnOne(x, x === a ? "" : ` (${a.product} · ${a.assetNo}과 함께)`));
-      back.remove(); pruneLinks("반납"); toast("반납되었습니다."); after();
+  // 공통12. 열린 시점의 배정 기록과 연결을 보관한다. 개별 자산의 배열은 확인 전에 수정하지 않는다.
+  function returnScope(a, together) {
+    const links = window.AssetLinks;
+    const plan = together ? links.togetherPlan(a) : { move: [a], cutVisible: [], cutHidden: 0 };
+    const assigned = plan.move.map(asset => ({
+      id: asset.id, asset, record: asset.assignments?.[0], target: links.targetKey(asset),
+      date: asset.assignments?.[0]?.since, status: asset.status
+    }));
+    // 처리할 자산에 닿은 연결만 끊는다. 제외 자산끼리의 연결은 그대로 둔다.
+    const ids = new Set(plan.move.map(asset => asset.id));
+    const edges = window.DATA.links.filter(([x,y]) => ids.has(x) || ids.has(y));
+    const signature = JSON.stringify([
+      edges.map(pair => [...pair].sort()).sort(),
+      plan.cutVisible.map(asset => asset.id), plan.cutHidden
+    ]);
+    return { assigned, edges, signature, plan };
+  }
+
+  function sameReturnScope(initial, current) {
+    if (initial.signature !== current.signature || initial.assigned.length !== current.assigned.length) return false;
+    const previous = new Map(initial.assigned.map(item => [item.id, item]));
+    const target = current.assigned[0].target;
+    return !!target && current.assigned.every(({asset, record, target: key, date, status}) => {
+      const saved = previous.get(asset.id);
+      return saved && saved.asset === asset && findAsset(asset.id) === asset &&
+        window.AssetAccess.canState(asset) && key === target && saved.target === key &&
+        asset.assignments?.length === 1 && record && (record.employee || record.worksite) && saved.record === record &&
+        date && saved.date === date && saved.status === status;
     });
   }
+
+  function applyReturn(scope, origin) {
+    // 이력이 모두 준비된 뒤에만 배정·상태·이력·연결을 한 번에 교체한다.
+    const drafts = new Map();
+    function draft(asset) {
+      if (!drafts.has(asset)) drafts.set(asset, { ...asset, _activityLog: [...(asset._activityLog || activityOf(asset))] });
+      return drafts.get(asset);
+    }
+    for (const {asset, record} of scope.assigned) {
+      const next = draft(asset);
+      next.assignments = [];
+      if (next.status === "assigned") next.status = "stock";
+      logActivity(next, {
+        script: "배정 관리: 반납" + (asset === origin ? "" : ` (${origin.product} · ${origin.assetNo}과 함께)`),
+        ...(asset === origin ? {} : { originAssetId: origin.id }),
+        target: { ...record }, before: window.fmtDate(record.since), after: ""
+      });
+    }
+    const remove = new Set(scope.edges);
+    for (const [left, right] of remove) {
+      const x = findAsset(left), y = findAsset(right);
+      if (!x || !y) throw new Error("연결된 자산을 찾을 수 없습니다.");
+      for (const [asset, partner] of [[x,y],[y,x]]) {
+        logActivity(draft(asset), { script: "자산 연결: 연결 해제(반납)", relatedAssetId: partner.id, before: linkLabel(partner), after: "" });
+      }
+    }
+    const links = window.DATA.links;
+    const keep = links.filter(pair => !remove.has(pair));
+    for (const [asset, next] of drafts) {
+      asset._activityLog = next._activityLog;
+      asset.status = next.status;
+      asset.assignments = next.assignments;
+    }
+    links.splice(0, links.length, ...keep);
+  }
+
+  function returnChoiceHtml(plan) {
+    const others = plan.move.slice(1);
+    const excluded = plan.cutVisible.length + plan.cutHidden;
+    if (!others.length && !excluded) return "";
+    const rows = list => list.map(asset => `<div class="link-row static">
+      ${linkThumb(asset)}
+      <div class="link-row-main"><span class="link-row-name">${window.AssetExtra.esc(asset.product)}</span>
+      <span class="link-row-no">${window.AssetExtra.esc(asset.assetNo)}</span></div>
+      <span class="badge ${STATUS_LABEL[asset.status][1]}">${STATUS_LABEL[asset.status][0]}</span></div>`).join("");
+    return `<section data-linked-choice>
+      <fieldset><legend>연결 자산 처리</legend>
+        <div class="return-options">
+          <label><input type="radio" name="tg-mode" value="all" checked><span>연결된 자산과 함께</span></label>
+          <label><input type="radio" name="tg-mode" value="one"><span>이 자산만</span></label>
+        </div>
+      </fieldset>
+      <div data-tg-body>
+        ${others.length ? `<section class="tg-sec">
+          <h4>함께 반납할 자산 <b>${window.formatAssetCount(others.length)}</b></h4>
+          <div class="link-list">${rows(others)}</div></section>` : ""}
+        ${excluded ? `<section class="tg-sec" data-return-excluded>
+          <h4>연결이 끊어질 자산 <b>${window.formatAssetCount(excluded)}</b></h4>
+          <p>배정 및 상태 관리 권한이 없습니다.</p>
+          <div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></section>` : ""}
+      </div>
+    </section><div class="return-warning"><p>반납 시 연결은 모두 해제됩니다.</p></div>`;
+  }
+
+
+  function returnAssignment(a, idx, after = render) {
+    const trigger = document.activeElement;
+    const getReason = asset => {
+      if (isDetailPage) return unavailableReason(asset);
+      if (!asset || asset.deleted_at) return "deleted";
+      if (window.AssetAccess.canView(asset)) return null;
+      // Web27 본인 배정은 계속 조회할 수 있다. 반납 권한은 별도로 확인한다.
+      if (location.pathname.endsWith("member-detail.html")) {
+        const params = new URLSearchParams(location.search);
+        const me = params.get("me") || "김민수";
+        if ((params.get("name") || "김민수") === me && asset.assignments?.some(r => r.employee === me)) return null;
+      }
+      return "view";
+    };
+    const unavailable = reason => showUnavailable(reason, isDetailPage ? null : after);
+    const stale = () => {
+      toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+      after();
+    };
+    const current = findAsset(a.id);
+    const reason = getReason(current);
+    if (reason) return unavailable(reason);
+    if (a !== current || !a.assignments?.[idx] || !window.AssetAccess.canState(a)) return stale();
+
+    const all = returnScope(a, true), one = returnScope(a, false);
+    const back = document.createElement("div");
+    back.className = "modal-back asset-return";
+    back.innerHTML = `<div class="modal scroll-body" role="dialog" aria-modal="true" aria-labelledby="return-title">
+      <h3 id="return-title">반납</h3>
+      <div class="body">
+        <div class="return-intro">
+          <div class="perm-info-note">${INFO_ICON}<span>현재 배정을 종료합니다.</span></div>
+          ${assetAssignmentSummaryHtml(a, a.assignments[idx])}
+        </div>
+        ${returnChoiceHtml(all.plan)}
+      </div>
+      <div class="foot"><button type="button" class="btn" data-close>취소</button><button type="button" class="btn primary" data-save>저장</button></div>
+    </div>`;
+    const list = back.querySelector("[data-tg-body]");
+    const save = back.querySelector("[data-save]");
+    const cancel = back.querySelector("[data-close]");
+    const single = () => !!back.querySelector('[name="tg-mode"][value="one"]:checked');
+    back.querySelectorAll('[name="tg-mode"]').forEach(radio => radio.onchange = () => { list.hidden = single(); });
+    back.onkeydown = event => {
+      if (event.key !== "Tab") return;
+      const first = back.querySelector('[name="tg-mode"]:checked') || cancel;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); save.focus();
+      } else if (!event.shiftKey && document.activeElement === save) {
+        event.preventDefault(); first.focus();
+      }
+    };
+    cancel.onclick = () => {
+      if (back.inert) return;
+      back.remove();
+      if (trigger?.isConnected) trigger.focus({preventScroll:true});
+    };
+    save.onclick = () => {
+      if (back.inert || !back.isConnected) return;
+      const together = !single(), initial = together ? all : one;
+      back.inert = true;
+      const cb = document.createElement("div");
+      cb.className = "modal-back asset-return-confirm";
+      cb.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="return-confirm-title">
+        <h3 id="return-confirm-title">반납하시겠습니까?</h3>
+        <div class="foot"><button type="button" class="btn" data-cclose>취소</button><button type="button" class="btn primary" data-cok>확인</button></div>
+      </div>`;
+      const stay = cb.querySelector("[data-cclose]"), ok = cb.querySelector("[data-cok]");
+      const resume = () => {
+        cb.remove();
+        back.inert = false;
+        save.focus({preventScroll:true});
+      };
+      const finish = () => { cb.remove(); back.remove(); };
+      let example = "";
+      stay.onclick = resume;
+      cb.onkeydown = event => {
+        if (event.key !== "Tab") return;
+        event.preventDefault();
+        (document.activeElement === stay ? ok : stay).focus();
+      };
+      ok.onclick = async () => {
+        if (ok.disabled || !cb.isConnected) return;
+        ok.disabled = stay.disabled = true;
+        const outcome = example;
+        await new Promise(resolve => setTimeout(resolve, 120));
+        if (!cb.isConnected || !back.isConnected) return;
+        const latest = findAsset(a.id);
+        const reason = getReason(latest) || (["deleted", "view"].includes(outcome) ? outcome : null);
+        if (reason) { finish(); unavailable(reason); return; }
+        try {
+          const now = returnScope(latest, together);
+          if (outcome === "changed" || !sameReturnScope(initial, now)) {
+            finish(); stale(); return;
+          }
+          if (outcome === "error") throw new Error("반납 실패 예시");
+          applyReturn(now, latest);
+        } catch (error) {
+          if (outcome !== "error") console.error(error);
+          resume();
+          toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.", true);
+          return;
+        }
+        finish();
+        toast("반납되었습니다.");
+        after();
+      };
+      document.body.appendChild(cb);
+      window.DashboardCases?.attach(cb, {
+        title:"반납 확인", reference:"Web 공통12 · 2번",
+        summary:"결과를 선택하고 [확인]을 누르세요. 시스템 오류는 한 번만 발생합니다.",
+        cases:[
+          ["return-success","반납 성공","Web 공통12 · Case 2-2-1",()=>{example="";}],
+          ["return-changed","배정·권한·연결 변경","Web 공통12 · Case 2-2-2",()=>{example="changed";}],
+          ["return-error","시스템 오류 후 재시도","Web 공통12 · Case 2-2-3",()=>{example="error";}],
+          ["return-deleted","자산 삭제","Web 공통05 · Case 1-1",()=>{example="deleted";}],
+          ["return-view","조회 권한 상실","Web 공통05 · Case 1-2",()=>{example="view";}]
+        ]
+      });
+      stay.focus({preventScroll:true});
+    };
+    document.body.appendChild(back);
+    (back.querySelector('[name="tg-mode"]:checked') || cancel).focus({preventScroll:true});
+  }
+
   function openAssignAddModal(a) {
     let picked = null;
     const draftTarget = {
@@ -1034,7 +1238,7 @@
     };
   }
   function openReassignModal(a, idx, after = render) {
-    const old = a.assignments[idx], choice = linkedAssetChoice(a, "reassign");
+    const old = a.assignments[idx], choice = moveAssetChoice(a);
     let picked = null;
     const draftTarget = {
       employee: null,
@@ -1421,10 +1625,10 @@
   }
   window.AssetRowActions = {
     open(kind,a,after) {
+      if(kind==='return' && a)return returnAssignment(a,0,after);
       const canManage=canManageAssets(), canState=window.AssetAccess.canState(a);
-      if(!a || a.deleted_at || (['move','return'].includes(kind) ? !canState || !(a.assignments||[]).length : !canManage)) { toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after?.(); return; }
+      if(!a || a.deleted_at || (kind==='move' ? !canState || !(a.assignments||[]).length : !canManage)) { toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after?.(); return; }
       if(kind==='move')openReassignModal(a,0,after);
-      if(kind==='return')returnAssignment(a,0,after);
       if(kind==='dispose' && a.status!=='disposed')openDisposeModal(a,after);
       if(kind==='delete')openDeleteAssetModal(a,after);
     }
@@ -1436,7 +1640,7 @@
     const axes={permission:null,status:null,links:null,photos:null,memo:null,extra:null,history:null};
     const apply=next=>{
       if(next==='default')Object.keys(axes).forEach(k=>axes[k]=null);
-      else{const axis=next.startsWith('status:')?'status':['manage','view','info','state','both','private'].includes(next)?'permission':next.startsWith('links-')||['retired','inactive'].includes(next)?'links':next.startsWith('photos-')?'photos':next.startsWith('history-')?'history':next.startsWith('extra-')?'extra':'memo';axes[axis]=next;if(['links-mixed','history-counterpart'].includes(next))axes.permission='state';if(['retired','inactive','links-mixed','links-many'].includes(next))axes.status='status:assigned';if(['status:stock','status:disposed'].includes(next))axes.links='links-none';}
+      else{const axis=next.startsWith('status:')?'status':['manage','view','info','state','both','private'].includes(next)?'permission':next.startsWith('links-')||['retired','inactive'].includes(next)?'links':next.startsWith('photos-')?'photos':next.startsWith('history-')?'history':next.startsWith('extra-')?'extra':'memo';axes[axis]=next;if(['links-return','links-mixed','links-excluded','history-counterpart'].includes(next))axes.permission='state';if(['retired','inactive','links-return','links-mixed','links-excluded','links-many'].includes(next))axes.status='status:assigned';if(['status:stock','status:disposed'].includes(next))axes.links='links-none';}
       C.restore();const a=current();if(!a)return;
       if(next.startsWith('history-'))detailTab='history';
       for(const key of Object.values(axes).filter(Boolean)){
@@ -1447,14 +1651,19 @@
       if(key==='memo-none')a.note='';
       if(key==='extra-none')D.categories.find(c=>c.group===a.group&&c.sub===a.sub).extraEnabled=[];
       if(key==='links-none')D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));
-      if(['links-mixed','links-many','retired','inactive'].includes(key)){
+      if(['links-return','links-mixed','links-excluded','links-many','retired','inactive'].includes(key)){
         a.status='assigned';a.assignments=[{employee:key==='inactive'?null:'김민수',worksite:key==='inactive'?'강남점':null,since:'2026-09-01'}];
         D.links.splice(0,D.links.length,...D.links.filter(p=>!p.includes(a.id)));
         const n=key==='links-many'?50:3;
         // Access is selected independently above; linked fixtures preserve it.
-        for(let i=0;i<n;i++){
+        for(let i=key==='links-excluded'?1:0;i<n;i++){
           const b=C.clone(a);b.id='DESIGN-LINK-'+i;b.assetNo='DESIGN-LINK-'+String(i+1).padStart(3,'0');b.product=['함께 처리할 자산','배정 및 상태 관리 불가 자산','조회 불가 자산'][i%3];b._activityLog=[];
-          if(key==='links-mixed'&&i>0){b.sub='디자인 권한 '+i;D.categories.push({...C.clone(D.categories.find(c=>c.group===a.group&&c.sub===a.sub)),sub:b.sub,view:i===2?'관리자만':'회사의 모든 구성원',assign:'관리자만',edit:'관리자만'});}
+          if(key==='links-return'){
+            b.product=['그램 16 (2024)','모니터 27인치','휴대용 키보드'][i];
+            b.status=['assigned','repair','lost'][i];
+            b._photos=[];b.photos=[];b.photo=null;
+          }
+          if(['links-mixed','links-excluded'].includes(key)&&i>0){b.sub='디자인 권한 '+i;D.categories.push({...C.clone(D.categories.find(c=>c.group===a.group&&c.sub===a.sub)),sub:b.sub,view:i===2?'관리자만':'회사의 모든 구성원',assign:'관리자만',edit:'관리자만'});}
           assets.push(b);D.links.push([a.id,b.id]);
         }
         if(key==='retired')D.targetStatuses.employee['김민수']='retired';
@@ -1501,7 +1710,7 @@
       else toast("이전·다음 자산이 있는 목록에서 확인해주세요.");
     }
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-mixed','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-return','links-mixed','links-excluded','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
       ['detail-deleted','상세 진입 · 삭제·미존재','Web 공통05 · Case 1-1',()=>render('deleted')],
       ['detail-view-lost','상세 진입 · 조회 권한 상실','Web 공통05 · Case 1-2',()=>render('view')],
       ['move-deleted','이전·다음 이동 · 자산 삭제','Web08 · Case 2-5 / 공통05 · Case 1-1',()=>demoMove('deleted')],
@@ -1509,7 +1718,7 @@
       make('default','현재 자산 기본 상태','Web08 · 도입부'),...Object.entries(STATUS_LABEL).map(([s,l])=>make('status:'+s,l[0]+' 상태','Web08 · 4번')),
       ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
-      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
+      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-return','반납 · 배정 중·수리/점검 중·분실 함께 처리','Web 공통12 · 1-3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-excluded','반납 · 연결이 끊어질 자산만 있음','Web 공통12 · Case 1-4-1'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
       make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 함께 이동·반납 및 연결·해제','Web12 · Case 2-1-2·2-1-6')
     ]});
   }

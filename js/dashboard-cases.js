@@ -135,8 +135,8 @@
       add('assignment-date-invalid','배정일 오류','배정일',()=>input(root,sel,'20260230'));
     }
     if(root.querySelector('[name="tg-mode"]')){
-      add('together-all','연결된 자산과 함께','1번',()=>click(root,'[name="tg-mode"][value="all"]'));
-      add('together-one','이 자산만','1번',()=>click(root,'[name="tg-mode"][value="one"]'));
+      add('together-all','연결된 자산과 함께',info.title==='반납'?'Web 공통12 · Case 1-2-1':'1번',()=>click(root,'[name="tg-mode"][value="all"]'));
+      add('together-one','이 자산만',info.title==='반납'?'Web 공통12 · Case 1-2-2':'1번',()=>click(root,'[name="tg-mode"][value="one"]'));
     }
     if(root.querySelector('[data-f-name]')){
       add('private-off','비공개 설정 없음',info.reference==='Web22'?'6번':'7번',()=>checked(root,'[data-private-field]','none'));

@@ -1,0 +1,78 @@
+/* Web 공통12 · 자산 상세와 구성원·근무지의 행 메뉴에서 같은 반납 화면을 연다. */
+.asset-return-confirm { z-index:340; }
+:is(.asset-return, .asset-return-confirm) > .modal {
+  width:500px; max-width:100%; max-height:calc(100dvh - 48px);
+  border-radius:8px; box-shadow:0 8px 16px rgb(0 0 0 / 12%);
+  color:#333; letter-spacing:0;
+}
+.asset-return-confirm > .modal { width:400px; }
+:is(.asset-return, .asset-return-confirm) > .modal > h3 {
+  flex:none; border:0; margin:0; padding:20px 24px;
+  font-size:18px; font-weight:700; line-height:24px;
+}
+.asset-return-confirm > .modal > h3 { padding:24px; min-height:112px; }
+.asset-return > .modal > .body { padding:0; }
+.asset-return .return-intro { padding:0 24px 40px; }
+.asset-return .return-intro:has(+ [data-linked-choice]) { padding:10px 24px 20px; }
+.asset-return .perm-info-note {
+  align-items:center; margin:0 0 8px; padding:12px; gap:6px; border-radius:8px;
+  color:#333; background:#f4f4f4; font-weight:500; line-height:20px;
+}
+.asset-return .asset-assignment-summary { border:1px solid #eaeaea; border-radius:8px; margin:0; background:#fff; }
+.asset-return .aa-asset-summary { padding:8px 12px; gap:8px; }
+.asset-return .asset-assignment-current {
+  display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:0;
+  margin:0; padding:6px 12px; border-color:#eaeaea;
+}
+.asset-return .acard-id { gap:8px; padding-right:6px; }
+.asset-return .acard-avatar, .asset-return .thumb { width:32px; height:32px; }
+.asset-return .thumb { border-radius:4px; }
+.asset-return .thumb svg { width:17px; height:17px; }
+.asset-return .aa-asset-summary-main, .asset-return .link-row-main { gap:2px; overflow-wrap:anywhere; }
+.asset-return :is(.aa-asset-summary-main strong, .acard-name, .acard-date b, .link-row-name) {
+  color:#333; font-size:13px; font-weight:500; line-height:18px; white-space:normal;
+}
+.asset-return :is(.aa-asset-summary-main span, .acard-sub, .acard-date, .link-row-no) {
+  font-size:12px; line-height:16px; color:#999;
+}
+.asset-return .acard-date { border-left:1px solid #eaeaea; padding-left:6px; }
+.asset-return .acard-date b { display:block; margin-top:2px; }
+.asset-return [data-linked-choice] { padding:10px 24px 20px; border-top:1px solid #f4f4f4; }
+.asset-return fieldset { border:0; margin:0; padding:0; min-width:0; }
+.asset-return legend { padding:0; line-height:40px; font-size:14px; font-weight:700; }
+.asset-return .return-options { display:flex; background:#f4f4f4; padding:4px; border-radius:8px; }
+.asset-return .return-options label { position:relative; flex:1; text-align:center; }
+.asset-return .return-options input { position:absolute; inset:0; margin:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+.asset-return .return-options span { display:block; line-height:32px; border-radius:4px; color:#777; font-size:12px; }
+.asset-return .return-options input:checked + span { background:white; color:#333; font-weight:600; }
+.asset-return .return-options input:focus-visible + span { outline:2px solid #3299fe; }
+.asset-return [data-tg-body] { margin-top:8px; }
+.asset-return [data-tg-body][hidden] { display:none; }
+.asset-return .tg-sec { margin:0; }
+.asset-return .tg-sec + .tg-sec { margin-top:20px; }
+.asset-return .tg-sec :is(h4,p) { margin:0 0 12px; color:#777; font-size:12px; font-weight:500; line-height:16px; }
+.asset-return .tg-sec h4 { display:flex; gap:4px; }
+.asset-return .link-list { gap:8px; }
+.asset-return .link-row { padding:12px; border-color:#eaeaea; }
+.asset-return .link-row .badge { flex:none; border-radius:4px; font-size:10px; line-height:16px; height:16px; padding:0 4px; }
+.asset-return .badge.assigned { color:#3299fe; background:#eaf5ff; }
+.asset-return .badge.repair { color:#ec9900; background:#fff7dd; }
+.asset-return .badge.lost { color:#f66; background:#f9ebeb; }
+.asset-return .link-unavailable-card { background:#f8f8f8; }
+.asset-return .link-unavailable-icon { background:#fff; border:1px solid #eaeaea; color:#555; }
+.asset-return .return-warning { border-top:1px solid #f4f4f4; padding:10px 24px 60px; }
+.asset-return .return-warning p {
+  margin:0; padding:12px 12px 12px 38px; line-height:20px; font-size:13px; font-weight:500;
+  background:#fff7dd url("../images/asset-exit-warning.svg") no-repeat 12px center; border-radius:8px;
+}
+:is(.asset-return, .asset-return-confirm) > .modal > .foot {
+  flex:none; padding:15px 24px 16px; gap:12px; border-top:1px solid #ddd;
+}
+:is(.asset-return, .asset-return-confirm) > .modal > .foot .btn {
+  justify-content:center; min-width:72px; height:40px; padding:0 12px; border:1px solid #dce3ee;
+  border-radius:6px; background:#f1f4f6; color:#333; font-size:14px; line-height:18px; font-weight:500;
+}
+:is(.asset-return, .asset-return-confirm) > .modal > .foot .btn.primary {
+  background:#3299fe; border-color:#2d89e4; color:white;
+}
+:is(.asset-return, .asset-return-confirm) .foot .btn:enabled:hover { filter:brightness(.96); }
