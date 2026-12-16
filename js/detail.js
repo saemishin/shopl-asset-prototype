@@ -60,9 +60,16 @@
     if (worksiteVisual === "photo" && Object.hasOwn(WS_PHOTO, x.worksite)) {
       worksiteIcon = `<img class="acard-avatar" src="${window.AssetExtra.esc(WS_PHOTO[x.worksite])}" alt="">`;
     }
-    return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
-        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${window.TargetPicker.getMember(x.employeeId)?.team || EMP_GROUP[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${worksiteIcon}
-      <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
+    const esc = window.AssetExtra.esc;
+    const active = assignmentTargetActive(x);
+    if (x.employee) {
+      const label = active ? x.employee : "[퇴사] " + window.assetHistoryMaskedName(x.employee);
+      const team = window.TargetPicker.getMember(x.employeeId)?.team || EMP_GROUP[x.employee] || "—";
+      return `<span class="acard-avatar" aria-hidden="true" style="background:${active ? avatarColor(x.employee) : "#999"}">${esc(x.employee[0])}</span>
+        <div><div class="acard-name">${esc(label)}</div><div class="acard-sub">${esc(team)}</div></div>`;
+    }
+    const code = x.worksiteCode ?? WS_CODE[x.worksite];
+    return `${worksiteIcon}<div><div class="acard-name">${active ? "" : "[비활성] "}${esc(x.worksite)}</div><div class="acard-sub">${esc(code || "—")}</div></div>`;
   }
   const photosOf = window.assetPhotos;
   function tsNow() {
@@ -712,15 +719,16 @@
   }
   function assignmentTargetActive(r) {
     const type = r.employee ? "employee" : "worksite", name = r.employee || r.worksite;
-    return !["retired", "resigned", "inactive"].includes(window.DATA.targetStatuses?.[type]?.[name]);
+    const statuses = window.DATA.targetStatuses?.[type] || {};
+    const id = r.employee ? window.TargetPicker.idFor(name, r.employeeId) : window.TargetPicker.worksiteIdFor(name, r.worksiteId);
+    return !["retired", "resigned", "inactive"].includes(statuses[id] ?? statuses[name]);
   }
   // 자산 연결·이동·반납에서 같은 읽기 전용 현재 자산/배정 카드를 사용한다.
   function assetAssignmentSummaryHtml(a, r = a.assignments[0], worksiteVisual = "icon") {
-    const inactive = !assignmentTargetActive(r);
     return `<div class="asset-assignment-summary" data-current-asset-assignment>
       ${assetSummaryHtml(a)}
       <div class="asset-assignment-current">
-        <div class="acard-id">${assignIdentity(r, worksiteVisual)}${inactive ? `<span class="badge">${r.employee ? "퇴사" : "비활성"}</span>` : ""}</div>
+        <div class="acard-id">${assignIdentity(r, worksiteVisual)}</div>
         <span class="acard-date">배정일 <b>${window.fmtDate(r.since)}</b></span>
       </div>
     </div>`;
@@ -889,34 +897,15 @@
     draw();
   }
   // The first step owns selection; the final confirmation never repeats asset details.
-  function moveAssetChoice(a) {
-    const hasLinks = !!window.AssetLinks.count(a.id), plan = window.AssetLinks.togetherPlan(a);
-    let mode = "all";
-    const rows = list => list.map(b => `<div class="link-row static"><div class="link-row-main"><span class="link-row-name">${window.AssetExtra.esc(b.product)}</span><span class="link-row-no">${window.AssetExtra.esc(b.assetNo)}</span></div><span class="badge ${STATUS_LABEL[b.status][1]}">${STATUS_LABEL[b.status][0]}</span></div>`).join("");
-    const html = () => hasLinks ? `<div class="field" data-linked-choice><label>연결 자산 처리</label><label class="radio-row"><input type="radio" name="tg-mode" value="all"${mode === "all" ? " checked" : ""}><span>연결된 자산과 함께</span></label><label class="radio-row"><input type="radio" name="tg-mode" value="one"${mode === "one" ? " checked" : ""}><span>이 자산만</span></label><div data-tg-body style="margin-top:10px"></div></div>` : "";
-    const wire = root => {
-      const area = root.querySelector("[data-linked-choice]");
-      if (!area) return;
-      const draw = () => {
-        const cutCount = plan.cutVisible.length + plan.cutHidden, others = plan.move.filter(b => b.id !== a.id);
-        area.querySelector("[data-tg-body]").innerHTML = mode === "all" ? `
-          ${others.length ? `<div class="tg-sec"><div class="tg-sec-head">함께 이동될 자산 <b>${others.length}</b>건</div><div class="link-list">${rows(others)}</div></div>` : ""}
-          ${cutCount ? `<div class="tg-sec"><div class="tg-sec-head">연결이 끊어질 자산 <b>${cutCount}</b>건</div><p class="tg-permission-note">배정 및 상태 관리 권한이 없습니다.</p><div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></div>` : ""}` : `<p class="muted">이 자산에 연결된 자산들은 해제됩니다.</p>`;
-      };
-      area.querySelectorAll('[name="tg-mode"]').forEach(r => r.onchange = () => { mode = r.value; draw(); });
-      draw();
-    };
-    return { html, wire, plan, get mode() { return mode; }, valid: () => !hasLinks || mode !== "all" || window.AssetLinks.togetherPlan(a).signature === plan.signature };
-  }
-  // 공통12. 열린 시점의 배정 기록과 연결을 보관한다. 개별 자산의 배열은 확인 전에 수정하지 않는다.
-  function returnScope(a, together) {
+  // 공통12·13. 열린 시점의 배정 기록과 연결을 보관한다. 개별 자산의 배열은 확인 전에 수정하지 않는다.
+  function assignmentScope(a, together) {
     const links = window.AssetLinks;
     const plan = together ? links.togetherPlan(a) : { move: [a], cutVisible: [], cutHidden: 0 };
     const assigned = plan.move.map(asset => ({
       id: asset.id, asset, record: asset.assignments?.[0], target: links.targetKey(asset),
-      date: asset.assignments?.[0]?.since, status: asset.status
+      recordId: asset.assignments?.[0]?.id, date: asset.assignments?.[0]?.since, status: asset.status
     }));
-    // 처리할 자산에 닿은 연결만 끊는다. 제외 자산끼리의 연결은 그대로 둔다.
+    // 처리할 자산에 닿은 연결만 검증한다. 제외 자산 뒤에 이어지는 다른 연결은 보존한다.
     const ids = new Set(plan.move.map(asset => asset.id));
     const edges = window.DATA.links.filter(([x,y]) => ids.has(x) || ids.has(y));
     const signature = JSON.stringify([
@@ -926,7 +915,7 @@
     return { assigned, edges, signature, plan };
   }
 
-  function sameReturnScope(initial, current) {
+  function sameAssignmentScope(initial, current) {
     if (initial.signature !== current.signature || initial.assigned.length !== current.assigned.length) return false;
     const previous = new Map(initial.assigned.map(item => [item.id, item]));
     const target = current.assigned[0].target;
@@ -934,19 +923,22 @@
       const saved = previous.get(asset.id);
       return saved && saved.asset === asset && findAsset(asset.id) === asset &&
         window.AssetAccess.canState(asset) && key === target && saved.target === key &&
-        asset.assignments?.length === 1 && record && (record.employee || record.worksite) && saved.record === record &&
+        asset.assignments?.length === 1 && record && (record.employee || record.worksite) && saved.record === record && saved.recordId === record.id &&
         date && saved.date === date && saved.status === status;
     });
   }
 
-  function applyReturn(scope, origin) {
+  function applyAssignment(scope, origin, destination) {
     // 이력이 모두 준비된 뒤에만 배정·상태·이력·연결을 한 번에 교체한다.
     const drafts = new Map();
     function draft(asset) {
       if (!drafts.has(asset)) drafts.set(asset, { ...asset, _activityLog: [...(asset._activityLog || activityOf(asset))] });
       return drafts.get(asset);
     }
-    for (const {asset, record} of scope.assigned) {
+    if (destination) {
+      const targets = scope.assigned.map(({asset}) => draft(asset));
+      window.AssetMoves.moveBatch(targets, destination, todayStr(), undefined, logActivity, draft(origin));
+    } else for (const {asset, record} of scope.assigned) {
       const next = draft(asset);
       next.assignments = [];
       if (next.status === "assigned") next.status = "stock";
@@ -956,12 +948,14 @@
         target: { ...record }, before: window.fmtDate(record.since), after: ""
       });
     }
-    const remove = new Set(scope.edges);
+    // 반납은 모든 연결, 이동은 처리하는 자산과 처리하지 않는 자산 사이의 연결만 해제한다.
+    const moving = new Set(scope.assigned.map(item => item.id));
+    const remove = new Set(scope.edges.filter(([x,y]) => !destination || !moving.has(x) || !moving.has(y)));
     for (const [left, right] of remove) {
       const x = findAsset(left), y = findAsset(right);
       if (!x || !y) throw new Error("연결된 자산을 찾을 수 없습니다.");
       for (const [asset, partner] of [[x,y],[y,x]]) {
-        logActivity(draft(asset), { script: "자산 연결: 연결 해제(반납)", relatedAssetId: partner.id, before: linkLabel(partner), after: "" });
+        logActivity(draft(asset), { script: `자산 연결: 연결 해제(${destination ? "이동" : "반납"})`, relatedAssetId: partner.id, before: linkLabel(partner), after: "" });
       }
     }
     const links = window.DATA.links;
@@ -970,11 +964,12 @@
       asset._activityLog = next._activityLog;
       asset.status = next.status;
       asset.assignments = next.assignments;
+      if (destination && moving.has(asset.id)) asset._assignmentHistory = next._assignmentHistory;
     }
     links.splice(0, links.length, ...keep);
   }
 
-  function returnChoiceHtml(plan) {
+  function assignmentChoiceHtml(plan, moving) {
     const others = plan.move.slice(1);
     const excluded = plan.cutVisible.length + plan.cutHidden;
     if (!others.length && !excluded) return "";
@@ -992,24 +987,122 @@
       </fieldset>
       <div data-tg-body>
         ${others.length ? `<section class="tg-sec">
-          <h4>함께 반납할 자산 <b>${window.formatAssetCount(others.length)}</b></h4>
+          <h4>함께 ${moving ? "이동" : "반납"}할 자산 <b>${window.formatAssetCount(others.length)}</b></h4>
           <div class="link-list">${rows(others)}</div></section>` : ""}
         ${excluded ? `<section class="tg-sec" data-return-excluded>
           <h4>연결이 끊어질 자산 <b>${window.formatAssetCount(excluded)}</b></h4>
           <p>배정 및 상태 관리 권한이 없습니다.</p>
           <div class="link-list">${rows(plan.cutVisible)}${maskedLinkRows(plan.cutHidden)}</div></section>` : ""}
       </div>
-    </section><div class="return-warning"><p>반납 시 연결은 모두 해제됩니다.</p></div>`;
+    </section><div class="return-warning"${moving ? " hidden" : ""}><p>${moving ? "이동" : "반납"} 시 연결은 모두 해제됩니다.</p></div>`;
   }
 
 
-  function returnAssignment(a, idx, after = render) {
+  function moveFieldsHtml() {
+    return `<fieldset class="move-kind"><legend>이동시킬 대상</legend>
+      <label><input type="radio" name="ra-kind" value="employee">구성원</label>
+      <label><input type="radio" name="ra-kind" value="worksite">근무지</label>
+    </fieldset>
+    <section class="move-date">
+      <label for="move-date">새 배정일</label>
+      ${dateFieldHtml("")}
+    </section>`;
+  }
+
+  // 종류별 선택은 별도로 보존한다. 선택이 바뀌어도 날짜 입력과 오류 표시는 다시 그리지 않는다.
+  function wireMoveFields(back, old, save) {
+    const draft = { employee:null, employeeId:null, worksite:null, worksiteId:null };
+    const picker = window.TargetPicker;
+    const esc = window.AssetExtra.esc;
+    const date = back.querySelector("[data-dtext]");
+    const native = back.querySelector("[data-dnative]");
+    const err = back.querySelector("[data-date-err]");
+    date.id = "move-date";
+    date.placeholder = "입력";
+    date.setAttribute("aria-describedby", err.id = "move-date-error");
+    native.setAttribute("aria-label", "새 배정일 달력");
+    native.min = (TODAY.getFullYear() - 100) + "-01-01";
+    let kind = null;
+    const field = document.createElement("div");
+    field.className = "move-target";
+    const getDate = wireDateField(back, todayStr(), refresh);
+    function record() {
+      const since = getDate();
+      if (!kind || !draft[kind] || !since) return null;
+      return kind === "employee"
+        ? {employee:draft.employee, employeeId:draft.employeeId, worksite:null, since}
+        : {worksite:draft.worksite, worksiteId:draft.worksiteId, worksiteCode:draft.worksiteCode, employee:null, since};
+    }
+    function refresh() {
+      save.disabled = !record();
+      native.value = getDate() || "";
+      date.setAttribute("aria-invalid", String(!err.hidden));
+    }
+    date.addEventListener("blur", refresh);
+    function drawTarget() {
+      const member = kind === "employee";
+      const value = draft[kind];
+      const title = member ? "구성원" : "근무지";
+      const sub = member ? picker.getMember(draft.employeeId)?.team : draft.worksiteCode ?? WS_CODE[value];
+      const avatar = member && value ? `<span class="picker-avatar sm" aria-hidden="true" style="background:${avatarColor(value)}">${esc(value[0])}</span>` : "";
+      const label = value ? `${avatar}<span>${esc(value)}${member ? " · " + esc(sub || "—") : sub ? " (" + esc(sub) + ")" : ""}</span>` : '<span class="muted">선택</span>';
+      field.innerHTML = `<button type="button" data-target-open aria-label="${title} 선택${value ? ' ' + esc(value) + ' ' + esc(sub || '—') : ''}">${label}</button>
+        ${value ? `<button type="button" data-target-clear aria-label="${title} 선택 해제">${CLOSE_ICON}</button>` : ""}
+        ${value ? "" : `<button type="button" class="move-open" aria-label="${title} 목록 열기">›</button>`}`;
+      const open = () => {
+        const apply = (name,id,code) => {
+          draft[kind] = name;
+          if (!member) draft.worksiteCode = code;
+          draft[kind+"Id"] = id;
+          drawTarget();
+          field.querySelector("[data-target-open]").focus({preventScroll:true});
+        };
+        if (member) openAssignMemberPicker(draft,apply,old);
+        else openAssignWorksitePicker(draft,apply,old);
+      };
+      field.querySelector("[data-target-open]").onclick = open;
+      if (!value) field.querySelector(".move-open").onclick = open;
+      const clear = field.querySelector("[data-target-clear]");
+      if (clear) clear.onclick = () => {
+        draft[kind] = draft[kind+"Id"] = null;
+        drawTarget();
+        field.querySelector("[data-target-open]").focus({preventScroll:true});
+      };
+      refresh();
+    }
+    back.querySelectorAll('[name="ra-kind"]').forEach(radio => radio.onchange = () => {
+      kind = radio.value;
+      radio.parentElement.after(field);
+      drawTarget();
+    });
+    refresh();
+    return { record, dirty: () => !!kind || !!date.value };
+  }
+
+  function moveTargetAvailable(record) {
+    if (!record) return false;
+    return record.employee
+      ? window.TargetPicker.available(record.employee, record.employeeId)
+      : window.TargetPicker.worksiteAvailable(record.worksite, record.worksiteId, WS_CODE);
+  }
+
+  function openReassignModal(a, idx, after) {
+    openAssignmentAction(a, idx, "move", after);
+  }
+  function returnAssignment(a, idx, after) {
+    openAssignmentAction(a, idx, "return", after);
+  }
+
+  function openAssignmentAction(a, idx, kind, after = render) {
+    const moving = kind === "move";
+    const action = moving ? "이동" : "반납";
+    const reference = moving ? "Web 공통13" : "Web 공통12";
     const trigger = document.activeElement;
     const getReason = asset => {
       if (isDetailPage) return unavailableReason(asset);
       if (!asset || asset.deleted_at) return "deleted";
       if (window.AssetAccess.canView(asset)) return null;
-      // Web27 본인 배정은 계속 조회할 수 있다. 반납 권한은 별도로 확인한다.
+      // Web27 본인 배정은 계속 조회할 수 있다. 배정 및 상태 관리 권한은 별도로 확인한다.
       if (location.pathname.endsWith("member-detail.html")) {
         const params = new URLSearchParams(location.search);
         const me = params.get("me") || "김민수";
@@ -1027,47 +1120,59 @@
     if (reason) return unavailable(reason);
     if (a !== current || !a.assignments?.[idx] || !window.AssetAccess.canState(a)) return stale();
 
-    const all = returnScope(a, true), one = returnScope(a, false);
+    const all = assignmentScope(a, true), one = assignmentScope(a, false);
     const back = document.createElement("div");
-    back.className = "modal-back asset-return";
-    back.innerHTML = `<div class="modal scroll-body" role="dialog" aria-modal="true" aria-labelledby="return-title">
-      <h3 id="return-title">반납</h3>
-      <div class="body">
+    back.className = `modal-back assignment-action asset-${kind}`;
+    back.innerHTML = `<div class="modal scroll-body" role="dialog" aria-modal="true" aria-labelledby="assignment-title">
+      <h3 id="assignment-title">${action}</h3>
+      <div class="body" data-body>
         <div class="return-intro">
-          <div class="perm-info-note">${INFO_ICON}<span>현재 배정을 종료합니다.</span></div>
+          <div class="perm-info-note">${INFO_ICON}<span>${moving ? "기존 배정을 반납하고 새 대상에게 배정합니다." : "현재 배정을 종료합니다."}</span></div>
           ${assetAssignmentSummaryHtml(a, a.assignments[idx])}
         </div>
-        ${returnChoiceHtml(all.plan)}
+        ${moving ? moveFieldsHtml() : ""}
+        ${assignmentChoiceHtml(all.plan, moving)}
       </div>
       <div class="foot"><button type="button" class="btn" data-close>취소</button><button type="button" class="btn primary" data-save>저장</button></div>
     </div>`;
     const list = back.querySelector("[data-tg-body]");
     const save = back.querySelector("[data-save]");
     const cancel = back.querySelector("[data-close]");
+    const fields = moving ? wireMoveFields(back, a.assignments[idx], save) : null;
     const single = () => !!back.querySelector('[name="tg-mode"][value="one"]:checked');
-    back.querySelectorAll('[name="tg-mode"]').forEach(radio => radio.onchange = () => { list.hidden = single(); });
+    back.querySelectorAll('[name="tg-mode"]').forEach(radio => radio.onchange = () => {
+      list.hidden = single();
+      if (moving) back.querySelector(".return-warning").hidden = !single();
+    });
+    const firstField = () => back.querySelector('[name="ra-kind"]:checked') || back.querySelector('[name="ra-kind"]') || back.querySelector('[name="tg-mode"]:checked') || cancel;
     back.onkeydown = event => {
       if (event.key !== "Tab") return;
-      const first = back.querySelector('[name="tg-mode"]:checked') || cancel;
+      const first = firstField(), last = save.disabled ? cancel : save;
       if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault(); save.focus();
-      } else if (!event.shiftKey && document.activeElement === save) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault(); first.focus();
       }
     };
-    cancel.onclick = () => {
-      if (back.inert) return;
+    const dismiss = () => {
       back.remove();
       if (trigger?.isConnected) trigger.focus({preventScroll:true});
     };
+    cancel.onclick = () => {
+      if (back.inert) return;
+      if (moving && (fields.dirty() || single())) window.confirmAssetExit("create", dismiss);
+      else dismiss();
+    };
     save.onclick = () => {
-      if (back.inert || !back.isConnected) return;
+      if (back.inert || !back.isConnected || save.disabled) return;
+      const destination = fields?.record();
+      if (moving && !destination) return;
       const together = !single(), initial = together ? all : one;
       back.inert = true;
       const cb = document.createElement("div");
-      cb.className = "modal-back asset-return-confirm";
-      cb.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="return-confirm-title">
-        <h3 id="return-confirm-title">반납하시겠습니까?</h3>
+      cb.className = `modal-back assignment-action-confirm asset-${kind}-confirm`;
+      cb.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="assignment-confirm-title">
+        <h3 id="assignment-confirm-title">${action}하시겠습니까?</h3>
         <div class="foot"><button type="button" class="btn" data-cclose>취소</button><button type="button" class="btn primary" data-cok>확인</button></div>
       </div>`;
       const stay = cb.querySelector("[data-cclose]"), ok = cb.querySelector("[data-cok]");
@@ -1094,12 +1199,13 @@
         const reason = getReason(latest) || (["deleted", "view"].includes(outcome) ? outcome : null);
         if (reason) { finish(); unavailable(reason); return; }
         try {
-          const now = returnScope(latest, together);
-          if (outcome === "changed" || !sameReturnScope(initial, now)) {
+          const now = assignmentScope(latest, together);
+          if (outcome === "changed" || !sameAssignmentScope(initial, now) ||
+              (moving && !moveTargetAvailable(destination))) {
             finish(); stale(); return;
           }
-          if (outcome === "error") throw new Error("반납 실패 예시");
-          applyReturn(now, latest);
+          if (outcome === "error") throw new Error(action + " 실패 예시");
+          applyAssignment(now, latest, destination);
         } catch (error) {
           if (outcome !== "error") console.error(error);
           resume();
@@ -1107,25 +1213,25 @@
           return;
         }
         finish();
-        toast("반납되었습니다.");
+        toast(action + "되었습니다.");
         after();
       };
       document.body.appendChild(cb);
       window.DashboardCases?.attach(cb, {
-        title:"반납 확인", reference:"Web 공통12 · 2번",
+        title:action + " 확인", reference:reference + " · 2번",
         summary:"결과를 선택하고 [확인]을 누르세요. 시스템 오류는 한 번만 발생합니다.",
         cases:[
-          ["return-success","반납 성공","Web 공통12 · Case 2-2-1",()=>{example="";}],
-          ["return-changed","배정·권한·연결 변경","Web 공통12 · Case 2-2-2",()=>{example="changed";}],
-          ["return-error","시스템 오류 후 재시도","Web 공통12 · Case 2-2-3",()=>{example="error";}],
-          ["return-deleted","자산 삭제","Web 공통05 · Case 1-1",()=>{example="deleted";}],
-          ["return-view","조회 권한 상실","Web 공통05 · Case 1-2",()=>{example="view";}]
+          [kind + "-success",action + " 성공",reference + " · Case 2-2-1",()=>{example="";}],
+          [kind + "-changed","배정·권한·연결 변경",reference + " · Case 2-2-2",()=>{example="changed";}],
+          [kind + "-error","시스템 오류 후 재시도",reference + " · Case 2-2-3",()=>{example="error";}],
+          [kind + "-deleted","자산 삭제","Web 공통05 · Case 1-1",()=>{example="deleted";}],
+          [kind + "-view","조회 권한 상실","Web 공통05 · Case 1-2",()=>{example="view";}]
         ]
       });
       stay.focus({preventScroll:true});
     };
     document.body.appendChild(back);
-    (back.querySelector('[name="tg-mode"]:checked') || cancel).focus({preventScroll:true});
+    firstField().focus({preventScroll:true});
   }
 
   function openAssignAddModal(a) {
@@ -1234,124 +1340,6 @@
           before: "",
           after: window.fmtDate(d)
         }), toast("배정되었습니다."), render();
-      });
-    };
-  }
-  function openReassignModal(a, idx, after = render) {
-    const old = a.assignments[idx], choice = moveAssetChoice(a);
-    let picked = null;
-    const draftTarget = {
-      employee: null,
-      employeeId: null,
-      worksiteId: null,
-      worksite: null
-    };
-    let dateText = "";
-    const back = document.createElement("div");
-    back.className = "modal-back", back.innerHTML = `
-      <div class="modal scroll-body" style="width:460px">
-        <h3>이동</h3>
-        <div class="body" data-body></div>
-        <div class="foot">
-          <button class="btn" data-close>취소</button>
-          <button class="btn primary" data-save disabled>저장</button>
-        </div>
-      </div>`, document.body.appendChild(back);
-    const body = back.querySelector("[data-body]"),
-      saveBtn = back.querySelector("[data-save]");
-    function targetSummaryHtml(k) {
-      const val = draftTarget[k];
-      return val ? `
-        <div class="aa-target-selected" data-target-open>
-          ${k === "employee" ? `<span class="picker-avatar sm" style="background:${avatarColor(val)}">${val[0]}</span>` : ""}<span class="perm-chip">${val}</span>
-          <button type="button" class="aa-target-x" data-target-clear aria-label="선택 해제">${CLOSE_ICON}</button>
-        </div>` : '<button type="button" class="perm-target-btn" data-target-open><span class="muted">선택</span><span class="chev">›</span></button>';
-    }
-    let getDate = () => null;
-    function draw() {
-      body.innerHTML = `
-        ${assetAssignmentSummaryHtml(a, old)}
-        <div class="ra-current">
-          <div class="perm-info-note">${INFO_ICON}<span>기존 배정을 반납하고 새 대상에게 배정합니다.</span></div>
-        </div>
-        <div class="field">
-          <label>이동시킬 대상</label>
-          <label class="radio-row"><input type="radio" name="ra-kind" value="employee"${picked === "employee" ? " checked" : ""}><span>구성원</span></label>
-          ${picked === "employee" ? `<div class="perm-target-wrap">${targetSummaryHtml("employee")}</div>` : ""}
-          <label class="radio-row"><input type="radio" name="ra-kind" value="worksite"${picked === "worksite" ? " checked" : ""}><span>근무지</span></label>
-          ${picked === "worksite" ? `<div class="perm-target-wrap">${targetSummaryHtml("worksite")}</div>` : ""}
-        </div>
-        <div class="field">
-          <label>새 배정일</label>
-          ${dateFieldHtml("")}
-        </div>${choice.html()}`;
-      choice.wire(body);
-      const dtext = body.querySelector("[data-dtext]");
-      dateText && (dtext.value = dateText), body.querySelectorAll('input[name="ra-kind"]').forEach(r => r.onchange = () => {
-        picked = r.value, draw();
-      });
-      const openBtn = body.querySelector("[data-target-open]");
-      openBtn && (openBtn.onclick = () => {
-        picked === "employee" ? openAssignMemberPicker(draftTarget, (v, id) => {
-          draftTarget.employee = v;
-          draftTarget.employeeId = id;
-          draw();
-        }, old) : openAssignWorksitePicker(draftTarget, (v, id) => {
-          draftTarget.worksite = v;
-          draftTarget.worksiteId = id;
-          draw();
-        }, old);
-      });
-      const clearBtn = body.querySelector("[data-target-clear]");
-      clearBtn && (clearBtn.onclick = e => {
-        e.stopPropagation();
-        draftTarget[picked] = null;
-        draftTarget[picked + "Id"] = null;
-        draw();
-      }), getDate = wireDateField(body, todayStr(), () => {
-        dateText = dtext.value, updateSaveState();
-      }), updateSaveState();
-    }
-    function updateSaveState() {
-      saveBtn.disabled = !(picked && draftTarget[picked] && getDate());
-    }
-    draw();
-    const requestClose = () => {
-      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() || choice.mode !== "all" ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
-    };
-    back.querySelector("[data-close]").onclick = requestClose, saveBtn.onclick = () => {
-      if (saveBtn.disabled) return;
-      const d = getDate(),
-        record = picked === "employee" ? {
-          employee: draftTarget.employee,
-          employeeId: draftTarget.employeeId,
-          worksite: null,
-          since: d
-        } : {
-          employee: null,
-          worksite: draftTarget.worksite,
-          worksiteId: draftTarget.worksiteId,
-          since: d
-        };
-      const move = (items, plan) => {
-        // Materialize old history before replacing the active record.
-        items.forEach(activityLog);
-        try { window.AssetMoves.moveBatch(items,record,todayStr(),undefined,logActivity,a); }
-        catch (_) { toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
-        plan && plan.cutPairs.forEach(([x,y]) => window.AssetLinks.remove({id:x},{id:y}));
-        back.remove(); pruneLinks("이동"); toast("이동되었습니다."); after();
-      };
-      confirmModal("이동하시겠습니까?", () => {
-        if (!canCommit(a, "state", () => back.remove())) return;
-        if ((record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) ||
-            (record.worksite && !window.TargetPicker.worksiteAvailable(record.worksite, record.worksiteId, WS_CODE))) {
-          back.remove();
-          toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-          after();
-          return;
-        }
-        if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after(); return; }
-        move(choice.mode === "all" ? choice.plan.move : [a], choice.mode === "all" ? choice.plan : null);
       });
     };
   }
@@ -1625,10 +1613,10 @@
   }
   window.AssetRowActions = {
     open(kind,a,after) {
-      if(kind==='return' && a)return returnAssignment(a,0,after);
-      const canManage=canManageAssets(), canState=window.AssetAccess.canState(a);
-      if(!a || a.deleted_at || (kind==='move' ? !canState || !(a.assignments||[]).length : !canManage)) { toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after?.(); return; }
-      if(kind==='move')openReassignModal(a,0,after);
+      if (a && (kind === "return" || kind === "move")) return openAssignmentAction(a, 0, kind, after);
+      if (!a || a.deleted_at || !canManageAssets()) {
+        toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); after?.(); return;
+      }
       if(kind==='dispose' && a.status!=='disposed')openDisposeModal(a,after);
       if(kind==='delete')openDeleteAssetModal(a,after);
     }
@@ -1657,13 +1645,12 @@
         const n=key==='links-many'?50:3;
         // Access is selected independently above; linked fixtures preserve it.
         for(let i=key==='links-excluded'?1:0;i<n;i++){
-          const b=C.clone(a);b.id='DESIGN-LINK-'+i;b.assetNo='DESIGN-LINK-'+String(i+1).padStart(3,'0');b.product=['함께 처리할 자산','배정 및 상태 관리 불가 자산','조회 불가 자산'][i%3];b._activityLog=[];
+          const b=C.clone(a);b.id='DESIGN-LINK-'+i;b.assetNo='DESIGN-LINK-'+String(i+1).padStart(3,'0');b.product=['그램 16 (2024)','모니터 27인치','휴대용 키보드'][i%3];b._activityLog=[];
           if(key==='links-return'){
-            b.product=['그램 16 (2024)','모니터 27인치','휴대용 키보드'][i];
             b.status=['assigned','repair','lost'][i];
             b._photos=[];b.photos=[];b.photo=null;
           }
-          if(['links-mixed','links-excluded'].includes(key)&&i>0){b.sub='디자인 권한 '+i;D.categories.push({...C.clone(D.categories.find(c=>c.group===a.group&&c.sub===a.sub)),sub:b.sub,view:i===2?'관리자만':'회사의 모든 구성원',assign:'관리자만',edit:'관리자만'});}
+          if(['links-mixed','links-excluded'].includes(key)&&i>0){b.status=i===1?'repair':'lost';b.sub='디자인 권한 '+i;D.categories.push({...C.clone(D.categories.find(c=>c.group===a.group&&c.sub===a.sub)),sub:b.sub,view:i===2?'관리자만':'회사의 모든 구성원',assign:'관리자만',edit:'관리자만'});}
           assets.push(b);D.links.push([a.id,b.id]);
         }
         if(key==='retired')D.targetStatuses.employee['김민수']='retired';
@@ -1718,7 +1705,7 @@
       make('default','현재 자산 기본 상태','Web08 · 도입부'),...Object.entries(STATUS_LABEL).map(([s,l])=>make('status:'+s,l[0]+' 상태','Web08 · 4번')),
       ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
-      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-return','반납 · 배정 중·수리/점검 중·분실 함께 처리','Web 공통12 · 1-3번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / Web 공통12·13 · 1번'),make('links-excluded','반납 · 연결이 끊어질 자산만 있음','Web 공통12 · Case 1-4-1'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
+      make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-return','반납·이동 · 배정 중·수리/점검 중·분실 함께 처리','Web 공통12 · 1-3번 / 공통13 · 1-6번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / 공통12 · 1-4번 / 공통13 · 1-7번'),make('links-excluded','반납·이동 · 연결이 끊어질 자산만 있음','Web 공통12 · Case 1-4-1 / 공통13 · Case 1-7-1'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
       make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 함께 이동·반납 및 연결·해제','Web12 · Case 2-1-2·2-1-6')
     ]});
   }

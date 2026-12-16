@@ -283,7 +283,7 @@
       if (!selected || picked === applied) return draw();
       close();
       if (selected.sample) pickedSamples.set(selected.id, selected);
-      onApply(selected.name, selected.id);
+      onApply(selected.name, selected.id, selected.code);
     };
     draw();
     window.DashboardCases?.attach(back, {
