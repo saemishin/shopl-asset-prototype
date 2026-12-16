@@ -60,6 +60,20 @@
     </div>`;
   }
 
+  function targetField(kind, value, avatarColor, closeIcon) {
+    const label = kind === 'employee' ? '구성원' : '근무지';
+    const esc = window.AssetExtra.esc;
+    const avatar = value && kind === 'employee'
+      ? `<span class="picker-avatar sm" aria-hidden="true" style="background:${avatarColor(value)}">${esc(value[0])}</span>` : '';
+    return `<div class="mapp-assignment-target">
+      <button type="button" data-target-open aria-label="${label} ${value ? esc(value) + ' 다시 선택' : '선택'}">
+        ${avatar}<span class="target-value${value ? '' : ' muted'}">${value ? esc(value) : '선택'}</span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+      ${value ? `<button type="button" class="aa-target-x" data-target-clear aria-label="${label} 선택 해제">${closeIcon}</button>` : ''}
+    </div>`;
+  }
+
   function targetSegments(picked) {
     return `<div class="mapp-target-segments" role="radiogroup" aria-label="대상 종류">
       <label><input type="radio" name="form-kind" value="employee"${picked === 'employee' ? ' checked' : ''}><span>구성원</span></label>
@@ -173,5 +187,5 @@
     else if (historySelected) root.querySelector('[data-detail-tab="history"]').click();
   }
 
-  window.MappAssetDetail = {header, bindHeader, syncHistory, assignmentHeading, targetSegments, historyPanelHtml, bindHistory};
+  window.MappAssetDetail = {header, bindHeader, syncHistory, assignmentHeading, targetSegments, targetField, historyPanelHtml, bindHistory};
 })();

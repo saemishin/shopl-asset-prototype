@@ -2372,6 +2372,19 @@ button.dthumb:hover { filter: brightness(0.94); }
 .mapp-party-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .mapp-party-header .mapp-party-head { margin:0; min-width:0; }
 .mapp-party-add { width:28px; height:28px; border:0; border-radius:8px; background:#f6f6f6; color:#555; font-size:20px; line-height:1; cursor:pointer; }
+.mapp-assignment-target { position:relative; }
+.mapp-assignment-target [data-target-open] {
+  display:flex; align-items:center; gap:8px; width:100%; height:40px; padding:0 12px;
+  border-radius:10px; background:#f8f8f8; font-size:14px; text-align:left; color:var(--text);
+}
+.mapp-assignment-target .target-value { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mapp-assignment-target .chev { flex:none; width:16px; text-align:center; font-size:22px; line-height:1; }
+.mapp-assignment-target:has([data-target-clear]) .chev { margin-left:36px; }
+.mapp-assignment-target [data-target-clear] {
+  position:absolute; top:2px; right:40px; width:36px; height:36px; border-radius:50%;
+  background:radial-gradient(circle, #eee 9px, transparent 10px); color:#888;
+}
+.mapp-assignment-target button:focus-visible { outline:2px solid var(--primary); }
 .mapp-target-segments { display:flex; gap:2px; padding:3px; margin-bottom:8px; border-radius:8px; background:#f6f6f6; }
 .mapp-target-segments label { flex:1; position:relative; margin:0; cursor:pointer; }
 .mapp-target-segments input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }

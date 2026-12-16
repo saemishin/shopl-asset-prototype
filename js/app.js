@@ -840,14 +840,6 @@
     const choice = kind === "reassign" ? window.MappLinks.createChoice(a, "reassign", ME) : null;
     const body = back.querySelector("[data-form-body]"),
       saveBtn = back.querySelector("[data-form-save]"),
-      targetSummaryHtml = k => {
-        const val = f.draft[k];
-        return val ? `
-        <div class="aa-target-selected" data-target-open>
-          ${k === "employee" ? `<span class="picker-avatar sm" style="background:${avatarColor(val)}">${val[0]}</span>` : ""}<span class="perm-chip">${val}</span>
-          <button type="button" class="aa-target-x" data-target-clear aria-label="선택 해제">${CLOSE_ICON}</button>
-        </div>` : '<button type="button" class="perm-target-btn" data-target-open><span class="muted">선택</span><span class="chev">›</span></button>';
-      },
       dateSummaryHtml = () => f.dateIso ? `
         <div class="aa-target-selected" data-date-open>
           <span class="perm-chip">${window.fmtDate(f.dateIso)}</span>
@@ -866,7 +858,7 @@
         <div class="field">
           <label>${cfg.targetLabel}</label>
           ${MappAssetDetail.targetSegments(f.picked)}
-          <div class="mapp-date-wrap">${targetSummaryHtml(f.picked)}</div>
+          <div class="mapp-date-wrap">${MappAssetDetail.targetField(f.picked, f.draft[f.picked], avatarColor, CLOSE_ICON)}</div>
         </div>
         ${`
           <div class="field">
@@ -885,9 +877,11 @@
         }, exclude);
       });
       const clearBtn = body.querySelector("[data-target-clear]");
-      clearBtn && (clearBtn.onclick = e => {
-        e.stopPropagation(), f.draft[f.picked] = null, drawBody();
-      });
+      if (clearBtn) clearBtn.onclick = () => {
+        f.draft[f.picked] = null;
+        drawBody();
+        body.querySelector("[data-target-open]").focus({preventScroll:true});
+      };
       const dateOpenBtn = body.querySelector("[data-date-open]");
       dateOpenBtn && (dateOpenBtn.onclick = () => openDateSheet(f.dateIso, todayStr(), v => {
         f.dateIso = v, drawBody();
