@@ -321,7 +321,7 @@
           initial: row.picked.map(assetById).filter(Boolean),
           maxSelection: row.count,
           candidateFilter: a => allowed.has(a.id),
-          categoryFilter: c => c.group === row.group && c.sub === row.sub,
+          showCategory: false,
           assignmentBadge: a => ({label: isNew(a) ? "새로 배정" : "배정 중", className: isNew(a) ? "stock" : "assigned"}),
           onApply: assets => { row.picked = assets.map(a => a.id); draw(); }
         });

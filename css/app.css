@@ -2674,6 +2674,88 @@ fieldset.asset-fixed-inputs{border:0;padding:0;margin:0;min-width:0;}
 .link-selected-row .thumb { width:32px; height:32px; flex:none; }
 .link-selected-row .link-row-main { flex:1; }
 .link-selected-remove { flex:none; color:var(--text-mut); font-size:20px; padding:0 4px; }
+/* 공통14 자산 선택 및 Web11 5-2 대표 사진 */
+.link-select-modal .thumb img { width:100%; height:100%; object-fit:cover; }
+.link-select-modal .thumb img + svg { display:none; }
+.modal.asset-multi-picker {
+  width:1040px; height:900px; max-height:100%; border-radius:8px; display:flex; flex-direction:column;
+  overflow:hidden; color:#333;
+}
+.asset-multi-picker > h3 {
+  flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 24px;
+  height:64px; border:0; font-size:16px; line-height:22px;
+}
+.asset-multi-picker .stock-limit { display:flex; align-items:center; gap:4px; font-weight:400; font-size:14px; color:#808080; }
+.asset-multi-picker > .body { padding:16px 24px 24px; display:flex; flex-direction:column; gap:16px; min-height:0; flex:1; }
+.asset-multi-picker .stock-filters {
+  display:flex; align-items:center; gap:12px; flex:none; height:56px; border:1px solid var(--line); border-radius:8px; padding:0 12px;
+}
+.asset-multi-picker :is(.stock-limit,.stock-filters,.asset-picker-query) svg {
+  flex:none; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round;
+}
+.asset-multi-picker .stock-filters .btn {
+  max-width:calc(100% - 32px); border-radius:6px; height:32px; padding:0 12px; font-weight:500; font-size:14px;
+  white-space:nowrap; display:flex; align-items:center; gap:6px;
+}
+.asset-multi-picker .filtered { color:var(--primary); border-color:currentColor; }
+.asset-multi-picker [data-stock-scope-label] { overflow:hidden; text-overflow:ellipsis; }
+.asset-multi-picker [data-stock-scope-label]:empty { display:none; }
+.asset-multi-picker .link-select-columns { min-height:0; flex:1; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:12px; }
+.asset-multi-picker .link-select-pane-head { height:56px; padding:0 16px; display:flex; align-items:center; gap:4px; flex:none; font-size:14px; font-weight:500; }
+.asset-multi-picker .link-select-tools { padding:16px; flex-direction:column; flex-wrap:nowrap; gap:12px; flex:none; }
+.asset-multi-picker .asset-picker-query { position:relative; width:100%; }
+.asset-multi-picker .asset-picker-query svg { position:absolute; left:7px; top:6px; color:#999; pointer-events:none; }
+.asset-multi-picker .picker-search { height:32px; font-size:13px; border-radius:6px; padding-left:32px; }
+.asset-multi-picker .stock-all { display:flex; align-items:center; gap:8px; min-height:24px; cursor:pointer; font-size:13px; }
+.asset-multi-picker input[type=checkbox] { flex:none; width:16px; height:16px; margin:0 0 0 4px; accent-color:var(--primary); cursor:inherit; }
+@media (forced-colors:none) {
+  .asset-multi-picker input[type=checkbox] {
+    appearance:none; position:relative; border:none; border-radius:4px; background:#eaeaea;
+  }
+  .asset-multi-picker input[type=checkbox]::after {
+    content:""; position:absolute; left:3px; top:4px; width:10px; height:6px;
+    border:solid #fff; border-width:0 0 2px 2px; transform:rotate(-45deg);
+  }
+  .asset-multi-picker input[type=checkbox]:is(:checked,:indeterminate) { background:#3094ff; }
+  .asset-multi-picker input[type=checkbox]:indeterminate::after { top:7px; height:2px; border-left:none; transform:none; }
+  .asset-multi-picker input[type=checkbox]:disabled { background:#f4f4f4; }
+  .asset-multi-picker input[type=checkbox]:indeterminate:disabled { background:#c6c6c6; }
+}
+.asset-multi-picker :is(.stock-all,.link-cand):has(input:disabled) { cursor:default; color:#888; }
+.asset-multi-picker .link-select-pane .link-select-scroll {
+  min-height:0; flex:1; height:auto; max-height:none; padding:8px; gap:0; overflow-y:auto; overscroll-behavior:contain;
+}
+.asset-multi-picker .link-empty { margin:auto; color:#888; text-align:center; font-size:14px; }
+.asset-multi-picker :is(.link-cand,.link-selected-row) {
+  flex:none; gap:8px; min-height:48px; border:none; border-radius:4px; padding:6px 8px; background:transparent;
+}
+.asset-multi-picker .link-cand:not(:has(:disabled)):hover, .asset-multi-picker .link-selected-remove:hover { background:var(--bg); }
+.asset-multi-picker .link-row-main { gap:2px; }
+.asset-multi-picker .link-row-name { font-size:14px; line-height:18px; }
+.asset-multi-picker .link-row-no { line-height:16px; color:#888; }
+.asset-multi-picker .thumb { width:32px; height:32px; }
+.asset-multi-picker .thumb svg { width:18px; height:18px; }
+.asset-multi-picker .badge { white-space:nowrap; font-size:11px; padding:0 4px; line-height:16px; border-radius:4px; }
+.asset-multi-picker .badge.stock { background:#f4f4f4; color:#555; }
+.asset-multi-picker .link-selected-remove { width:24px; height:24px; color:#777; border-radius:4px; }
+.asset-multi-picker > .foot { flex:none; gap:12px; padding:16px 24px; }
+.asset-multi-picker > .foot .btn { height:40px; min-width:72px; font-size:14px; border-radius:6px; }
+@media (max-height:640px) {
+  .asset-multi-picker > h3, .asset-multi-picker .link-select-pane-head { height:40px; }
+  .asset-multi-picker > .body, .asset-multi-picker > .foot, .asset-multi-picker .link-select-tools { padding:8px 12px; gap:8px; }
+  .asset-multi-picker .stock-filters { height:42px; }
+}
+@media (max-width:740px) {
+  .asset-multi-picker > .body { padding:8px; gap:8px; }
+  .asset-multi-picker .link-select-columns { grid-template-columns:1fr; grid-template-rows:minmax(0,1.5fr) minmax(0,1fr); gap:8px; }
+  .asset-multi-picker .link-select-pane-head { height:36px; }
+  .asset-multi-picker .link-select-tools { padding:6px; gap:6px; }
+}
+/* 검토 패널이 어느 쪽에 있어도 후보와 선택 해제 버튼에 겹치지 않도록 한다. */
+@media (min-width:1050px) and (max-width:1680px) {
+  body:has(.case-scenarios:not([data-side="left"])) .modal-back:has(> .asset-multi-picker) { padding-right:clamp(24px,calc(1704px - 100vw),320px); }
+  body:has(.case-scenarios[data-side="left"]) .modal-back:has(> .asset-multi-picker) { padding-left:clamp(24px,calc(1704px - 100vw),320px); }
+}
 /* 공통02 자산 필터 */
 .modal.asset-filter-modal {
   width: 768px; height: 720px; max-height: 100%; display: flex; flex-direction: column;

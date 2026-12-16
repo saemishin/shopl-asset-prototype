@@ -86,7 +86,7 @@
       add('search-empty','검색 결과 없음',info.search?`${info.search}번`:'검색',()=>input(root,selector,'일치하는 결과 없음 999'));
     }
     const choose='input[type="checkbox"]:not([disabled]),input[type="radio"]:not([disabled])';
-    if(!assetFilter&&root.querySelector(choose)&&(/필터|QR 다운로드|태그$|그룹 및 직무/.test(info.title)||/^Web 공통(09|10|14|16)$/.test(info.reference)||root.querySelector('[data-template-list]'))){
+    if(!assetFilter&&!extra?.handlesSelection&&root.querySelector(choose)&&(/필터|QR 다운로드|태그$|그룹 및 직무/.test(info.title)||/^Web 공통(09|10|14|16)$/.test(info.reference)||root.querySelector('[data-template-list]'))){
       add('selection-one','후보 한 개 선택',info.list?`${info.list}번`:'선택',()=>{[...root.querySelectorAll(choose)].find(e=>!e.checked)?.click();});
       if(root.querySelector('input[type="checkbox"]')){
         add('selection-none','현재 목록 선택 해제',info.list?`${info.list}번`:'선택',()=>checked(root,'input[type="checkbox"]','none'));
