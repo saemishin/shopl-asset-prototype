@@ -574,9 +574,7 @@
           updateAddValidity2();
           renderProductMenu2();
         });
-        productInput.addEventListener("blur", () => setTimeout(() => {
-          productMenu.hidden = !0;
-        }, 120));
+        MappAssetForm.bindProductPopup(productInput, productMenu);
         MappAssetForm.bindTagPicker(root, draft, updateAddValidity2);
         const tagManage = root.querySelector("[data-add-tag-manage]");
         tagManage && (tagManage.onclick = () => {

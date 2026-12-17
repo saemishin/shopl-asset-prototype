@@ -289,6 +289,28 @@ window.MappAssetForm = (() => {
       </button>
     </span>`).join('');
   }
+  function bindSearchPopup(input, menu, wrap, dismiss) {
+    input.enterKeyHint = 'done';
+    input.addEventListener('keydown', event => {
+      // Some mobile keyboards send keyCode 229 for the Enter that commits IME text.
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || menu.hidden) return;
+      event.preventDefault();
+      input.blur();
+    });
+    const body = wrap.closest('.mapp-add-body');
+    const dismissOutside = event => {
+      if (!menu.hidden && !wrap.contains(event.target)) dismiss();
+    };
+    body.parentElement.addEventListener('pointerdown', dismissOutside, true);
+    body.parentElement.addEventListener('focusin', dismissOutside);
+    body.addEventListener('scroll', () => { if (!menu.hidden) dismiss(); }, {passive:true});
+  }
+  function bindProductPopup(input, menu) {
+    bindSearchPopup(input, menu, menu.parentElement, () => {
+      menu.hidden = true;
+      input.blur();
+    });
+  }
   function bindTagPicker(root, draft, validate) {
     const input = root.querySelector('[data-add-tag-search]');
     if (!input) return;
@@ -378,11 +400,7 @@ window.MappAssetForm = (() => {
     wrap.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.stopPropagation(); endSearch(); }
     });
-    const body = wrap.closest('.mapp-add-body');
-    body.parentElement.addEventListener('pointerdown', event => {
-      if (!menu.hidden && !wrap.contains(event.target)) dismiss();
-    }, true);
-    body.addEventListener('scroll', () => { if (!menu.hidden) dismiss(); }, {passive:true});
+    bindSearchPopup(input, menu, wrap, dismiss);
   }
   // Only the first category assignment may consume an unedited AI suggestion.
   function matchAi(draft,category) {
@@ -544,5 +562,5 @@ window.MappAssetForm = (() => {
     });
   }
 
-  return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
+  return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindProductPopup,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
 })();

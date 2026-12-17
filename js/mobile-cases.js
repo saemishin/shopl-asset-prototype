@@ -188,7 +188,14 @@
         item('tags-99','99개 · 추가 가능',shared(1)+' · 16-1번',()=>setTagCount(99)),
         item('tags-limit','100개 · 추가 불가',shared(1)+' · 16-1번',()=>setTagCount(window.ASSET_COMPANY_TAG_MAX_COUNT)),
         item('tags-concurrent-limit','동시 추가 · 저장 시 상한 초과',shared(1)+' · 16-3-5번',()=>{setTagCount(99);formState.tagManageDraft.unshift({name:'내가 추가한 태그',orig:null});D.tags.push('다른 사용자가 추가한 태그');render();}),
-        item('tags-none','등록 태그 없음',shared(1)+' · 16-2번',()=>{
+        item('tags-name-required','태그명 미입력 · 저장 비활성',shared(1)+' · 16-2번',()=>{
+          setInput(document,'[data-add-tag-rename]','');
+        },!formState.tagManageDraft.length),
+        item('tags-deleted-all','기존 태그 전체 삭제 · 저장 활성',shared(1)+' · 16-2번',()=>{
+          formState.tagSaveCase=null;formState.tagManageDraft=[];render();
+        },!formState.tagManageOriginals.length),
+        item('tags-none','처음부터 등록 태그 없음 · 저장 비활성',shared(1)+' · 16-2번',()=>{
+          D.tags.splice(0);
           formState.tagSaveCase=null;formState.tagManageOriginals=[];formState.tagManageDraft=[];render();
         }),
         item('tags-restore','저장 전 동일 명칭으로 복원',shared(1)+' · 16-4-1번',()=>{
