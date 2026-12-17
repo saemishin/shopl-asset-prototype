@@ -65,8 +65,19 @@
       ['memo-mixed','글과 이미지 붙여넣기 · 글과 서식만 반영',reference,()=>paste(true)]
     ];
   }
+  // Use real category settings and registered products so the sample can also be saved.
+  function categoryRevealPath(current) {
+    if (!current) return [];
+    const candidates = window.DATA.categories.filter(cat => !cat.deleted && !cat.deleted_at &&
+      cat.type === current.type && window.AssetProducts.search('', cat).length);
+    for (const from of [current, ...candidates.filter(cat => cat !== current)]) {
+      const to = candidates.find(cat => window.AssetExtra.newlyEnabledFields(from, cat).length);
+      if (to) return from === current ? [to] : [from, to];
+    }
+    return [];
+  }
   window.PrototypeCases={
-    memoPasteCases,
+    categoryRevealPath, memoPasteCases,
     register(p){providers.set(p.id,p);schedule();},
     refresh:schedule,
     fixture(p){const items=p.cases.map(([id,label,reference,run])=>({id,label,reference,run}));p.sections=p.groups?p.groups.map(([title,ids])=>({title,items:items.filter(x=>ids.includes(x.id))})):[{title:'표현 케이스',items}];p.matches ||= ()=>false;this.register(p);return p;}

@@ -202,6 +202,17 @@
         item('cat-none','선택 가능한 분류 없음',shared(1)+' · 15-2번',()=>{api.managed=false;D.categories.forEach(c=>c.view='관리자만');render();})])];
       const canSearch = !d.editingId || window.hasPrototypeAssetManagePermission();
       return[group('입력 상태',[
+        ...(d.editingId && canSearch ? [item('edit-category-reveal','소분류 변경 · 새로 켜진 항목 미입력',shared(1)+' · 2-2번',()=>{
+          let previous = D.categories.find(cat => cat.group+'|'+cat.sub === d.category);
+          for (const category of window.PrototypeCases.categoryRevealPath(previous)) {
+            MappAssetForm.changeEditCategory(d, previous, category);
+            const product = window.AssetProducts.search('', category)[0];
+            d.productId = product.id;
+            d.product = product.name;
+            previous = category;
+          }
+          render();
+        }, !window.PrototypeCases.categoryRevealPath(D.categories.find(cat => cat.group+'|'+cat.sub === d.category)).length)] : []),
         item('form-product-search','품목 검색 · 후보 목록',shared(1)+' · 3번',()=>showProducts(false),!canSearch),
         item('form-product-none','품목 검색 · 결과 없음',shared(1)+' · 3번',()=>showProducts(true),!canSearch),
         item('form-photo0','사진 없음',shared(1)+' · 4번',()=>{d.photos=[];d.primaryPhoto=0;render();}),

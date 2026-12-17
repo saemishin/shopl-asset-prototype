@@ -6,6 +6,27 @@ window.MappAssetForm = (() => {
   const retry = '에러가 발생하였습니다. 잠시 후 다시 시도해보세요.';
   const month = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
   const pending = d => d.photos.some(p => p.upload);
+  function changeEditCategory(draft, previous, next) {
+    draft.untouchedFields ||= new Set();
+    for (const {id} of AssetExtra.newlyEnabledFields(previous, next)) {
+      draft.untouchedFields.add(id);
+      if (AssetExtra.fixed.some(field => field.id === id)) draft[id] = '';
+      else draft.extraValues[id] = '';
+    }
+    draft.category = next.group + '|' + next.sub;
+  }
+  function effectiveEditDraft(draft, original, category) {
+    const result = {...draft, extraValues:{...original.extraValues}};
+    for (const {id} of AssetExtra.fields()) {
+      const preserve = draft.untouchedFields?.has(id) || !AssetExtra.visible(category, id);
+      if (AssetExtra.fixed.some(field => field.id === id)) {
+        if (preserve) result[id] = original[id];
+      } else if (!preserve && (draft.extraValues[id] || id in original.extraValues)) {
+        result.extraValues[id] = draft.extraValues[id] ?? '';
+      }
+    }
+    return result;
+  }
   function checkSave(d, category, me) {
     const scenario = d.saveCase;
     delete d.saveCase;
@@ -502,5 +523,5 @@ window.MappAssetForm = (() => {
       }}))}]});
   }
 
-  return {bindPhotoPicker,tagChipsHtml,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
+  return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
 })();

@@ -1182,6 +1182,10 @@ window.formatAssetCount = value => Number(value || 0).toLocaleString("en-US");
   }
   const visible = (cat,id,manage=window.hasPrototypeAssetManagePermission()) => enabled(cat,id) && (['tags','memo'].includes(normalizeField(id)) || manage || !(cat.privateFields||[]).includes(normalizeField(id)));
   const fields = () => [...fixed,...window.DATA.extraFields.filter(f=>!f.deleted)];
+  function newlyEnabledFields(previous, next) {
+    if (!previous || !next || previous === next) return [];
+    return fields().filter(field => !enabled(previous, field.id) && visible(next, field.id));
+  }
   function values(a,manage) {
     const cat=category(a);
     return fields().filter(f=>visible(cat,f.id,manage)).map(f=>({ ...f,value: f.id==='purchasePrice' ? a.price : fixed.some(x=>x.id===f.id) ? a[f.id] : (a.extraValues||{})[f.id] }));
@@ -1229,7 +1233,7 @@ window.formatAssetCount = value => Number(value || 0).toLocaleString("en-US");
     });
   }
   const tabs = () => '<div class="asset-detail-tabs"><button type="button" class="active" data-detail-tab="assignment">배정</button><button type="button" data-detail-tab="info">정보</button><button type="button" data-detail-tab="history">이력</button></div>';
-  window.AssetExtra={fixed,fields,settingsFields:fields,category,enabled,visible,values,detailRows,detailHtml,historyVisible,customInputs,readInputs,applyCustom,bindDetailTabs,tabs,esc};
+  window.AssetExtra={fixed,fields,newlyEnabledFields,settingsFields:fields,category,enabled,visible,values,detailRows,detailHtml,historyVisible,customInputs,readInputs,applyCustom,bindDetailTabs,tabs,esc};
 })();
 
 (function(){if(new URLSearchParams(location.search).get('qa')!=='extra-info')return;window.DATA.extraFields.push({id:'qa-serial',name:'S/N'},{id:'qa-owner',name:'구매 담당자'});for(const c of window.DATA.categories){c.extraEnabled=['qa-serial','qa-owner'];c.privateFields=['purchasePrice','qa-owner'];}for(const a of window.DATA.assets)a.extraValues={'qa-serial':a.serial||'DEMO-SN-'+a.id,'qa-owner':'구매팀'};})();
@@ -1283,7 +1287,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
   function canInfo(a,name){return !!a && !a.deleted_at && a.status!=='disposed' && (managed() || (scope(category(a),'view',name)&&scope(category(a),'edit',name)));}
   function canState(a,name){return !!a && !a.deleted_at && a.status!=='disposed' && (managed() || (scope(category(a),'view',name)&&scope(category(a),'assign',name)));}
   function canField(a,id,name){return canInfo(a,name) && (managed() || (!['group','sub','category','product','assetNo'].includes(id)&&window.AssetExtra.visible(category(a),id,false)));}
-  function protectForm(root,a,mobile=false){
+  function protectForm(root,a,mobile=false,formCategory=category(a)){
     if(!a)return;
     const restricted=!managed();
     const name=root.querySelector(mobile?'[data-add-field="product"]':'#areg-name');
@@ -1298,7 +1302,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
     }
     for(const id of ['expiry','manufactured','purchaseDate','purchasePrice']){
       const el=root.querySelector(`[data-add-date="${id}"], [data-add-field="${id}"]`);
-      if(mobile&&el)el.closest('.mapp-add-field').hidden=!window.AssetExtra.visible(category(a),id);
+      if(mobile&&el)el.closest('.mapp-add-field').hidden=!window.AssetExtra.visible(formCategory,id);
     }
   }
   function canView(a,name){return !!a && !a.deleted_at && (managed() || scope(category(a),'view',name));}

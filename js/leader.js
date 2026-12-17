@@ -1235,13 +1235,16 @@
   }
   function editDirty(draft) {
     const original = assets.find(a => a.id === draft.editingId);
-    return !original || draftSnapshot(draft) !== draftSnapshot(editDraftFor(original));
+    if (!original) return true;
+    const saved = editDraftFor(original);
+    return draftSnapshot(MappAssetForm.effectiveEditDraft(draft, saved, addCategory(draft))) !== draftSnapshot(saved);
   }
   function applyAssetEdit(a, draft) {
     if(!canEditInfo(a))return;
     if(!hasAssetManagePermission()){
       draft.category=`${a.group}|${a.sub}`;draft.product=a.product;draft.assetNo=a.assetNo;
     }
+    draft = MappAssetForm.effectiveEditDraft(draft, editDraftFor(a), addCategory(draft));
     a.productId = draft.productId;
     if(!window.AssetAccess.canField(a,'tags',ME))draft.labels=[...(a.labels||[])];
     if(!window.AssetAccess.canField(a,'memo',ME))draft.note=a.note||'';
@@ -2423,7 +2426,10 @@
           renderProductMenu = renderProductMenu2;
         const draft = state.addDraft,
           field = key => root.querySelector(`[data-add-field="${key}"]`);
-        root.querySelectorAll("[data-mobile-extra]").forEach(el=>el.addEventListener("input",updateAddValidity2));
+        root.querySelectorAll("[data-mobile-extra]").forEach(el=>el.addEventListener("input",()=>{
+          draft.untouchedFields?.delete(el.dataset.mobileExtra);
+          updateAddValidity2();
+        }));
         window.AssetMemo.mountTextarea(field("note")), root.querySelector("[data-add-category]").onclick = () => {
           syncAddDraft2(), state.screen = "asset-add-category", draw();
         };
@@ -2434,6 +2440,7 @@
         });
         const priceInput = root.querySelector('[data-add-field="purchasePrice"]');
         priceInput && window.bindPurchasePriceInput(priceInput), root.querySelectorAll("[data-add-field]").forEach(input => input.addEventListener("input", () => {
+          draft.untouchedFields?.delete(input.dataset.addField);
           if (input.dataset.addField === "assetNo") {
             const pos = input.selectionStart,
               before = input.value;
@@ -2475,6 +2482,7 @@
           syncAddDraft2();
           const key = button.dataset.addDate,
             apply = value => {
+              draft.untouchedFields?.delete(key);
               draft[key] = key === "expiry" ? value.replaceAll("-", ".") : value, updateAddValidity2();
               const shown = value ? button.dataset.addDateMode === "month" ? value.replace("-", ".") : MappAssetForm.expiryLabel(value) : "선택";
               button.classList.toggle("selected", !!value), button.innerHTML = `<span>${shown}</span>${CAL_ICON}`;
@@ -2484,7 +2492,7 @@
           }) : openAddMonthSheet(key === "manufactured" ? "제조연월" : "구매연월", draft[key], apply);
         });
         const formPhotos = MappAssetForm.bindPhotos({root,state,draft,me:ME,avatar:avatarColor,toast,overlay:mappOverlay,dropdown:openAddDropdown,sync:syncAddDraft2,validate:updateAddValidity2});
-        if(draft.editingId)window.AssetAccess.protectForm(root,assets.find(a=>a.id===draft.editingId),true);
+        if(draft.editingId)window.AssetAccess.protectForm(root,assets.find(a=>a.id===draft.editingId),true,addCategory(draft));
         const save = root.querySelector("[data-add-save]");
         save && (save.onclick = () => {
           syncAddDraft2();
@@ -2546,7 +2554,7 @@
               category: row.dataset.addCategoryPick
             });
           if (catViewPermission(category)) {
-            if (previous.editingId) previous.category = row.dataset.addCategoryPick;
+            if (previous.editingId) MappAssetForm.changeEditCategory(previous, addCategory(previous), category);
             else if (row.dataset.addCategoryPick !== previous.category) {
               if (!previous.category) {
                 // Preserve all basic inputs when choosing the first category.

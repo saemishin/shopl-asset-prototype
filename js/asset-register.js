@@ -611,6 +611,16 @@
         showErr = invalid && getValue.touched;
       return errEl && (errEl.hidden = !showErr), fieldEl.querySelector("[data-dtext]").classList.toggle("has-err", showErr), !invalid;
     }
+    // A newly enabled field stays out of the edit until the user actually changes it.
+    const untouchedFields = new Set();
+    const fixedEditRows = {expiry:expiryField, manufactured:manufacturedField, purchaseDate:purchaseDateField, purchasePrice:purchasePriceField};
+    for (const [id, row] of Object.entries(fixedEditRows)) row.dataset.editField = id;
+    function markEdited(event) {
+      const id = event.target.dataset.extraInput || event.target.closest('[data-edit-field]')?.dataset.editField;
+      if (id) untouchedFields.delete(id);
+    }
+    back.addEventListener('input', markEdited, true);
+    back.addEventListener('change', markEdited, true);
     function editValues() {
       const dateValue = (field, getValue) => getValue() === null ? field.querySelector("[data-dtext]").value : getValue(),
         price = window.normalizePurchasePrice(purchasePriceInput.value);
@@ -635,7 +645,19 @@
       };
     }
     function editDirty() {
-      return !!initialEditValues && JSON.stringify(editValues()) !== JSON.stringify(initialEditValues);
+      if (!initialEditValues) return false;
+      const current = editValues();
+      for (const [id, row] of Object.entries(fixedEditRows)) {
+        const key = id === 'purchasePrice' ? 'price' : id;
+        if (untouchedFields.has(id) || !fieldIsShown(row)) current[key] = initialEditValues[key];
+      }
+      for (const id of untouchedFields) {
+        if (id in current.extraValues) {
+          if (id in initialEditValues.extraValues) current.extraValues[id] = initialEditValues.extraValues[id];
+          else delete current.extraValues[id];
+        }
+      }
+      return JSON.stringify(current) !== JSON.stringify(initialEditValues);
     }
     function hasAddInput() {
       const inputs = [nameInput, assetNoInput, serialInput, imeiInput, purchasePriceInput, noteInput, ...[expiryField, manufacturedField, purchaseDateField].map(field => field.querySelector("[data-dtext]"))];
@@ -751,7 +773,7 @@
       const c = findCat(v);
       return c ? `${c.group} › ${c.sub}` : "";
     }
-    function applyFieldVisibility() {
+    function applyFieldVisibility(newFields = []) {
  const cat=findCat(catValue), manage=window.hasPrototypeAssetManagePermission();
  rightCol.style.display='flex';modalEl.classList.remove('wide');assetNoField.style.display='';
  serialField.style.display='none';imeiField.style.display='none';
@@ -762,7 +784,14 @@
  for(const [id,field] of rows){field.style.display=!cat||window.AssetExtra.visible(cat,id,manage)?'':'none';field.querySelectorAll('input,button').forEach(el=>el.disabled=false);rightCol.insertBefore(field,noteField);}
  rightCol.insertBefore(tagFieldEl,expiryField);
  const custom=section.querySelector('[data-custom-inputs]'), current=window.AssetExtra.readInputs(custom);
- custom.innerHTML=window.AssetExtra.customInputs(cat,{...(opts.asset?.extraValues||{}),...current},'data-extra-input',manage);
+ const customValues = {...(opts.asset?.extraValues || {}), ...current};
+ for (const {id} of newFields) {
+   untouchedFields.add(id);
+   if (id === 'purchasePrice') purchasePriceInput.value = '';
+   else if (fixedEditRows[id]) setDateInputs(fixedEditRows[id], '');
+   else customValues[id] = '';
+ }
+ custom.innerHTML=window.AssetExtra.customInputs(cat,customValues,'data-extra-input',manage);
  tagFieldEl.hidden=false;noteField.hidden=false;
  section.hidden=!custom.children.length;
 }
@@ -809,7 +838,7 @@
       const cat = findCat(v);
       type = cat && cat.type || "individual";
       renderCatDisplay();
-      applyFieldVisibility();
+      applyFieldVisibility(opts.asset ? window.AssetExtra.newlyEnabledFields(findCat(previousValue), cat) : []);
       if (changed && !opts.asset) {
         // The first category attaches the existing uncategorized draft as-is.
         // Only a change from an already chosen category resets/restores its draft.
@@ -1331,10 +1360,10 @@
         ["purchaseDate", purchaseDateField], ["price", purchasePriceField]
       ];
       // Fields hidden by a deliberate category change are preserved, not submitted.
-      return fixed.some(([key, field]) => fieldIsShown(field) &&
+      return fixed.some(([key, field]) => fieldIsShown(field) && !untouchedFields.has(key === 'price' ? 'purchasePrice' : key) &&
         draft[key] !== initialEditValues[key] && !window.AssetExtra.visible(cat, key)) ||
         Object.entries(draft.extraValues).some(([key, value]) =>
-          value !== (initialEditValues.extraValues[key] ?? opts.asset.extraValues?.[key] ?? "") &&
+          !untouchedFields.has(key) && value !== (initialEditValues.extraValues[key] ?? opts.asset.extraValues?.[key] ?? "") &&
           !window.AssetExtra.visible(cat, key));
     }
 
@@ -1405,6 +1434,13 @@
           ['edit-system-error','첫 저장 실패 후 재시도','Case 13-7',prepareEdit]
         );
         if (hasAssetManagePermission()) {
+          if (window.PrototypeCases.categoryRevealPath(window.AssetExtra.category(opts.asset)).length) {
+            cases.push(['edit-category-reveal','소분류 변경 · 새로 켜진 항목 미입력','1번',()=>{
+              for (const category of window.PrototypeCases.categoryRevealPath(findCat(catValue))) {
+                pickProduct(window.AssetProducts.search('', category)[0]);
+              }
+            }]);
+          }
           cases.push(['edit-category-removed','저장 시 이동할 소분류 삭제','Case 13-4',()=>{
             const product = window.AssetProducts.search('').find(p => `${p.group}|${p.sub}` !== initialEditValues.category);
             if (product) pickProduct(product);
@@ -1479,7 +1515,7 @@
           setIf = (script, key, val, format) => {
             if (key === "price" ? window.normalizePurchasePrice(asset[key]) === window.normalizePurchasePrice(val) : (asset[key] ?? "") === (val ?? "")) return;
             const setting=key==="price"?"purchasePrice":key;
-            if(!window.AssetAccess.canField(asset,setting) || (window.AssetExtra.fixed.some(f=>f.id===setting) && !window.AssetExtra.enabled(cat,setting)))return;
+            if(untouchedFields.has(setting) || !window.AssetAccess.canField(asset,setting) || (window.AssetExtra.fixed.some(f=>f.id===setting) && !window.AssetExtra.enabled(cat,setting)))return;
             const fmt = format || (v => v || "");
             logChange(script, fmt(asset[key]), fmt(val)), asset[key] = val;
           };
@@ -1500,7 +1536,9 @@
           setIf("구매가격 변경", "price", price || undefined, v => v != null ? window.formatPrice(v, asset.registrationCurrency) : "");
         }
         setIf("메모 수정", "note", noteInput.value.trim() || undefined);
-        window.AssetExtra.applyCustom(asset, window.AssetExtra.readInputs(back), e => pending.push(e));
+        const customValues = window.AssetExtra.readInputs(back);
+        for (const id of untouchedFields) delete customValues[id];
+        window.AssetExtra.applyCustom(asset, customValues, e => pending.push(e));
         pending.push(...window.assetPhotoActivities(window.assetPhotos(asset), asset._primary || 0, photos, primaryIdx));
         window.AssetProducts.reconcile();
         if (opts.logActivity) window.logAssetActivities(pending, e => opts.logActivity(e, asset));
