@@ -162,11 +162,11 @@
       add('memo-limit','메모 500자',memoRef,()=>change('가'.repeat(500)));
     }
     if(extra){for(const [id,label,reference,run] of (typeof extra.cases==='function'?extra.cases():extra.cases||[]))add(id,label,reference,run);p.reset=extra.reset;}
-    // Tag examples are independent, including a simulated save failure or empty master.
+    // Reset each management example independently, even after a failed save or an empty list.
     if (extra?.resetBeforeCase) {
       for (const item of items) {
         const apply = item.run;
-        item.run = () => { extra.reset(); apply(); };
+        item.run = () => { extra.reset(item.id); apply(); };
       }
     }
     for(const item of items){if(/required|rename-duplicate/.test(item.id)){const sel=item.id.startsWith('tag')?'[data-tm-rename]':item.id.startsWith('product')?'[data-pm-name]':'[data-extra-rename]';item.disabled=!extra?.resetBeforeCase && root.querySelectorAll(sel).length<(item.id.endsWith('rename-duplicate')?2:1);}}

@@ -405,8 +405,7 @@ window.MappAssetForm = (() => {
     const root=overlay('mapp-fullpage-back dc01-products',130);
     const q=selector=>root.querySelector(selector);
     let current, original, rows, sequence=0, adding='', conflict=new Map(), simulated='';
-    const snapshot=items=>JSON.stringify(items.map(p=>[p.id,catalog.normalize(p.name)]));
-    const dirty=()=>snapshot(original)!==snapshot(rows);
+    const dirty=()=>catalog.draftChanged(original,rows);
     const inUse=id=>catalog.assetsOf(id).length>0;
     const leave=action=>dirty()?confirmExit(action,true):action();
     const close=()=>{root.remove();window.PrototypeCases?.refresh();};
@@ -466,14 +465,14 @@ window.MappAssetForm = (() => {
       q('[data-pm-cancel]').onclick=()=>leave(close);
       q('[data-pm-input]').oninput=e=>{adding=e.target.value;validate();};
       q('[data-pm-add]').onclick=()=>{
-        rows.unshift({id:'pm-draft-'+ ++sequence,name:catalog.normalize(adding)});
+        rows.unshift(catalog.createDraftRow(original,rows,adding,()=> 'pm-draft-'+ ++sequence));
         adding='';render();
       };
       root.querySelectorAll('[data-pm-name]').forEach((el,i)=>{
         el.oninput=()=>{rows[i].name=el.value;conflict.delete(rows[i].id);validate();};
       });
       root.querySelectorAll('[data-pm-delete]').forEach((b,i)=>{
-        b.onclick=()=>{if(b.disabled)return;rows.splice(i,1);render();};
+        b.onclick=()=>{if(b.disabled)return;conflict.delete(rows[i].id);rows.splice(i,1);render();};
       });
       q('[data-pm-save]').onclick=save;
       validate();
@@ -512,15 +511,37 @@ window.MappAssetForm = (() => {
     load(first);
     window.MobileCases?.attach(root,{id:'dc01-products',title:'품목 관리',reference:'App(E,L)01 · 17번',
       sections:[{title:'품목 저장 시점',items:[
-        ['duplicate','다른 사용자와 품목명 중복','17-4-2번'],
-        ['permission','자산 관리 권한 상실','17-4-5번'],
-        ['error','일시 오류 · 재시도','17-4-6번']
-      ].map(([key,label,reference])=>({id:'pm-'+key,label,reference,run:()=>{
-        let name='추가 품목';
-        while(rows.some(r=>r.name===name))name+='1';
-        rows.unshift({id:'pm-draft-'+ ++sequence,name});
-        simulated=key;render();
-      }}))}]});
+        {id:'pm-restore',label:'저장 전 같은 이름 재추가 · 기존 품목 복원',reference:'17-2·17-4번',run:()=>{
+          load(current);
+          let saved=original.find(r=>!inUse(r.id));
+          if(!saved){
+            let name='검토용 품목';
+            while(original.some(row=>row.name===name))name+='1';
+            saved={id:'pm-example-0',name,example:true};
+            original.push(saved);
+            rows.push({...saved});
+            render();
+          }
+          const index=rows.findIndex(r=>r.id===saved.id);
+          root.querySelectorAll('[data-pm-delete]')[index].click();
+          q('[data-pm-input]').value=saved.name;
+          q('[data-pm-input]').dispatchEvent(new Event('input'));
+          q('[data-pm-add]').click();
+        }},
+        ...[
+          ['duplicate','다른 사용자와 품목명 중복','17-4-2번'],
+          ['permission','자산 관리 권한 상실','17-4-5번'],
+          ['error','일시 오류 · 재시도','17-4-6번']
+        ].map(([key,label,reference])=>({id:'pm-'+key,label,reference,run:()=>{
+          load(current);
+          let name='추가 품목';
+          while(rows.some(r=>r.name===name))name+='1';
+          rows.unshift({id:'pm-draft-'+ ++sequence,name});
+          simulated=key;
+          render();
+        }}))
+      ]}]
+    });
   }
 
   return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};

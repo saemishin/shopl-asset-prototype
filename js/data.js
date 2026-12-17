@@ -1511,10 +1511,27 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
   }
   function rowExists(row) { const p = row.productId ? byId(row.productId) : all().find(p => sameCategory(p,row) && p.name === row.product); return !!p && !p.deleted && categoryExists(p); }
   function problem(code, id) { const e = new Error(code); e.code = code; e.id = id; throw e; }
+  // Only a removed row from this unsaved snapshot can reclaim its ID.
+  function createDraftRow(original, rows, value, makeId) {
+    const name = normalize(value);
+    const removed = original.find(p => p.name === name && !rows.some(row => row.id === p.id));
+    return {id: removed ? removed.id : makeId(), name};
+  }
+  function draftChanged(original, rows) {
+    if (original.length !== rows.length) return true;
+    const saved = new Map(original.map(p => [p.id, p.name]));
+    return rows.some(row => saved.get(row.id) !== normalize(row.name));
+  }
   function save(group, sub, original, draft) {
     if (!window.hasPrototypeAssetManagePermission()) problem('PERMISSION');
     if (!categoryExists({group,sub})) problem('CATEGORY_CHANGED');
     reconcile();
+    // Case-panel examples are local to the modal. Never persist unchanged fixtures.
+    const examples = new Map(original.filter(p => p.example).map(p => [p.id, p.name]));
+    if (examples.size) {
+      original = original.filter(p => !examples.has(p.id));
+      draft = draft.filter(p => examples.get(p.id) !== normalize(p.name));
+    }
     const initialIds = new Set(original.map(p => p.id)), remaining = new Set(draft.map(p => p.id));
     const removed = original.filter(p => !remaining.has(p.id));
     for (const p of removed) if (assetsOf(p.id).length) problem('IN_USE',p.id);
@@ -1554,7 +1571,7 @@ window.AssetExtra.exportValues=(asset,manage=window.hasPrototypeAssetManagePermi
     const events = state.events[a.id] || [];
     if (events.length) { a._activityLog ||= []; const ids=new Set(a._activityLog.map(e=>e.id));a._activityLog.unshift(...events.filter(e=>!ids.has(e.id)));a.updatedAt=[a.updatedAt,...events.map(e=>e.d)].filter(Boolean).sort().at(-1); }
   }
-  window.AssetProducts = {all,list,search,matches,assetsOf,attach,reconcile,save,byId,bindTemplates,rowExists,renameCategory,pruneCategories,touch,normalize};
+  window.AssetProducts = {createDraftRow,draftChanged,all,list,search,matches,assetsOf,attach,reconcile,save,byId,bindTemplates,rowExists,renameCategory,pruneCategories,touch,normalize};
   reconcile();
 })();
 

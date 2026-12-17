@@ -716,6 +716,12 @@
       document.body.appendChild(prodMenu);
       prodMenu.querySelectorAll('button').forEach((button,i) => button.onclick = () => pickProduct(options[i]));
     }
+    function closeAfterManageLoss() {
+      closeMenu();
+      closeProdMenu();
+      back.remove();
+      opts.onRefresh?.();
+    }
     const manageProducts = back.querySelector('[data-manage-products]');
     if (manageProducts) manageProducts.onclick = () => {
       closeProdMenu();
@@ -729,7 +735,7 @@
         if (opts.asset) opts.onRefresh?.();
         checkValid();
         nameInput.focus();
-      }, findCat(catValue));
+      }, findCat(catValue), closeAfterManageLoss);
     };
     function moveProdHi(delta) {
       if (!prodMenu) return;
@@ -1478,12 +1484,7 @@
         }
         renderChips();
         checkValid();
-      }, () => {
-        closeMenu();
-        closeProdMenu();
-        back.remove();
-        opts.onRefresh?.();
-      });
+      }, closeAfterManageLoss);
     }, saveBtn.addEventListener("click", () => {
       closeMenu();
       closeProdMenu();
