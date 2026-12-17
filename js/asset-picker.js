@@ -161,5 +161,5 @@
     input.focus();
     return selector;
   }
-  window.AssetPicker = {open, eligible};
+  window.AssetPicker = {open, eligible, thumb};
 })();

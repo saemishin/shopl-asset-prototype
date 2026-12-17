@@ -129,14 +129,20 @@
 
     const date=root.querySelector('[data-assignment-date],[data-dtext],input[placeholder="YYYY.MM.DD"]');
     if(date&&!root.querySelector('#areg-name')){
+      const dateRef = root.matches('.asset-assign') ? 'Web 공통15 · 1-6번'
+        : root.matches('.asset-move') ? 'Web 공통13 · 1-4번' : '배정일';
       const sel=date.hasAttribute('data-assignment-date')?'[data-assignment-date]':date.hasAttribute('data-dtext')?'[data-dtext]':'input[placeholder="YYYY.MM.DD"]';
-      add('assignment-date-empty','배정일 미입력',root.matches('.asset-move')?'Web 공통13 · 1-4번':'배정일',()=>input(root,sel,''));
-      add('assignment-date-valid','유효한 배정일 입력',root.matches('.asset-move')?'Web 공통13 · 1-4번':'배정일',()=>input(root,sel,'20260901'));
-      add('assignment-date-invalid','배정일 오류',root.matches('.asset-move')?'Web 공통13 · 1-4번':'배정일',()=>input(root,sel,'20260230'));
+      add('assignment-date-empty','배정일 미입력',dateRef,()=>input(root,sel,''));
+      add('assignment-date-valid','유효한 배정일 입력',dateRef,()=>input(root,sel,'20260901'));
+      add('assignment-date-invalid','배정일 오류',dateRef,()=>input(root,sel,'20260230'));
     }
     if(root.querySelector('[name="tg-mode"]')){
       add('together-all','연결된 자산과 함께',info.title==='반납'?'Web 공통12 · Case 1-2-1':'Web 공통13 · Case 1-5-1',()=>click(root,'[name="tg-mode"][value="all"]'));
       add('together-one','이 자산만',info.title==='반납'?'Web 공통12 · Case 1-2-2':'Web 공통13 · Case 1-5-2',()=>click(root,'[name="tg-mode"][value="one"]'));
+    }
+    if (root.matches('.asset-assign') && root.querySelector('.move-kind')) {
+      add('assign-employee','구성원 선택 필드','Web 공통15 · Case 1-5-1',()=>click(root,'.move-kind [value="employee"]'));
+      add('assign-worksite','근무지 선택 필드','Web 공통15 · Case 1-5-2',()=>click(root,'.move-kind [value="worksite"]'));
     }
     if (root.matches('.asset-move')) {
       for (const [key, label] of [['employee','구성원'],['worksite','근무지']]) {

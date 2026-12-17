@@ -1,4 +1,4 @@
-/* Web 공통12·13 · 자산 상세와 구성원·근무지 상세에서 쓰는 반납·이동 모달 */
+/* Web 공통12·13·15 · 반납, 이동 및 자산 배정 모달 */
 .assignment-action-confirm { z-index:340; }
 :is(.assignment-action, .assignment-action-confirm) > .modal {
   width:500px; max-width:100%; max-height:calc(100dvh - 48px);
@@ -80,51 +80,86 @@
 /* 공통13 이동. 배정 대상 종류를 바꿔도 날짜와 연결 처리 선택은 유지한다. */
 .asset-move .return-intro { padding:10px 24px 20px; }
 .asset-move .aa-asset-summary { padding-block:10px; }
-.asset-move :is(.move-kind,.move-date) {
+:is(.asset-move,.asset-assign) :is(.move-kind,.move-date) {
   min-width:0; margin:0; padding:10px 24px 20px; border:0; border-top:1px solid #f4f4f4;
 }
-.asset-move .move-kind legend, .asset-move .move-date > label {
+:is(.asset-move,.asset-assign) .move-kind legend, :is(.asset-move,.asset-assign) .move-date > label {
   padding:0; display:block; color:#333; font-size:14px; font-weight:700; line-height:40px;
 }
-.asset-move .move-kind legend { float:left; width:100%; }
-.asset-move .move-kind label {
+:is(.asset-move,.asset-assign) .move-kind legend { float:left; width:100%; }
+:is(.asset-move,.asset-assign) .move-kind label {
   display:flex; align-items:center; clear:both; height:40px; cursor:pointer; gap:8px;
   font-size:14px; font-weight:500; padding:0 4px;
 }
-.asset-move .move-kind input { appearance:none; margin:0; border-radius:50%; background:white;
+:is(.asset-move,.asset-assign) .move-kind input { appearance:none; margin:0; border-radius:50%; background:white;
   height:16px; width:16px; border:6px solid #eaeaea; cursor:pointer; }
-.asset-move .move-kind input:checked { border-color:#3299fe; }
-.asset-move .move-target { position:relative; margin-left:28px; display:flex; align-items:center;
+:is(.asset-move,.asset-assign) .move-kind input:checked { border-color:#3299fe; }
+:is(.asset-move,.asset-assign) .move-target { position:relative; margin-left:28px; display:flex; align-items:center;
   border:1px solid #ddd; border-radius:6px; height:32px; }
-.asset-move .move-target::before { content:""; position:absolute; left:-17px; top:-1px; height:16px;
+:is(.asset-move,.asset-assign) .move-target::before { content:""; position:absolute; left:-17px; top:-1px; height:16px;
   width:12px; border:solid #ddd; border-width:0 0 1px 1px; border-bottom-left-radius:5px; }
-.asset-move .move-target button { height:100%; background:transparent; padding:0 6px; cursor:pointer;
+:is(.asset-move,.asset-assign) .move-target button { height:100%; background:transparent; padding:0 6px; cursor:pointer;
   display:flex; align-items:center; gap:4px; border:0; font-size:12px; color:#333; }
-.asset-move [data-target-open] { min-width:0; flex:1; }
-.asset-move [data-target-open] span:last-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.asset-move .move-target .picker-avatar { width:18px; height:18px; font-size:10px; color:white; flex:none; }
-.asset-move .move-kind label:has([value="worksite"]) + .move-target [data-target-open] span:not(.muted) {
+:is(.asset-move,.asset-assign) [data-target-open] { min-width:0; flex:1; }
+:is(.asset-move,.asset-assign) [data-target-open] span:last-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+:is(.asset-move,.asset-assign) .move-target .picker-avatar { width:18px; height:18px; font-size:10px; color:white; flex:none; }
+:is(.asset-move,.asset-assign) .move-kind label:has([value="worksite"]) + .move-target [data-target-open] span:not(.muted) {
   padding:2px 6px; border-radius:4px; background:#f4f4f4;
 }
-.asset-move .move-target :is([data-target-clear], .move-open) {
+:is(.asset-move,.asset-assign) .move-target :is([data-target-clear], .move-open) {
   color:#999; justify-content:center; width:28px; border-left:1px solid #ddd; font-size:18px;
 }
-.asset-move [data-target-clear] svg { width:15px; height:15px; }
-.asset-move .move-date .dfield { display:flex; gap:8px; }
-.asset-move .move-date .dfield input[type=text] {
+:is(.asset-move,.asset-assign) [data-target-clear] svg { width:15px; height:15px; }
+:is(.asset-move,.asset-assign) .move-date .dfield { display:flex; gap:8px; }
+:is(.asset-move,.asset-assign) .move-date .dfield input[type=text] {
   height:32px; padding:0 8px; min-width:0; flex:1; width:auto; font-size:14px; border:1px solid #ddd; color:#333;
 }
-.asset-move .move-date .dfield input.has-err { border-color:#fa4242; }
-.asset-move .move-date .field-err { margin:8px 0 0; font-size:12px; line-height:20px; color:#fa4242; }
-.asset-move .move-date .dfield-pick { width:32px; height:32px; padding:7px; position:relative;
+:is(.asset-move,.asset-assign) .move-date .dfield input.has-err { border-color:#fa4242; }
+:is(.asset-move,.asset-assign) .move-date .field-err { margin:8px 0 0; font-size:12px; line-height:20px; color:#fa4242; }
+:is(.asset-move,.asset-assign) .move-date .dfield-pick { width:32px; height:32px; padding:7px; position:relative;
   top:auto; right:auto; transform:none; color:#333; border-radius:6px; border:1px solid #ccc; }
-.asset-move .move-date .dfield-pick input { inset:-1px; }
-.asset-move .move-date .dfield-pick input::-webkit-calendar-picker-indicator {
+:is(.asset-move,.asset-assign) .move-date .dfield-pick input { inset:-1px; }
+:is(.asset-move,.asset-assign) .move-date .dfield-pick input::-webkit-calendar-picker-indicator {
   position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; cursor:pointer;
 }
-.asset-move.assignment-action > .modal > .body { padding-bottom:40px; }
+:is(.asset-move,.asset-assign).assignment-action > .modal > .body { padding-bottom:40px; }
 .asset-move .return-warning { padding:0 24px 20px; border:0; }
 .asset-move [data-linked-choice]:has([data-tg-body][hidden]) { padding-bottom:12px; }
 .asset-move [data-tg-body] { margin-top:12px; }
 .asset-move .tg-sec h4 { margin-bottom:8px; }
-.asset-move > .modal > .foot .btn.primary:disabled { border-color:#c2e2ff; background:#c2e2ff; opacity:1; }
+:is(.asset-move,.asset-assign) > .modal > .foot .btn.primary:disabled { border-color:#c2e2ff; background:#c2e2ff; opacity:1; }
+
+/* 공통15. 배정과 이동의 대상·배정일 필드는 같은 크기와 간격을 사용한다. */
+.asset-assign > .modal { width:400px; }
+.asset-assign .aa-asset-summary {
+  margin:0; border:0; border-top:1px solid #eaeaea; background:transparent;
+  padding:12px 24px; border-radius:0; gap:8px;
+}
+.asset-assign .aa-asset-summary > :first-child { flex:none; width:32px; height:32px; }
+.asset-assign .aa-asset-summary-main { gap:2px; }
+.asset-assign .aa-asset-summary-main strong { font-size:13px; line-height:18px; }
+.asset-assign .aa-asset-summary-main span { font-size:12px; line-height:16px; color:#999; }
+.asset-assign .thumb img { width:100%; height:100%; object-fit:cover; }
+.asset-assign .thumb img + svg { display:none; }
+.asset-assign .assign-assets { padding:10px 24px 20px; }
+.asset-assign .assign-assets > strong { display:block; line-height:40px; font-size:14px; }
+.asset-assign [data-asset-field] { margin:0; }
+.asset-assign [data-asset-field]::before { content:none; }
+.asset-assign [data-asset-field] .move-open { border:0; }
+.asset-assign .assign-count { flex:none; margin-left:auto; font-size:11px; line-height:18px; font-weight:600; background:#f4f4f4; border-radius:4px; padding:0 5px; }
+.asset-assign [data-assignment-assets] span:first-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.asset-assign .move-target .move-open {
+  pointer-events:none; position:absolute; right:0; display:grid; place-items:center; height:100%;
+}
+.asset-assign .move-target [data-target-open] { padding-right:30px; height:100%; }
+.asset-assign .move-target [data-target-clear] {
+  position:absolute; right:0; opacity:0; pointer-events:none; font-size:17px;
+}
+.asset-assign .move-target:is(:hover,:has([data-target-clear]:focus-visible)) [data-target-clear] {
+  opacity:1; pointer-events:auto;
+}
+.asset-assign .move-target:has([data-target-clear]):is(:hover,:has([data-target-clear]:focus-visible)) .move-open { visibility:hidden; }
+@media (hover:none) {
+  .asset-assign .move-target [data-target-clear] { opacity:1; pointer-events:auto; }
+  .asset-assign .move-target:has([data-target-clear]) .move-open { visibility:hidden; }
+}

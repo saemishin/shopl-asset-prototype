@@ -1,33 +1,34 @@
-// 직접 배정과 구성원·근무지 상세의 대상 고정 배정. 선택 적용은 초안만 변경한다.
+// 공통15 자산 배정. 네 경로에서 입력·확인과 저장 검증을 공유한다.
 (() => {
   const esc = value => window.AssetExtra.esc(value), TODAY = '2026-09-04';
-  const activeTarget = (kind,name) => !!name && !['retired','resigned','inactive'].includes(window.DATA.targetStatuses?.[kind]?.[name]);
+  const earliest = (+TODAY.slice(0,4)-100)+'-01-01';
   const validDate = value => {
     const digits = String(value).replace(/\D/g,'');
     if (digits.length !== 8) return null;
     const y = +digits.slice(0,4), m = +digits.slice(4,6), d = +digits.slice(6,8), date = new Date(y,m-1,d), iso = `${digits.slice(0,4)}-${digits.slice(4,6)}-${digits.slice(6,8)}`;
-    return y >= 1926 && date.getFullYear() === y && date.getMonth() === m-1 && date.getDate() === d && iso <= TODAY ? iso : null;
+    return iso >= earliest && date.getFullYear() === y && date.getMonth() === m-1 && date.getDate() === d && iso <= TODAY ? iso : null;
   };
-  const modal = (title,body,footer,z=320) => {
-    const back = document.createElement('div'); back.className = 'modal-back'; back.style.zIndex = z;
-    back.innerHTML = `<div class="modal scroll-body" style="width:460px" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="body">${body}</div><div class="foot">${footer}</div></div>`;
-    document.body.appendChild(back); return back;
-  };
-  const confirm = (title,body,onConfirm) => {
-    const back = modal(title,body,'<button class="btn" data-confirm-cancel>취소</button><button class="btn primary" data-confirm-ok>확인</button>',380);
-    back.querySelector('[data-confirm-cancel]').onclick = () => back.remove();
-    back.querySelector('[data-confirm-ok]').onclick = () => {back.remove(); onConfirm();};
-  };
-  function assignBatch(items,record) {
+  function assignBatch(items,record,{fixedAsset,initialHistory} = {}) {
     // 전부 검사한 뒤 한 번에 반영한다. 상태/기록 저장 중 예외도 전부 되돌린다.
-    if (!items.length || !validDate(record.since) || !activeTarget(record.employee ? 'employee' : 'worksite',record.employee || record.worksite) || !!record.employee === !!record.worksite || new Set(items.map(a=>a.id)).size !== items.length || items.some(a=>!window.DATA.assets.includes(a) || !window.AssetPicker.eligible(a))) throw new Error('ASSET_CHANGED');
+    const eligible = fixedAsset
+      ? items.length === 1 && items[0] === fixedAsset && canAssignFixed(fixedAsset)
+      : items.every(a => window.DATA.assets.includes(a) && window.AssetPicker.eligible(a));
+    const targetValid = record.employee
+      ? window.TargetPicker.available(record.employee,record.employeeId)
+      : window.TargetPicker.worksiteAvailable(record.worksite,record.worksiteId);
+    if (!items.length || !eligible || !validDate(record.since) || !targetValid ||
+        !!record.employee === !!record.worksite || new Set(items.map(a=>a.id)).size !== items.length)
+      throw new Error('ASSET_CHANGED');
     const stamp = `${TODAY} ${new Date().toTimeString().slice(0,8)}`, snapshots = items.map(a => ({a,status:a.status,assignments:a.assignments,updatedAt:a.updatedAt,log:a._activityLog}));
     try {
       items.forEach(a => {
-        a.assignments = [{...record}]; a.status = 'assigned'; a.updatedAt = stamp;
+        const prior = a._activityLog || initialHistory?.(a);
+        a.assignments = [{...record}];
+        if (a.status === 'stock') a.status = 'assigned';
+        a.updatedAt = stamp;
         const entry = {d:stamp,who:'dana',script:'배정 관리: 신규 배정',target:{...record},before:'',after:window.fmtDate(record.since)};
         // 배정 가능 시드 자산의 이전 등록/메모 이력도 보존한다.
-        const initial = a._activityLog || [{d:`${a.createdAt || a.purchaseDate || '2024-01-01'} 09:00`,who:'dana',script:'자산 등록'}, ...(a.note ? [{d:'2026-06-02 09:00',who:'dana',script:'자산 정보 수정: 메모 수정',before:'',after:a.note}] : [])].sort((x,y)=>x.d < y.d ? 1 : -1);
+        const initial = prior || [{d:`${a.createdAt || a.purchaseDate || '2024-01-01'} 09:00`,who:'dana',script:'자산 등록'}, ...(a.note ? [{d:'2026-06-02 09:00',who:'dana',script:'자산 정보 수정: 메모 수정',before:'',after:a.note}] : [])].sort((x,y)=>x.d < y.d ? 1 : -1);
         a._activityLog = [entry,...initial];
       });
     } catch (error) {
@@ -35,72 +36,207 @@
       throw error;
     }
   }
-  function open({members = [],worksites = {},fixedTarget = null,onSaved,onChanged,toast}) {
-    let selected = [], kind = fixedTarget?.type || null, dateText = '';
-    const target = {employee:null,employeeId:null,worksite:null,worksiteId:null};
-    if (fixedTarget) {
-      target[kind] = fixedTarget.value;
-      if (kind === 'worksite') target.worksiteId = window.TargetPicker.worksiteIdFor(fixedTarget.value, fixedTarget.worksiteId);
-      if (!activeTarget(kind, fixedTarget.value)) { toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.'); return; }
-    }
-    const back = modal('자산 배정','<div data-assignment-body></div>','<button class="btn" data-assignment-cancel>취소</button><button class="btn primary" data-assignment-save disabled>저장</button>');
-    const body = back.querySelector('[data-assignment-body]'), save = back.querySelector('[data-assignment-save]');
+  const watchAsset = asset => ({ asset, id:asset.id, group:asset.group, sub:asset.sub });
+  const unchanged = item => item.asset.id === item.id && item.asset.group === item.group && item.asset.sub === item.sub;
+  const canAssignFixed = a => window.DATA.assets.includes(a) && !a.deleted_at &&
+    ['stock','lost','repair'].includes(a.status) && !a.assignments?.length &&
+    window.AssetAccess.canView(a) && window.AssetAccess.canState(a);
+  const siteIcon = '<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>';
+  const calendarIcon = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  const avatar = (name, color) => `<span class="picker-avatar" aria-hidden="true" style="background:${esc(color || '#5b8def')}">${esc(name[0])}</span>`;
+  const summary = (icon, name, sub, attr) => `<div class="aa-asset-summary" ${attr}>${icon}
+    <div class="aa-asset-summary-main"><strong>${esc(name)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
+
+  function open({worksites = {}, fixedTarget = null, fixedAsset = null, checkAccess, initialHistory, onSaved, onChanged, toast}) {
+    const picker = window.TargetPicker;
+    let chosen = fixedAsset ? [watchAsset(fixedAsset)] : [];
+    let kind = fixedTarget?.type || null;
+    const targets = {};
     const validTarget = () => {
-      if (kind === 'worksite') return window.TargetPicker.worksiteAvailable(target.worksite,target.worksiteId,worksites);
-      if (fixedTarget) return members.some(m => m.name === target.employee) && activeTarget(kind,target.employee);
-      return window.TargetPicker.available(target.employee,target.employeeId);
+      const t = targets[kind];
+      if (!t?.id) return false;
+      if (kind === 'employee') return picker.getMember(t.id)?.name === t.name && picker.available(t.name, t.id);
+      return picker.worksiteAvailable(t.name, t.id, worksites);
     };
-    function pickTarget() {
-      const k = kind;
-      window.TargetPicker.open({kind:k, initialId:target[k+'Id'], worksites, initial:target[k], onApply:(v,id)=>{
-        target[k]=v;
-        target[k+'Id']=id;
-        draw();
-      }});
+    let card = '';
+    if (fixedAsset) {
+      card = summary(window.AssetPicker.thumb(fixedAsset),fixedAsset.product,fixedAsset.assetNo,'data-current-asset');
+    } else if (fixedTarget) {
+      const name = fixedTarget.value, employee = kind === 'employee';
+      const id = employee ? picker.idFor(name, fixedTarget.employeeId) : picker.worksiteIdFor(name, fixedTarget.worksiteId);
+      targets[kind] = {name,id};
+      if (!validTarget()) { toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.'); return; }
+      card = summary(employee ? avatar(name,fixedTarget.color) : siteIcon, name,
+        employee ? picker.getMember(id).team : fixedTarget.subtitle, 'data-fixed-target');
     }
-    const sync = () => {save.disabled = !(selected.length && kind && target[kind] && validDate(dateText));};
-    function draw() {
-      const fixedCard = fixedTarget ? `<div class="field"><label>배정 대상</label><div class="aa-asset-summary target-assignment-summary">${fixedTarget.type === 'worksite' ? '<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>' : `<span class="picker-avatar" style="background:${esc(fixedTarget.color || '#5b8def')}">${esc(fixedTarget.value[0])}</span>`}<div class="aa-asset-summary-main"><strong>${esc(fixedTarget.value)}</strong><span>${esc(fixedTarget.subtitle || '')}</span></div></div></div>` : '';
-      const assetsField = `<div class="field"><label>자산</label><div class="link-search-field"><input class="picker-search" type="text" readonly placeholder="선택" value="${esc(selected[0]?.product||'')}" aria-label="배정할 자산 선택" aria-haspopup="dialog" data-assignment-assets>${selected.length>1?`<span class="link-search-count tpl-selection-count">+${selected.length-1}</span>`:''}${selected.length?`<button type="button" class="tpl-field-clear" data-assignment-assets-clear aria-label="자산 선택 해제"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}</div></div>`, targetFields = `<div class="field"><label>배정 대상</label>${[['employee','구성원'],['worksite','근무지']].map(([k,label])=>`<label class="radio-row"><input type="radio" name="assignment-kind" value="${k}"${kind===k?' checked':''}><span>${label}</span></label>${kind===k?`<div class="perm-target-wrap">${target[k]?`<div class="aa-target-selected" data-assignment-target role="button" tabindex="0" aria-label="배정 대상 다시 선택"><span class="perm-chip">${esc(target[k])}</span><button type="button" class="aa-target-x" aria-label="배정 대상 선택 해제" data-assignment-clear>×</button></div>`:'<button type="button" class="perm-target-btn" data-assignment-target><span class="muted">선택</span><span class="chev">›</span></button>'}</div>`:''}`).join('')}</div>`, dateField = `<div class="field"><label>배정일</label><div class="dfield"><input type="text" inputmode="numeric" placeholder="YYYY.MM.DD" maxlength="10" value="${esc(dateText)}" aria-label="배정일" data-assignment-date><span class="dfield-pick"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input type="date" min="1926-01-01" max="${TODAY}" data-assignment-calendar tabindex="-1"></span></div><p class="field-err" data-assignment-date-error hidden>유효한 날짜가 아닙니다.</p></div>`;
-      body.innerHTML = fixedCard + assetsField + (fixedTarget ? '' : targetFields) + dateField;
-      const openAssets=()=>window.AssetPicker.open({initial:selected,onApply:items=>{selected=items; draw();}}), input=body.querySelector('[data-assignment-assets]');
-      input.onclick=openAssets; body.querySelector('[data-assignment-assets-clear]')?.addEventListener('click',e=>{e.stopPropagation();selected=[];draw();}); input.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();openAssets();}};
-      body.querySelectorAll('[name="assignment-kind"]').forEach(r=>r.onchange=()=>{kind=r.value; draw();});
-      const targetField=body.querySelector('[data-assignment-target]');
-      targetField?.addEventListener('click',pickTarget);
-      targetField?.addEventListener('keydown',e=>{if(e.target===targetField && ['Enter',' '].includes(e.key)){e.preventDefault();pickTarget();}});
-      body.querySelector('[data-assignment-clear]')?.addEventListener('click',e=>{e.stopPropagation();target[kind]=null; target[kind+'Id']=null; draw();});
-      const text=body.querySelector('[data-assignment-date]'), error=body.querySelector('[data-assignment-date-error]'), showError=on=>{error.hidden=!on; text.classList.toggle('has-err',on);};
-      text.oninput=()=>{const d=text.value.replace(/\D/g,'').slice(0,8); dateText=d.length>6?`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}`:d.length>4?`${d.slice(0,4)}.${d.slice(4)}`:d; text.value=dateText; showError(false); sync();};
-      text.onblur=()=>showError(!!dateText&&!validDate(dateText));
-      body.querySelector('[data-assignment-calendar]').onchange=e=>{if(e.target.value){dateText=e.target.value.replace(/-/g,'.');text.value=dateText;}showError(!!dateText&&!validDate(dateText));sync();};
-      sync();
+
+    const back = document.createElement('div');
+    back.className = 'modal-back assignment-action asset-assign';
+    back.style.zIndex = 320;
+    const radioName = fixedAsset ? 'aa-kind' : 'assignment-kind';
+    back.innerHTML = `<div class="modal scroll-body" role="dialog" aria-modal="true" aria-label="자산 배정">
+      <h3>자산 배정</h3><div class="body" data-assignment-body>${card}
+        ${fixedAsset ? '' : '<section class="assign-assets"><strong>자산</strong><div class="move-target" data-asset-field></div></section>'}
+        ${fixedTarget ? '' : `<fieldset class="move-kind"><legend>배정 대상</legend>
+          <label><input type="radio" name="${radioName}" value="employee">구성원</label>
+          <label><input type="radio" name="${radioName}" value="worksite">근무지</label>
+        </fieldset>`}
+        <section class="move-date">
+          <label for="assign-date">배정일</label>
+          <div class="dfield">
+            <input type="text" id="assign-date" data-assignment-date data-dtext inputmode="numeric" placeholder="입력" aria-describedby="assign-date-error">
+            <span class="dfield-pick">${calendarIcon}<input type="date" min="${earliest}" max="${TODAY}" data-assignment-calendar data-dnative aria-label="배정일 달력"></span>
+          </div>
+          <p id="assign-date-error" class="field-err" data-assignment-date-error data-date-err hidden>유효한 날짜가 아닙니다.</p>
+        </section>
+      </div>
+      <div class="foot"><button class="btn" data-assignment-cancel data-close>취소</button><button class="btn primary" data-assignment-save data-save disabled>저장</button></div>
+    </div>`;
+    document.body.appendChild(back);
+    const find = s => back.querySelector(s);
+    const save = find('[data-assignment-save]'), date = find('#assign-date');
+    const native = find('[data-assignment-calendar]'), error = find('#assign-date-error');
+    const since = () => validDate(date.value);
+    function refresh() {
+      save.disabled = !chosen.length || !targets[kind] || !since();
     }
-    back.querySelector('[data-assignment-cancel]').onclick=()=>{
-      if(selected.length || (!fixedTarget && (kind || Object.values(target).some(Boolean))) || dateText.trim()) window.confirmAssetExit("create", () => back.remove());
+    function showError(on) {
+      error.hidden = !on;
+      date.classList.toggle('has-err',on);
+      date.setAttribute('aria-invalid', String(on));
+    }
+    // 필드가 바뀌어도 날짜 입력 요소와 오류 상태를 유지한다.
+    date.oninput = () => {
+      const d = date.value.replace(/\D/g,'').slice(0,8);
+      date.value = [d.slice(0,4),d.slice(4,6),d.slice(6)].filter(Boolean).join('.');
+      native.value = since() || '';
+      showError(false);
+      refresh();
+    };
+    date.onblur = () => showError(!!date.value && !since());
+    native.onchange = () => {
+      date.value = native.value.replace(/-/g,'.');
+      showError(!!date.value && !since());
+      refresh();
+    };
+
+    // 본문은 재선택, 호버 시 나타나는 별도 버튼은 현재 필드만 해제한다.
+    function selection(field, name, value, openList, clear, isAsset = false) {
+      const title = name + (value ? ' 다시 선택' : ' 선택');
+      field.innerHTML = `<button type="button" data-target-open ${isAsset ? 'data-assignment-assets' : 'data-assignment-target'}
+          aria-label="${title}" aria-haspopup="dialog">${value || '<span class="muted">선택</span>'}</button>
+        <span class="move-open" aria-hidden="true">›</span>
+        ${value ? `<button type="button" data-target-clear ${isAsset ? 'data-assignment-assets-clear' : 'data-assignment-clear'}
+          aria-label="${name} 선택 해제">×</button>` : ''}`;
+      const trigger = field.querySelector('[data-target-open]');
+      if (value) trigger.setAttribute('aria-label', title + ' · ' + trigger.textContent.trim());
+      trigger.onclick = openList;
+      const reset = field.querySelector('[data-target-clear]');
+      if (reset) reset.onclick = () => {
+        clear();
+        field.querySelector('[data-target-open]').focus({preventScroll:true});
+      };
+      refresh();
+    }
+    function drawAssets() {
+      const field = find('[data-asset-field]');
+      const count = chosen.length > 1 ? `<span class="assign-count">+${chosen.length-1}</span>` : '';
+      const value = chosen.length ? `<span>${esc(chosen[0].asset.product)}</span>${count}` : '';
+      selection(field,'자산',value,() => window.AssetPicker.open({
+        initial:chosen.map(item=>item.asset),
+        onApply:items=>{
+          // 같은 선택을 다시 적용해도 최초 적용 이후의 소분류 변경을 놓치지 않는다.
+          const previous = new Map(chosen.map(item=>[item.id,item]));
+          chosen = items.map(a=>previous.get(a.id) || watchAsset(a));
+          drawAssets();
+        }
+      }), () => { chosen = []; drawAssets(); }, true);
+    }
+    const field = document.createElement('div');
+    field.className = 'move-target';
+    function drawTarget() {
+      const t = targets[kind], employee = kind === 'employee';
+      let value = '';
+      if (t) {
+        const team = employee && picker.getMember(t.id)?.team;
+        const code = t.code ?? worksites[t.name];
+        value = employee
+          ? `${avatar(t.name)}<span>${esc(t.name)}${team ? ' · ' + esc(team) : ''}</span>`
+          : `<span>${esc(t.name)}${code ? ' ('+esc(code)+')' : ''}</span>`;
+      }
+      selection(field,employee ? '구성원' : '근무지',value,() => picker.open({
+        kind, worksites, initial:t?.name, initialId:t?.id,
+        onApply:(name,id,code)=>{ targets[kind]={name,id,code}; drawTarget(); }
+      }),()=>{ delete targets[kind]; drawTarget(); });
+    }
+    if (!fixedAsset) drawAssets();
+    back.querySelectorAll('input[type=radio]').forEach(radio => radio.onchange = () => {
+      kind = radio.value;
+      radio.parentElement.after(field);
+      drawTarget();
+    });
+    find('[data-assignment-cancel]').onclick = () => {
+      if ((!fixedAsset && chosen.length) || (!fixedTarget && kind) || date.value)
+        window.confirmAssetExit('create', () => back.remove());
       else back.remove();
     };
-    save.onclick=()=>{
-      if(save.disabled)return;
-      const snapshot = selected.map(a => ({a, group:a.group, sub:a.sub}));
-      const record = {
-        employee:kind === 'employee' ? target.employee : null,
-        worksite:kind === 'worksite' ? target.worksite : null,
-        since:validDate(dateText)
-      };
-      if (target[kind+'Id']) record[kind+'Id'] = target[kind+'Id'];
-      confirm('배정하시겠습니까?','',()=>{
+
+    let trial = new URLSearchParams(location.search).get('assignmentError');
+    save.onclick = () => {
+      if (save.disabled) return;
+      save.disabled = true;
+      const confirm = document.createElement('div');
+      confirm.className = 'modal-back assignment-action-confirm';
+      confirm.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="assign-question">
+        <h3 id="assign-question">배정하시겠습니까?</h3>
+        <div class="foot"><button class="btn" data-confirm-cancel>취소</button><button class="btn primary" data-confirm-ok data-cok>확인</button></div></div>`;
+      document.body.appendChild(confirm);
+      const cancel = confirm.querySelector('[data-confirm-cancel]'), ok = confirm.querySelector('[data-confirm-ok]');
+      cancel.onclick = () => { confirm.remove(); trial = ''; refresh(); save.focus(); };
+      ok.onclick = () => {
+        if (ok.disabled || !confirm.isConnected) return;
+        ok.disabled = cancel.disabled = true;
+        const example = trial;
+        trial = '';
+        confirm.remove();
+        if (fixedAsset && !checkAccess(() => back.remove(), example === 'deleted' || example === 'view' ? example : null)) return;
         try {
-          if(snapshot.some(x=>x.a.group!==x.group||x.a.sub!==x.sub)||!validTarget())throw new Error('ASSET_CHANGED');
-          if(new URLSearchParams(location.search).get('assignmentError')==='system')throw new Error('SYSTEM_ERROR');
-          assignBatch(selected,record); back.remove(); onSaved(); toast('배정되었습니다.');
-        } catch(error) {
-          if(error.message==='ASSET_CHANGED'){back.remove();onChanged();toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.');}
-          else toast('에러가 발생하였습니다. 잠시 후 다시 시도해보세요.');
+          const t = targets[kind];
+          if (example === 'changed' || !chosen.every(unchanged) || !validTarget()) throw new Error('ASSET_CHANGED');
+          if (example === 'system') throw new Error('SYSTEM_ERROR');
+          const record = {employee:null, worksite:null, [kind]:t.name, [kind+'Id']:t.id, since:since()};
+          if (kind === 'worksite' && t.code != null) record.worksiteCode = t.code;
+          assignBatch(chosen.map(x=>x.asset),record,{fixedAsset,initialHistory});
+        } catch (e) {
+          if (e.message === 'ASSET_CHANGED') {
+            back.remove();
+            onChanged();
+            toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.');
+          } else {
+            refresh();
+            save.focus();
+            toast('에러가 발생하였습니다. 잠시 후 다시 시도해보세요.');
+          }
+          return;
         }
-      });
+        back.remove();
+        onSaved();
+        toast('배정되었습니다.');
+      };
+      const cases = [
+        ['assign-success','배정 성공','Web 공통15 · Case 2-2-1',()=>{trial='';}],
+        ['assign-changed','저장 전 다른 배정·소분류 변경','Web 공통15 · Case 2-2-3',()=>{trial='changed';}],
+        ['assign-system','시스템 오류 후 재시도','Web 공통15 · Case 2-2-4',()=>{trial='system';}]
+      ];
+      if (fixedAsset) cases.splice(1,0,
+        ['assign-deleted','현재 자산 삭제','Web 공통15 · Case 2-2-2',()=>{trial='deleted';}],
+        ['assign-view','현재 자산 조회 권한 상실','Web 공통15 · Case 2-2-2',()=>{trial='view';}]);
+      window.DashboardCases?.attach(confirm,{title:'배정 확인',reference:'Web 공통15 · 2번',
+        summary:'결과를 선택하고 [확인]을 누르세요. 시스템 오류는 한 번만 발생합니다.',cases});
+      cancel.focus({preventScroll:true});
     };
-    draw(); return back;
+    find('[data-assignment-assets],input[type=radio]').focus({preventScroll:true});
+    return back;
   }
   window.AssetAssignment = {open,assignBatch,validDate};
 })();

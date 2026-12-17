@@ -82,12 +82,19 @@
   function subOrder(sub) {
     return CATEGORY_ORDER.has(sub) ? CATEGORY_ORDER.get(sub) : 999;
   }
+  // 이름만 있는 이전 링크는 해당 이름이 유일할 때만 ID로 연결한다.
+  function memberId(name) {
+    const picker = window.TargetPicker;
+    const id = picker.idFor(name, new URLSearchParams(location.search).get('employeeId'));
+    return picker.getMember(id)?.name === name ? id : null;
+  }
   function collectItems(name) {
+    const id = memberId(name);
     const items = [];
     return assets.forEach(a => {
       if(a.deleted_at || (!window.AssetAccess.canView(a) && name !== (new URLSearchParams(location.search).get('me') || '김민수')))return;
       (a.assignments || []).forEach(x => {
-        x.employee === name && items.push({
+        (x.employeeId ? x.employeeId === id : x.employee === name) && items.push({
           sub: a.sub,
           qty: 1,
           since: x.since,
@@ -113,8 +120,8 @@
   window.TargetAssets.wire(host,()=>collectItems(name),id=>'asset-detail.html?id='+id,{
     memberLayout:true, download:true,
     downloadUrl:"https://docs.google.com/spreadsheets/d/1kCRiwcq3_HNrDBseW9imWi4qJKwMzD23uGLzy_4Bm1s/edit",
-    canAssign:()=>!['retired','resigned','inactive'].includes(window.DATA.targetStatuses?.employee?.[name]) && window.DATA.categories.some(cat=>window.AssetAccess.canState({...cat,status:'stock'})),
-    onAssign:refresh=>window.AssetAssignment.open({members:[{name,...(MEMBER_INFO[name]||{})}],fixedTarget:{type:'employee',value:name,subtitle:MEMBER_INFO[name]?.team,color:avatarColor(name)},onSaved:refresh,onChanged:refresh,toast}),
+    canAssign:()=>window.TargetPicker.available(name,memberId(name)) && window.DATA.categories.some(cat=>window.AssetAccess.canState({...cat,status:'stock'})),
+    onAssign:refresh=>window.AssetAssignment.open({fixedTarget:{type:'employee',value:name,employeeId:memberId(name),color:avatarColor(name)},onSaved:refresh,onChanged:refresh,toast}),
     rowActions:a=>[...(window.AssetAccess.canState(a)&&a.assignments?.length?[{key:'move',label:'이동'},{key:'return',label:'반납'}]:[]),...(window.hasPrototypeAssetManagePermission()?[...(a.status!=='disposed'?[{key:'dispose',label:'폐기',danger:true}]:[]),{key:'delete',label:'삭제',danger:true}]:[])],
     onAction:(kind,a,refresh)=>window.AssetRowActions.open(kind,a,refresh)
   });

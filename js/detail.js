@@ -1235,113 +1235,11 @@
   }
 
   function openAssignAddModal(a) {
-    let picked = null;
-    const draftTarget = {
-      employee: null,
-      employeeId: null,
-      worksiteId: null,
-      worksite: null
-    };
-    let dateText = "";
-    const back = document.createElement("div");
-    back.className = "modal-back", back.innerHTML = `
-      <div class="modal" style="width:400px">
-        <h3>배정</h3>
-        <div class="body" data-body></div>
-        <div class="foot">
-          <button class="btn" data-close>취소</button>
-          <button class="btn primary" data-save disabled>저장</button>
-        </div>
-      </div>`, document.body.appendChild(back);
-    const body = back.querySelector("[data-body]"),
-      saveBtn = back.querySelector("[data-save]");
-    function targetSummaryHtml(k) {
-      const val = draftTarget[k];
-      return val ? `
-        <div class="aa-target-selected" data-target-open>
-          ${k === "employee" ? `<span class="picker-avatar sm" style="background:${avatarColor(val)}">${val[0]}</span>` : ""}<span class="perm-chip">${val}</span>
-          <button type="button" class="aa-target-x" data-target-clear aria-label="선택 해제">${CLOSE_ICON}</button>
-        </div>` : '<button type="button" class="perm-target-btn" data-target-open><span class="muted">선택</span><span class="chev">›</span></button>';
-    }
-    let getDate = () => null;
-    function draw() {
-      body.innerHTML = `
-        ${assetSummaryHtml(a)}
-        <div class="field">
-          <label>배정 대상</label>
-          <label class="radio-row"><input type="radio" name="aa-kind" value="employee"${picked === "employee" ? " checked" : ""}><span>구성원</span></label>
-          ${picked === "employee" ? `<div class="perm-target-wrap">${targetSummaryHtml("employee")}</div>` : ""}
-          <label class="radio-row"><input type="radio" name="aa-kind" value="worksite"${picked === "worksite" ? " checked" : ""}><span>근무지</span></label>
-          ${picked === "worksite" ? `<div class="perm-target-wrap">${targetSummaryHtml("worksite")}</div>` : ""}
-        </div>
-        <div class="field">
-          <label>배정일</label>
-          ${dateFieldHtml("")}
-        </div>`;
-      const dtext = body.querySelector("[data-dtext]");
-      dateText && (dtext.value = dateText), body.querySelectorAll('input[name="aa-kind"]').forEach(r => r.onchange = () => {
-        picked = r.value, draw();
-      });
-      const openBtn = body.querySelector("[data-target-open]");
-      openBtn && (openBtn.onclick = () => {
-        picked === "employee" ? openAssignMemberPicker(draftTarget, (v, id) => {
-          draftTarget.employee = v;
-          draftTarget.employeeId = id;
-          draw();
-        }) : openAssignWorksitePicker(draftTarget, (v, id) => {
-          draftTarget.worksite = v;
-          draftTarget.worksiteId = id;
-          draw();
-        });
-      });
-      const clearBtn = body.querySelector("[data-target-clear]");
-      clearBtn && (clearBtn.onclick = e => {
-        e.stopPropagation();
-        draftTarget[picked] = null;
-        draftTarget[picked + "Id"] = null;
-        draw();
-      }), getDate = wireDateField(body, todayStr(), () => {
-        dateText = dtext.value, updateSaveState();
-      }), updateSaveState();
-    }
-    function updateSaveState() {
-      saveBtn.disabled = !(picked && draftTarget[picked] && getDate());
-    }
-    draw();
-    const requestClose = () => {
-      picked || Object.values(draftTarget).some(Boolean) || dateText.trim() ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
-    };
-    back.querySelector("[data-close]").onclick = requestClose, saveBtn.onclick = () => {
-      if (saveBtn.disabled) return;
-      const d = getDate(),
-        record = picked === "employee" ? {
-          employee: draftTarget.employee,
-          employeeId: draftTarget.employeeId,
-          worksite: null,
-          since: d
-        } : {
-          employee: null,
-          worksite: draftTarget.worksite,
-          worksiteId: draftTarget.worksiteId,
-          since: d
-        };
-      confirmModal("배정하시겠습니까?", () => {
-        if (!canCommit(a, "state", () => back.remove())) return;
-        if ((record.employee && !window.TargetPicker.available(record.employee, record.employeeId)) ||
-            (record.worksite && !window.TargetPicker.worksiteAvailable(record.worksite, record.worksiteId, WS_CODE))) {
-          back.remove();
-          toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-          render();
-          return;
-        }
-        back.remove(), (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, {
-          script: "배정 관리: 신규 배정",
-          target: record,
-          before: "",
-          after: window.fmtDate(d)
-        }), toast("배정되었습니다."), render();
-      });
-    };
+    window.AssetAssignment.open({
+      fixedAsset:a, worksites:WS_CODE, initialHistory:activityOf,
+      checkAccess:(close,reason) => canCommit(a,"state",close,reason),
+      onSaved:render, onChanged:render, toast
+    });
   }
   function openAssignMemberPicker(draft, onApply, old) {
     window.TargetPicker.open({ kind: "employee", initial: draft.employee, initialId: draft.employeeId,
