@@ -1320,7 +1320,7 @@
   }
   function assignIdentity(x, showWorksiteIcon = true) {
     return x.employee ? `<span class="acard-avatar" style="background:${avatarColor(x.employee)}">${x.employee[0]}</span>
-        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${MEMBER_TEAM[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${showWorksiteIcon ? '<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>' : ''}
+        <div><div class="acard-name">${x.employee}</div><div class="acard-sub">${window.TargetPicker.getMember(x.employeeId)?.team || MEMBER_TEAM[x.employee] || '<span class="muted">—</span>'}</div></div>` : `${showWorksiteIcon ? '<span class="acard-avatar ws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-5h5v5"/></svg></span>' : ''}
       <div><div class="acard-name">${x.worksite}</div><div class="acard-sub">${WS_CODE[x.worksite] || '<span class="muted">—</span>'}</div></div>`;
   }
   const typeBadge = x => `<span class="acard-type" title="${x.employee ? "구성원" : "근무지"}">${x.employee ? IC_EMP : IC_WS}</span>`;
@@ -1419,37 +1419,8 @@
         ${MappAssetDetail.historyPanelHtml()}
       </div>`;
   }
-  // 프로토타입 표시용 역할 구분(관리자·리더)
-  const PICKER_ROLE = { "박지훈": "리더", "정우성": "관리자" };
-  function openMemberPickerPage(initial, onApply, exclude) {
-    let query = "";
-    const excludeNames = [].concat(exclude || []).filter(Boolean),
-      p = mappOverlay("mapp-fullpage-back", 105);
-    p.innerHTML = `
-      <div class="mapp-fullpage-head">
-        <button type="button" class="mapp-back" data-picker-close aria-label="뒤로">←</button>
-        <span class="mapp-fullpage-head-title">배정 대상</span>
-      </div>
-      <div class="mapp-fullpage-body">
-        <input type="text" class="picker-search" placeholder="이름/사번/휴대폰번호">
-        <div data-list></div>
-      </div>`;
-    const list = p.querySelector("[data-list]");
-    function renderList() {
-      const q = query.trim().toLowerCase(),
-        all = MEMBERS.filter(m => !excludeNames.includes(m.name)).sort((x, y) => x.name.localeCompare(y.name, "ko")),
-        filtered = all.filter(m => !q || m.name.includes(q) || m.empNo.includes(q) || m.phone.includes(q));
-      list.innerHTML = filtered.length ? filtered.map(m => `
-        <button type="button" class="picker-member-row" data-pick="${m.name}">
-          ${window.pickerAvatarHtml(m.name, avatarColor(m.name), PICKER_ROLE[m.name])}
-          <span class="picker-member-info"><b>${m.name}</b><span>${m.team}</span></span>
-        </button>`).join("") : `<p class="muted" style="padding:16px 4px">${all.length ? "결과가 없습니다." : "표시할 목록이 없습니다."}</p>`, list.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
-        p.remove(), onApply(b.dataset.pick);
-      });
-    }
-    p.querySelector(".picker-search").addEventListener("input", e => {
-      query = e.target.value, renderList();
-    }), renderList(), p.querySelector("[data-picker-close]").onclick = () => p.remove();
+  function openMemberPickerPage(onApply, exclude) {
+    window.MappMemberPicker.open({ overlay: mappOverlay, onApply, exclude, showLink: openPlanDashboardLink, toast });
   }
   function openWorksitePickerPage(initial, onApply, exclude) {
     const wsRegions = new Set();
@@ -1570,16 +1541,16 @@
       });
       const openBtn = body.querySelector("[data-target-open]");
       openBtn && (openBtn.onclick = () => {
-        const exclude = kind === "reassign" ? f.picked === "employee" ? old.employee : old.worksite : null;
-        f.picked === "employee" ? openMemberPickerPage(f.draft.employee, v => {
-          f.draft.employee = v, drawBody();
+        const exclude = kind === "reassign" ? f.picked === "employee" ? old : old.worksite : null;
+        f.picked === "employee" ? openMemberPickerPage(v => {
+          f.draft.employee = v.name; f.employeeId = v.userId; drawBody();
         }, exclude) : openWorksitePickerPage(f.draft.worksite, v => {
           f.draft.worksite = v, drawBody();
         }, exclude);
       });
       const clearBtn = body.querySelector("[data-target-clear]");
       if (clearBtn) clearBtn.onclick = () => {
-        f.draft[f.picked] = null;
+        f.draft[f.picked] = null; if (f.picked === "employee") f.employeeId = null;
         drawBody();
         body.querySelector("[data-target-open]").focus({preventScroll:true});
       };
@@ -1604,6 +1575,7 @@
       const who = f.draft[f.picked],
         mk = extra => f.picked === "employee" ? {
           employee: who,
+          employeeId: f.employeeId,
           worksite: null,
           ...extra
         } : {
@@ -1617,6 +1589,7 @@
             since: d
           });
         confirmModal(cfg.confirm, "", () => {
+          if (!MappMemberPicker.valid(record)) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); afterMutate(); return; }
           back.remove(), (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, {
             script: "배정 관리: 신규 배정",
             target: record,
@@ -1630,7 +1603,7 @@
             since: d
           });
         confirmModal(cfg.confirm, "", () => {
-          if (!choice.valid()) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); afterMutate(); return; }
+          if (!choice.valid() || !MappMemberPicker.valid(record, old)) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); afterMutate(); return; }
           (choice.mode === "all" ? choice.plan.move : [a]).forEach(activityLog);
           try { window.MappLinks.runReassign(a, choice.mode, choice.plan, record, logActivity, ME); }
           catch (_) { back.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); afterMutate(); return; }
@@ -1676,9 +1649,9 @@
       body.querySelector("[data-ma-asset]").onclick = () => openAssetPickPage(f.ids, f.subs, (ids, subs) => { f.ids = ids, f.subs = subs, drawBody(); });
       body.querySelectorAll('input[name="ma-kind"]').forEach(r => r.onchange = () => { f.picked = r.value, drawBody(); });
       const t = body.querySelector("[data-ma-target]");
-      t && (t.onclick = () => f.picked === "employee" ? openMemberPickerPage(f.draft.employee, v => { f.draft.employee = v, drawBody(); }) : openWorksitePickerPage(f.draft.worksite, v => { f.draft.worksite = v, drawBody(); }));
+      t && (t.onclick = () => f.picked === "employee" ? openMemberPickerPage(v => { f.draft.employee = v.name; f.employeeId = v.userId; drawBody(); }) : openWorksitePickerPage(f.draft.worksite, v => { f.draft.worksite = v, drawBody(); }));
       body.querySelector("[data-ma-date]").onclick = () => openDateSheet(f.dateIso, todayStr(), v => { f.dateIso = v, drawBody(); });
-      [["[data-ma-asset-clear]", () => { f.ids = []; }], ["[data-ma-target-clear]", () => { f.draft[f.picked] = null; }], ["[data-ma-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
+      [["[data-ma-asset-clear]", () => { f.ids = []; }], ["[data-ma-target-clear]", () => { f.draft[f.picked] = null; if (f.picked === "employee") f.employeeId = null; }], ["[data-ma-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
         const x = body.querySelector(q);
         x && (x.onclick = e => { e.stopPropagation(), fn(), drawBody(); });
       });
@@ -1693,10 +1666,12 @@
       if (saveBtn.disabled) return;
       confirmModal("배정하시겠습니까?", "", () => {
         const targets = f.ids.map(id => assets.find(a => a.id === id));
-        if (targets.some(a => !a || (a.assignments || []).length || !window.AssetAccess.canState(a, ME))) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
+        const employeeId = f.picked === "employee" ? window.TargetPicker.idFor(f.draft.employee, f.employeeId) : null;
+        if ((!fixed && f.picked === "employee" && !MappMemberPicker.valid({employee:f.draft.employee, employeeId})) ||
+            targets.some(a => !a || (a.assignments || []).length || !window.AssetAccess.canState(a, ME))) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
         const who = f.draft[f.picked];
         targets.forEach(a => {
-          const record = f.picked === "employee" ? { employee: who, worksite: null, since: f.dateIso } : { employee: null, worksite: who, since: f.dateIso };
+          const record = f.picked === "employee" ? { employee: who, employeeId, worksite: null, since: f.dateIso } : { employee: null, worksite: who, since: f.dateIso };
           (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(f.dateIso) });
         });
         back.remove(), toast("배정되었습니다."), onDone();
@@ -1874,7 +1849,7 @@
       }) => {
         if (!q) return !0;
         if (kind === "worksite") return x.worksite && (x.worksite.toLowerCase().includes(q) || (WS_CODE[x.worksite] || "").toLowerCase().includes(q));
-        const member = MEMBERS.find(m => m.name === x.employee);
+        const member = window.TargetPicker.getMember(x.employeeId) || MEMBERS.find(m => m.name === x.employee);
         return x.employee && (x.employee.toLowerCase().includes(q) || !!member && (member.empNo.includes(q) || member.phone.includes(q)));
       }).sort((p, r) => r.x.since.localeCompare(p.x.since)),
       pages = Math.max(1, Math.ceil(rows.length / 20)),

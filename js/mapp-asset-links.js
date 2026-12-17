@@ -136,6 +136,7 @@
   }
   const targetActive = r => {
     const type = r.employee ? "employee" : "worksite", name = r.employee || r.worksite;
+    if (r.employeeId) return window.TargetPicker.available(r.employee, r.employeeId);
     return !["retired", "resigned", "inactive"].includes(window.DATA.targetStatuses?.[type]?.[name]);
   };
   // 앱 공통06 분류 선택 팝업(조회용 소분류 복수 선택)
@@ -384,7 +385,7 @@
         return;
       }
 
-      const record = { employee: r.employee || null, worksite: r.worksite || null, since: f.dateIso };
+      const record = { employee: r.employee || null, ...(r.employeeId ? {employeeId:r.employeeId} : {}), worksite: r.worksite || null, since: f.dateIso };
       try {
         commitLinkBatch(a, existing, fresh, record, ctx.log);
       } catch (error) {

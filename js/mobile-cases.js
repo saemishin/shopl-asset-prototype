@@ -30,6 +30,18 @@
   }
   api.attach=(root,provider)=>{attached.set(root,provider);window.PrototypeCases?.refresh();};
   api.fixture=(root,title,reference,cases,reset)=>api.attach(root,{id:'mobile-'+title,title,reference,sections:[group('표현 케이스',cases.map(c=>item(...c)))],reset});
+  api.memberPicker=(root,run)=>api.fixture(root,'구성원 선택',common(3),[
+    ['member-filters','필터 적용 · 그룹 2개와 근무지','1-1·1-2번',()=>run('filter')],
+    ['member-grade-off','등급 미사용','1-1번',()=>run('grade-off')],
+    ['member-twins','동명이인 · 김다은','2·3번',()=>run('twins')],
+    ['member-pages','20명씩 추가 조회','3번',()=>run('')],
+    ['member-scope','조회 범위 · 개발팀','3번',()=>run('scope')],
+    ['member-account','미가입 장민호 · 계정 탈퇴 임하늘','3번',()=>run('accounts')],
+    ['member-roles','관리자·리더 배지','3번',()=>run('roles')],
+    ['member-unregistered','등록된 구성원 없음','Case 3-1',()=>run('unregistered')],
+    ['member-excluded','제외 조건 적용 후 후보 없음','Case 3-2',()=>run('excluded')],
+    ['member-noresult','검색 결과 없음','Case 3-2',()=>run('search')]
+  ],()=>run(''));
   api.calendar=(root,{title,monthly,limited,choose,today,currentMonth,reset,week,jump})=>{
     const rows=[['date-empty','선택 전 · 확인 비활성','3·5번',()=>choose('')]];
     if (monthly) {

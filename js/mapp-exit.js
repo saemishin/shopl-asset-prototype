@@ -42,10 +42,10 @@
   // 작성 화면과 그 위에 열린 선택 화면을 한 묶음으로 보호한다.
   // 상세 메모 편집은 AssetMemo에서 자체적으로 뒤로가기를 처리한다.
   const forms = '[data-add-save],[data-add-tag-manage-close],[data-add-category-close],[data-pm-cancel],[data-form-back],[data-ma-back],[data-la-back],.mapp-calendar';
-  const layers = '.modal-back,.mapp-sheet-back,.mapp-fullpage-back,.mapp-viewer-back,.asset-memo-link-back';
+  const layers = '.modal-back,.mapp-sheet-back,.mapp-fullpage-back,.mapp-viewer-back,.asset-memo-link-back,.mapp-asset-filter,body:has(.member-picker) > .mapp-plan-dialog-back';
   const closeControls = [
     '[data-exit-stay]', '[data-link-cancel]', '[data-vclose]', '[data-cal-cancel]',
-    '[data-add-month-cancel]', '[data-picker-close]', '[data-sp-close]', '[data-pk-back]',
+    '[data-filter-cancel]', '.mapp-plan-dialog-foot button:only-child', '[data-add-month-cancel]', '[data-picker-close]', '[data-sp-close]', '[data-pk-back]',
     '[data-link-back]', '[data-cclose]', '[data-no]', '[data-add-category-close]',
     '[data-add-tag-manage-close]', '[data-pm-cancel]', '[data-form-back]', '[data-ma-back]',
     '[data-la-back]', '[data-mapp-back]'

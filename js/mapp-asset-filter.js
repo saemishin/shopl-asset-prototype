@@ -121,17 +121,21 @@
     category,
     mode,
     filters,
+    customGroups,
+    owner,
     onApply
   }) {
-    const groups = config(category, mode);
+    const groups = customGroups || config(category, mode);
     let draft = normalize(filters, groups),
       selected = null;
     const screen = document.querySelector(".mapp-screen");
     if (!screen || document.querySelector(".mapp-asset-filter")) return;
     const focusBefore = document.activeElement,
       overflowBefore = screen.style.overflowY,
-      inertBefore = screen.inert;
-    screen.inert = !0, screen.style.overflowY = "hidden";
+      under = owner || screen,
+      inertBefore = under.inert;
+    under.inert = true;
+    screen.style.overflowY = "hidden";
     const popup = document.createElement("div");
     popup.className = "mapp-asset-filter", popup.setAttribute("role", "dialog"), popup.setAttribute("aria-modal", "true"), popup.setAttribute("aria-label", "필터"), popup.innerHTML = `<div class="mapp-filter-header"><h2>필터</h2><button type="button" data-filter-reset aria-label="필터 초기화">${RESET_ICON}<span>초기화</span></button></div>
       <div class="mapp-filter-content"></div>
@@ -146,7 +150,7 @@
       });
     }
     function close() {
-      popup.remove(), screen.style.overflowY = overflowBefore, screen.inert = inertBefore, window.removeEventListener("resize", align), window.removeEventListener("scroll", align, !0), document.removeEventListener("keydown", keydown), focusBefore && focusBefore.isConnected && focusBefore.focus();
+      popup.remove(), screen.style.overflowY = overflowBefore, under.inert = inertBefore, window.removeEventListener("resize", align), window.removeEventListener("scroll", align, !0), document.removeEventListener("keydown", keydown), focusBefore && focusBefore.isConnected && focusBefore.focus();
     }
     function keydown(event) {
       if (event.key === "Escape" && (event.preventDefault(), close()), event.key !== "Tab") return;
@@ -172,7 +176,7 @@
         const values = options.map(o => o.value);
         draft[g.key] = allBox.checked ? [...new Set([...draft[g.key], ...values])] : draft[g.key].filter(v => !values.includes(v)), drawOptions();
       });
-      const emptyText = g.key === "labels" && q && g.options.length ? "결과가 없습니다." : "등록된 태그가 없습니다.";
+      const emptyText = customGroups || (g.key === "labels" && q && g.options.length) ? "결과가 없습니다." : "등록된 태그가 없습니다.";
       list.innerHTML = options.map(o => `<label class="mapp-filter-option"><input type="checkbox" data-filter-value="${esc(o.value)}"${draft[g.key].includes(o.value) ? " checked" : ""}><span>${esc(o.label)}</span></label>`).join("") + (options.length ? "" : `<p class="mapp-filter-no-options">${emptyText}</p>`), list.querySelectorAll("[data-filter-value]").forEach(input => input.onchange = () => {
         const value = input.dataset.filterValue;
         draft[g.key] = input.checked ? [...draft[g.key], value] : draft[g.key].filter(v => v !== value), drawOptions();
@@ -182,13 +186,13 @@
       popup.querySelector("[data-filter-reset]").disabled = selected === null;
       if (selected === null) {
         content.innerHTML = `<div class="mapp-filter-overview">${groups.map(g2 => `<button type="button" class="mapp-filter-category" data-filter-category="${g2.key}">
-          <span class="mapp-filter-category-icon${draft[g2.key].length ? " has-value" : ""}">${ICON[g2.key]}</span><span class="mapp-filter-category-text"><span>${g2.label}</span><strong>${esc(summary(g2))}</strong></span><span class="mapp-filter-chevron">›</span></button>`).join("")}</div>`, content.querySelectorAll("[data-filter-category]").forEach(b => b.onclick = () => {
+          <span class="mapp-filter-category-icon${draft[g2.key].length ? " has-value" : ""}">${g2.icon || ICON[g2.key]}</span><span class="mapp-filter-category-text"><span>${g2.label}</span><strong>${esc(summary(g2))}</strong></span><span class="mapp-filter-chevron">›</span></button>`).join("")}</div>`, content.querySelectorAll("[data-filter-category]").forEach(b => b.onclick = () => {
           selected = b.dataset.filterCategory, draw();
         }), content.querySelector("[data-filter-category]").focus();
         return;
       }
       const g = groups.find(x => x.key === selected);
-      content.innerHTML = `<nav class="mapp-filter-rail" aria-label="필터 카테고리"><button type="button" data-filter-overview aria-label="카테고리 목록">${ICON.all}</button>${groups.map(x => `<button type="button" class="${x.key === selected ? "active" : ""}" data-filter-nav="${x.key}" aria-label="${x.label}" aria-current="${x.key === selected ? "true" : "false"}">${ICON[x.key]}</button>`).join("")}</nav>
+      content.innerHTML = `<nav class="mapp-filter-rail" aria-label="필터 카테고리"><button type="button" data-filter-overview aria-label="카테고리 목록">${ICON.all}</button>${groups.map(x => `<button type="button" class="${x.key === selected ? "active" : ""}" data-filter-nav="${x.key}" aria-label="${x.label}" aria-current="${x.key === selected ? "true" : "false"}">${x.icon || ICON[x.key]}</button>`).join("")}</nav>
         <section class="mapp-filter-options-panel"><h3>${g.label}</h3>${g.key === "labels" ? `<div class="mapp-directory-search" style="margin:0 0 8px"><input type="search" data-filter-search placeholder="검색" aria-label="태그 검색" autocomplete="off" value="${esc(query)}"></div>` : ""}<label class="mapp-filter-option" style="font-weight:600"><input type="checkbox" data-filter-all><span>전체</span></label><div data-filter-options></div></section>`, content.querySelector("[data-filter-overview]").onclick = () => {
         selected = null, query = "", draw();
       }, content.querySelectorAll("[data-filter-nav]").forEach(b => b.onclick = () => {
@@ -198,7 +202,12 @@
       search && (search.oninput = () => { query = search.value, drawOptions(); }), drawOptions(), content.querySelector(`button[data-filter-nav="${selected}"]`).focus();
     }
     const originalGroups=groups.map(g=>({...g,options:g.options.map(o=>({...o}))})),originalDraft=JSON.parse(JSON.stringify(draft));
-    window.MobileCases?.attach(popup,{
+    if (customGroups) window.MobileCases?.attach(popup, {
+      id:'mobile-member-filters', title:'구성원 필터', reference:'App 공통03 · 1-1번',
+      summary:'확인 후 구성원 목록에 적용합니다.', sections:[],
+      reset(){ draft=normalize(filters,groups); selected=null; draw(); }
+    });
+    else window.MobileCases?.attach(popup,{
       get id(){return 'mobile-filter-'+(selected||'overview');},
       get title(){return '필터 · '+(groups.find(g=>g.key===selected)?.label||'항목 목록');},
       reference:'App 공통07',
