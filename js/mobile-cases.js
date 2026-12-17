@@ -471,11 +471,20 @@
     window.PrototypeCases.register(provider);
   };
   api.modal=root=>{
+    const discard=root.matches('.asset-memo-discard')?root:root.querySelector('.asset-memo-discard');
+    const exitCase=discard?'1':root.dataset.exitCase;
+    if(exitCase){
+      const popup=discard||root;
+      return {id:'mobile-exit-'+exitCase,root:popup,title:popup.querySelector('h3').textContent,
+        reference:common(1)+' · Case '+exitCase,
+        summary:'취소와 기기 뒤로가기는 초안을 유지합니다. 확인하면 해당 화면의 미저장 변경을 버립니다.',sections:[]};
+    }
     const custom=attached.get(root);if(custom){custom.root=root;return custom;}
     let title=(root.querySelector('.mapp-fullpage-head-title,.mapp-topbar-title,.mapp-sheet-head,h2,h3')?.textContent||root.querySelector('[role="dialog"]')?.getAttribute('aria-label')||root.querySelector('.body p')?.textContent||'확인').trim();
     let reference=api.pageReference?.()||shared(2),summary='열려 있는 팝업을 실제 화면의 버튼으로 조작해 확인하세요.';
     const cases=[],add=(...c)=>cases.push(item(...c));
     if(title==='자산 추가·배정')reference=api.pageReference()+' · '+(api.pageReference().includes('03')?'7번':'4번');
+    else if(root.querySelector('[data-ma-back]'))reference=ref('leader',4);
     else if(root.querySelector('.picker-search')?.placeholder.includes('이름/사번')){title='구성원 선택';reference=common(3);}
     else if(root.querySelector('[data-ws-filter]')){title='근무지 선택';reference=common(4);}
     else if(root.querySelector('[data-sub-switch-pick]')){title='소분류 선택';reference=ref('leader',3)+' · 10번';}

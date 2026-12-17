@@ -344,10 +344,7 @@
     };
     p.querySelector("[data-la-back]").onclick = () => {
       if (!(same.size || f.newIds.length || f.dateIso)) return p.remove();
-      const cb = document.createElement("div");
-      cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:340px" role="dialog" aria-modal="true" aria-label="취소하시겠습니까?"><h3>취소하시겠습니까?</h3><div class="body" style="font-size:14px">취소 시 편집한 내용이 저장되지 않습니다.</div><div class="foot"><button type="button" class="btn" data-stay>취소</button><button type="button" class="btn primary" data-leave>확인</button></div></div>`, document.body.appendChild(cb);
-      cb.querySelector("[data-stay]").onclick = () => cb.remove();
-      cb.querySelector("[data-leave]").onclick = () => { cb.remove(), p.remove(); };
+      MappExit.confirm(() => p.remove());
     };
     save.onclick = () => {
       if (save.disabled) return;

@@ -808,14 +808,6 @@
       confirm: "이동하시겠습니까?"
     }
   };
-  function confirmWriteExit(onLeave) {
-    const cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:340px" role="dialog" aria-modal="true" aria-label="취소하시겠습니까?">
-      <h3>취소하시겠습니까?</h3><div class="body" style="font-size:14px">취소 시 편집한 내용이 저장되지 않습니다.</div>
-      <div class="foot"><button type="button" class="btn" data-exit-stay>취소</button><button type="button" class="btn primary" data-exit-leave>확인</button></div></div>`, document.body.appendChild(cb), cb.querySelector("[data-exit-stay]").onclick = () => cb.remove(), cb.querySelector("[data-exit-leave]").onclick = () => {
-      cb.remove(), onLeave();
-    };
-  }
   function openFormPage(a, target, kind, afterMutate) {
     const cfg = FORM_CFG[kind],
       f = {
@@ -896,7 +888,7 @@
     }
     drawBody();
     const requestClose = () => {
-      f.picked !== "employee" || Object.values(f.draft).some(Boolean) || f.dateIso || choice?.mode === "one" ? confirmWriteExit(() => back.remove()) : back.remove();
+      f.picked !== "employee" || Object.values(f.draft).some(Boolean) || f.dateIso || choice?.mode === "one" ? MappExit.confirm(() => back.remove()) : back.remove();
     };
     back.querySelector("[data-form-back]").onclick = requestClose, saveBtn.onclick = () => {
       if (saveBtn.disabled) return;

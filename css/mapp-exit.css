@@ -1,0 +1,29 @@
+/* 앱 공통01. 상세 메모의 독립적인 편집/뒤로가기 동작에도 같은 팝업을 표시한다. */
+.modal-back.mapp-exit {
+  position:absolute; inset:auto; z-index:340; border-radius:0 0 37px 37px;
+}
+.modal-back.mapp-exit, .asset-memo-mobile .asset-memo-discard {
+  padding:0 20px; background:rgba(0,0,0,.4);
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal {
+  width:100%; max-width:335px; background:#fff; color:#333; border-radius:20px;
+  box-shadow:none; overflow:hidden; text-align:left;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal h3 {
+  padding:24px 24px 0; border:0; font-size:18px; font-weight:600; line-height:22px;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .body {
+  padding:16px 24px 28px; font-size:16px; line-height:20px; letter-spacing:-.02em; color:#555; word-break:keep-all;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .foot {
+  display:grid; grid-template-columns:1fr 1fr; padding:0; gap:0; border-top:1px solid #eee;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .foot button {
+  min-height:50px; background:#fff; color:#333; border:0; border-radius:0;
+  padding:0; font-size:16px; line-height:20px; font-weight:400;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .foot button + button {
+  border-left:1px solid #eee; font-weight:600;
+}
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .foot button:active { background:#f5f5f5; }
+:is(.mapp-exit,.asset-memo-mobile .asset-memo-discard) .modal .foot button:focus-visible { outline-offset:-4px; }

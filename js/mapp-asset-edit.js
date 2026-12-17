@@ -132,17 +132,6 @@
     if(Object.values(draft.extraValues || {}).some(v=>String(v ?? "").trim())) return true;
     return (!!draft.category && draft.category !== draft._presetCategory) || !!(draft._categoryDrafts && draft._categoryDrafts.size) || ["product", "assetNo", "expiry", "serial", "imei", "manufactured", "purchaseDate", "purchasePrice", "note"].some(key => String(draft[key] || "").trim()) || draft.photos.length > 0 || draft.labels.length > 0;
   }
-  function confirmAddExit(onLeave, editing = !1) {
-    const title = editing ? "수정을 취소하시겠습니까?" : "취소하시겠습니까?",
-      body = editing ? "취소할 경우 수정한 내용이 저장되지 않습니다." : "취소 시 편집한 내용이 저장되지 않습니다.",
-      cb = document.createElement("div");
-    cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `<div class="modal sm" style="width:340px" role="dialog" aria-modal="true" aria-label="${title}">
-      <h3>${title}</h3>
-      <div class="body" style="font-size:14px">${body}</div>
-      <div class="foot"><button type="button" class="btn" data-add-stay>취소</button><button type="button" class="btn primary" data-add-leave>확인</button></div></div>`, document.body.appendChild(cb), cb.querySelector("[data-add-stay]").onclick = () => cb.remove(), cb.querySelector("[data-add-leave]").onclick = () => {
-      cb.remove(), onLeave();
-    };
-  }
   function addCategory(draft) {
     const [group, sub] = (draft.category || "").split("|");
     return window.DATA.categories.find(c => c.group === group && c.sub === sub) || null;
@@ -484,7 +473,7 @@
       backBtn && (backBtn.onclick = () => {
         const d = state.addDraft;
         ["product","assetNo","purchasePrice","note"].forEach(k => { const el = root.querySelector(`[data-add-field="${k}"]`); el && (d[k] = el.value); });
-        editDirty(d) ? confirmAddExit(close, !0) : close();
+        editDirty(d) ? MappExit.confirm(close, !0) : close();
       });
       if (state.screen === "asset-add") {
         let syncAddDraft2 = function () {
@@ -566,7 +555,7 @@
         if (manageProducts) manageProducts.onclick = () => {
           syncAddDraft2();
           MappAssetForm.openProducts({draft,category:addCategory(draft),canView:catViewPermission,overlay:mappOverlay,
-            categoryHtml:assetAddCategoryScreenHtml,confirmExit:confirmAddExit,toast,exit:exitForm,draw});
+            categoryHtml:assetAddCategoryScreenHtml,confirmExit:MappExit.confirm,toast,exit:exitForm,draw});
         };
         productInput.addEventListener("focus", renderProductMenu2);
         productInput.addEventListener("input", () => {
@@ -706,7 +695,7 @@
           tagDraft.splice(+button.dataset.addTagDelete, 1), draw(), toast("삭제 시 이 태그를 사용 중인 자산에서 모두 삭제됩니다.");
         }), root.querySelector("[data-add-tag-manage-close]").onclick = () => {
           const leaveTagManage = () => { delete state.tagSaveCase; state.tagManageDraft = null, state.screen = "asset-add", draw(); };
-          tagManageDirty2() ? confirmAddExit(leaveTagManage, !0) : leaveTagManage();
+          tagManageDirty2() ? MappExit.confirm(leaveTagManage, !0) : leaveTagManage();
         }, saveButton.onclick = () => {
           if (updateTagManageValidity2(), saveButton.disabled) return;
           if(!MappAssetForm.tagCheck(state,normalizeTagName,exitForm,toast,updateTagManageValidity2))return;
