@@ -30,6 +30,21 @@
   }
   api.attach=(root,provider)=>{attached.set(root,provider);window.PrototypeCases?.refresh();};
   api.fixture=(root,title,reference,cases,reset)=>api.attach(root,{id:'mobile-'+title,title,reference,sections:[group('표현 케이스',cases.map(c=>item(...c)))],reset});
+  api.calendar=(root,{title,monthly,limited,choose,today,currentMonth,reset,week,jump})=>{
+    const rows=[['date-empty','선택 전 · 확인 비활성','3·5번',()=>choose('')]];
+    if (monthly) {
+      rows.push(['month-picked','현재 연월 선택','2·3·5번',()=>choose(currentMonth)],
+        ['month-limit','다음 해·미래 월 비활성','2-1·2-2번',()=>choose('')]);
+    } else {
+      rows.push(['date-picked','오늘 날짜 선택','1-2·3번',()=>choose(today)],
+        ['date-jump','연·월 이동','1-1번',jump],
+        ['date-monday','월요일 시작','1-2번',()=>week(1)],
+        ['date-sunday','일요일 시작','1-2번',()=>week(0)]);
+      if(limited)rows.push(['date-future','미래 날짜 비활성','1-2번',()=>choose('')]);
+      else rows.push(['date-expiry-future','미래 유효기한 선택','1-2·3번',()=>choose('2027-03-10')]);
+    }
+    api.fixture(root,title+' 선택',common(2)+' · Case '+(monthly?'2':'1'),rows,reset);
+  };
   const ref=(mode,n)=>`App(${mode==='leader'?'L':'E'})${String(n).padStart(2,'0')}`;
   const common=n=>`App 공통${String(n).padStart(2,'0')}`;
   const shared=n=>`App(E,L)${String(n).padStart(2,'0')}`;
@@ -231,7 +246,11 @@
         item('form-retry-error','다음 재시도 1회 실패',shared(1)+' · 4-2번',()=>{d.failNextRetry=true;},!d.photos.some(p=>p.upload==='failed')),
         item('form-upload-next','다음 첨부 1장 업로드 실패',shared(1)+' · 4-2번',()=>{d.failNextUpload=true;render();},d.photos.length>=10),
         item('form-photo10','사진 10장',shared(1)+' · 4번',()=>{d.photos=Array.from({length:10},(_,i)=>({id:'form-photo-'+i,color:'#4b7bec',at:'2026-11-05 10:00',by:me}));d.primaryPhoto=0;render();}),
-        item('form-expiry','유효기한 선택',shared(1)+' · 8번',()=>{d.expiry='2027.03.10';render();}),
+        item('form-expiry','유효기한 선택 · 초기화',shared(1)+' · 8번',()=>{d.untouchedFields?.delete('expiry');d.expiry='2027.03.10';render();}),
+        item('form-months','제조·구매연월 각각 초기화',shared(1)+' · 9번',()=>{
+          for(const k of ['manufactured','purchaseDate'])d.untouchedFields?.delete(k);
+          d.manufactured='2024-01';d.purchaseDate='2024-03';render();
+        }),
         item('form-price','구매가격 직접 입력',shared(1)+' · 10번',()=>{d.purchasePrice=window.formatPurchasePriceInput('1234567');render();}),
         item('form-tag-search','태그 검색 · 즉시 선택과 해제',shared(1)+' · 6번',openTagSearch),
         item('form-tag-limit','태그 10개 선택 · 추가 제한과 해제',shared(1)+' · Case 6-3',()=>{
@@ -494,7 +513,7 @@
     else if(root.querySelector('[data-ai-analyze]'))reference=ref('leader',5);
     else if(root.matches('.asset-memo-back,.asset-memo-mobile')||root.querySelector('.asset-memo-editor'))reference=shared(6)+' · 3번';
     else if(/취소하시|중단하시|저장하지/.test(title))reference=common(1);
-    else if(/배정일|날짜|연월/.test(title)||root.querySelector('[data-cal-day],[data-cal-year]'))reference=common(2);
+    else if(/배정일|날짜|연월/.test(title)||root.querySelector('[data-cal-day],[data-cal-ym],[data-add-month-body]'))reference=common(2);
     else if(/구성원|직원/.test(title))reference=common(3);
     else if(/근무지/.test(title))reference=common(4);
     else if(/연결/.test(title))reference=shared(4);

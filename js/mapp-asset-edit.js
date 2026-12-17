@@ -4,8 +4,7 @@
   const PHOTO_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
   const assets = window.DATA.assets;
   function hasAssetManagePermission() { return window.hasPrototypeAssetManagePermission(); }
-  const TODAY = /* @__PURE__ */new Date("2026-09-04"),
-    esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
@@ -40,11 +39,6 @@
   function formatAddPrice(value) {
     return window.formatPurchasePriceInput(value);
   }
-  const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
-  function todayStr() {
-    const p = n => String(n).padStart(2, "0");
-    return `${TODAY.getFullYear()}-${p(TODAY.getMonth() + 1)}-${p(TODAY.getDate())}`;
-  }
   function mappOverlay(className, zIndex) {
     const back = document.createElement("div");
     back.className = className;
@@ -70,44 +64,6 @@
       };
       document.addEventListener("click", close);
     });
-  }
-  function openAddMonthSheet(title, initialMonth, onApply) {
-    const base = initialMonth || MappAssetForm.month();
-    let viewY = Number(base.slice(0, 4)),
-      selected = initialMonth || "";
-    const maxMonth = MappAssetForm.month(),
-      back = mappOverlay("mapp-sheet-back", 120);
-    back.innerHTML = `<div class="mapp-sheet mapp-add-month-sheet" role="dialog" aria-modal="true" aria-label="${title}">
-      ${initialMonth ? '<div class="mapp-add-month-reset"><button type="button" data-add-date-reset>초기화</button></div>' : ""}
-      <div class="mapp-sheet-body" data-add-month-body></div>
-      <div class="mapp-sheet-foot"><button type="button" data-add-month-cancel>취소</button><button type="button" data-add-month-ok>확인</button></div></div>`;
-    const body = back.querySelector("[data-add-month-body]"),
-      ok = back.querySelector("[data-add-month-ok]"),
-      pad = n => String(n).padStart(2, "0");
-    function drawMonths() {
-      body.innerHTML = `<div class="mapp-add-month-head"><button type="button" data-month-prev aria-label="이전 해">‹</button><strong>${viewY}</strong><button type="button" data-month-next aria-label="다음 해">›</button></div>
-        <div class="mapp-add-month-grid">${Array.from({
-        length: 12
-      }, (_, index) => {
-        const value = `${viewY}-${pad(index + 1)}`;
-        return `<button type="button" data-month="${value}" aria-label="${index + 1}월" aria-pressed="${value === selected}" class="${value === selected ? "sel" : ""}"${value > maxMonth ? " disabled" : ""}><span>${pad(index + 1)}</span></button>`;
-      }).join("")}</div><div class="mapp-cal-sel">${selected ? selected.replace("-", ".") : ""}</div>`, body.querySelector("[data-month-prev]").onclick = () => {
-        viewY--, drawMonths();
-      };
-      const next = body.querySelector("[data-month-next]");
-      next.disabled = viewY >= Number(maxMonth.slice(0, 4)), next.onclick = () => {
-        next.disabled || (viewY++, drawMonths());
-      }, body.querySelectorAll("[data-month]").forEach(button => button.onclick = () => {
-        selected = button.dataset.month, drawMonths();
-      }), ok.disabled = !selected;
-    }
-    drawMonths(), back.querySelector("[data-add-month-cancel]").onclick = () => back.remove();
-    const reset = back.querySelector("[data-add-date-reset]");
-    reset && (reset.onclick = () => {
-      back.remove(), onApply("");
-    }), ok.onclick = () => {
-      selected && (back.remove(), onApply(selected));
-    };
   }
   function catViewPermission(cat) { return window.AssetAccess.scope(cat,'view',ME); }
   function emptyAddDraft(category) {
@@ -150,10 +106,6 @@
       date = new Date(y, m - 1, day);
     return date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== day ? null : `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
   }
-  function addExpiryFieldHtml(draft) {
-    const value = draft.expiry || "";
-    return `<div class="mapp-add-field"><label>유효기한</label><button type="button" class="mapp-add-date${value ? " selected" : ""}" data-add-date="expiry" data-add-date-mode="day"><span>${MappAssetForm.expiryLabel(value)}</span>${CAL_ICON}</button></div>`;
-  }
   function addDraftValid(draft, memoInput) {
     if (window.AssetMemo.overLimit(draft.note, memoInput)) return false;
     if (draft.readingFiles || MappAssetForm.pending(draft)) return false;
@@ -179,11 +131,6 @@
         <div class="mapp-add-suggest" data-add-product-menu hidden></div></div>
         ${hasAssetManagePermission() ? `<button type="button" data-mobile-manage-products aria-label="품목 관리" title="품목 관리">${MappAssetForm.gear}</button>` : ''}</div>
       <p id="mapp-add-product-error" class="field-err" data-add-product-error hidden>동일한 명칭이 이미 등록되어 있습니다.</p></div>`;
-  }
-  function addDateSelectHtml(label, key, draft, mode) {
-    const value = draft[key],
-      shown = value ? mode === "month" ? value.replace("-", ".") : window.fmtDate(value) : "선택";
-    return `<div class="mapp-add-field"><label>${label}</label><button type="button" class="mapp-add-date${value ? " selected" : ""}" data-add-date="${key}" data-add-date-mode="${mode}"><span>${shown}</span>${CAL_ICON}</button></div>`;
   }
   function assetAddTagManageScreenHtml(draft) {
     return `<div class="mapp-add-category-popup"><div class="mapp-topbar mapp-add-category-head"><span class="mapp-topbar-title">태그 관리</span><button type="button" class="mapp-add-category-close" data-add-tag-manage-close aria-label="닫기">×</button></div>
@@ -226,9 +173,9 @@
             <p class="hint mapp-add-tag-hint">최대 10개까지 선택할 수 있습니다.</p>
           </div>
           <fieldset class="asset-fixed-inputs">
-          ${cat && !window.AssetExtra.visible(cat,"expiry",hasAssetManagePermission()) ? "" : addExpiryFieldHtml(draft)}
-          ${cat && !window.AssetExtra.visible(cat,"manufactured") ? "" : addDateSelectHtml("제조연월", "manufactured", draft, "month")}
-          ${cat && !window.AssetExtra.visible(cat,"purchaseDate") ? "" : addDateSelectHtml("구매연월", "purchaseDate", draft, "month")}
+          ${cat && !window.AssetExtra.visible(cat,"expiry",hasAssetManagePermission()) ? "" : MappCalendar.field("expiry", draft)}
+          ${cat && !window.AssetExtra.visible(cat,"manufactured") ? "" : MappCalendar.field("manufactured", draft)}
+          ${cat && !window.AssetExtra.visible(cat,"purchaseDate") ? "" : MappCalendar.field("purchaseDate", draft)}
           ${cat && !window.AssetExtra.visible(cat,"purchasePrice") ? "" : addInputHtml("구매가격", "purchasePrice", draft, {
       inputmode: "decimal",
       maxlength: 21
@@ -363,90 +310,6 @@
       ...p
     })), a._primary = draft.primaryPhoto, a.photo = draft.photos[draft.primaryPhoto]?.color || null, a.photoCount = draft.photos.length;
   }
-  function openDateSheet(initialIso, maxIso, onApply, options = {}) {
-    const [by, bm] = (initialIso || maxIso || todayStr()).split("-").map(Number);
-    let viewY = by,
-      viewM = bm - 1,
-      selected = initialIso || "",
-      yearMode = !1,
-      yearStart = by - 3;
-    const maxY = maxIso ? Number(maxIso.slice(0, 4)) : 1 / 0,
-      back = mappOverlay("mapp-sheet-back", 110);
-    back.innerHTML = `
-      <div class="mapp-sheet">
-        ${options.reset && initialIso ? '<div class="mapp-add-month-reset"><button type="button" data-cal-reset>초기화</button></div>' : ""}
-        <div class="mapp-sheet-body" data-cal-body style="padding-top:16px"></div>
-        <div class="mapp-sheet-foot">
-          <button type="button" class="btn" data-cal-cancel>취소</button>
-          <button type="button" class="btn primary" data-cal-ok>확인</button>
-        </div>
-      </div>`;
-    const body = back.querySelector("[data-cal-body]"),
-      okBtn = back.querySelector("[data-cal-ok]"),
-      WD = ["일", "월", "화", "수", "목", "금", "토"],
-      pad = n => String(n).padStart(2, "0"),
-      isoOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
-    function drawYears() {
-      body.innerHTML = `
-        <div class="mapp-cal-head">
-          <button type="button" data-year-prev aria-label="이전 연도 목록">‹</button>
-          <span class="mapp-cal-ym">${yearStart} - ${yearStart + 11}</span>
-          <button type="button" data-year-next aria-label="다음 연도 목록"${yearStart + 12 > maxY ? " disabled" : ""}>›</button>
-        </div>
-        <div class="mapp-add-month-grid mapp-cal-year-grid">${Array.from({
-        length: 12
-      }, (_, i) => yearStart + i).map(y => `<button type="button" data-cal-year="${y}" class="${y === viewY ? "sel" : ""}"${y > maxY ? " disabled" : ""}><span>${y}</span></button>`).join("")}</div>`, body.querySelector("[data-year-prev]").onclick = () => {
-        yearStart -= 12, drawYears();
-      }, body.querySelector("[data-year-next]").onclick = () => {
-        yearStart + 12 <= maxY && (yearStart += 12, drawYears());
-      }, body.querySelectorAll("[data-cal-year]").forEach(b => b.onclick = () => {
-        viewY = Number(b.dataset.calYear), yearMode = !1, drawCal();
-      });
-    }
-    function drawCal() {
-      if (yearMode) return drawYears();
-      const startDow = new Date(viewY, viewM, 1).getDay(),
-        daysInMonth = new Date(viewY, viewM + 1, 0).getDate(),
-        cells = Array(startDow).fill(null).concat(Array.from({
-          length: daysInMonth
-        }, (_, i) => i + 1)),
-        rows = [];
-      for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
-      body.innerHTML = `
-        <div class="mapp-cal-head">
-          <button type="button" data-cal-prev aria-label="이전 달">‹</button>
-          <button type="button" class="mapp-cal-ym" data-cal-ym aria-label="연도 선택">${viewY}.${pad(viewM + 1)}</button>
-          <button type="button" data-cal-next aria-label="다음 달">›</button>
-          <button type="button" class="mapp-cal-today" data-cal-today>오늘</button>
-        </div>
-        <div class="mapp-cal-wd">${WD.map(w => `<span>${w}</span>`).join("")}</div>
-        <div class="mapp-cal-grid">${rows.map(row => row.map(d => {
-        if (d === null) return '<span class="mapp-cal-cell empty"></span>';
-        const iso = isoOf(viewY, viewM, d),
-          cls = ["mapp-cal-cell"];
-        return iso === selected ? cls.push("sel") : iso === todayStr() && cls.push("today"), `<button type="button" class="${cls.join(" ")}" data-cal-day="${iso}"${maxIso && iso > maxIso ? " disabled" : ""}>${d}</button>`;
-      }).join("")).join("")}</div>
-        <div class="mapp-cal-sel">${selected ? window.fmtDate(selected) : '<span class="muted">선택</span>'}</div>`, body.querySelector("[data-cal-ym]").onclick = () => {
-        yearMode = !0, yearStart = viewY - 3, drawCal();
-      }, body.querySelector("[data-cal-prev]").onclick = () => {
-        viewM--, viewM < 0 && (viewM = 11, viewY--), drawCal();
-      }, body.querySelector("[data-cal-next]").onclick = () => {
-        viewM++, viewM > 11 && (viewM = 0, viewY++), drawCal();
-      }, body.querySelector("[data-cal-today]").onclick = () => {
-        const [ty, tm] = todayStr().split("-").map(Number);
-        viewY = ty, viewM = tm - 1, selected = todayStr(), drawCal();
-      }, body.querySelectorAll("[data-cal-day]").forEach(b => b.onclick = () => {
-        selected = b.dataset.calDay, drawCal();
-      }), okBtn.disabled = !selected;
-    }
-    drawCal(), back.querySelector("[data-cal-cancel]").onclick = () => back.remove();
-    const calReset = back.querySelector("[data-cal-reset]");
-    calReset && (calReset.onclick = () => {
-      back.remove(), onApply("");
-    }), okBtn.onclick = () => {
-      selected && (back.remove(), onApply(selected));
-    };
-  }
   function open(opts) {
     ME = opts.me || ME, toast = opts.toast || toast, activityLog = opts.activityLog || activityLog, logActivity = opts.logActivity || logActivity;
     const asset = opts.asset;
@@ -571,19 +434,8 @@
             name: tag,
             orig: tag
           })), state.screen = "asset-add-tags", draw();
-        }), root.querySelectorAll("[data-add-date]").forEach(button => button.onclick = () => {
-          syncAddDraft2();
-          const key = button.dataset.addDate,
-            apply = value => {
-              draft.untouchedFields?.delete(key);
-              draft[key] = key === "expiry" ? value.replaceAll("-", ".") : value, updateAddValidity2();
-              const shown = value ? button.dataset.addDateMode === "month" ? value.replace("-", ".") : MappAssetForm.expiryLabel(value) : "선택";
-              button.classList.toggle("selected", !!value), button.innerHTML = `<span>${shown}</span>${CAL_ICON}`;
-            };
-          key === "expiry" ? openDateSheet(parseAddExpiry(draft.expiry) || "", null, apply, {
-            reset: !0
-          }) : openAddMonthSheet(key === "manufactured" ? "제조연월" : "구매연월", draft[key], apply);
         });
+        MappCalendar.bindFields(root, draft, mappOverlay, syncAddDraft2, updateAddValidity2);
         MappAssetForm.bindPhotos({root,state,draft,me:ME,avatar:opts.avatar,toast,overlay:mappOverlay,dropdown:openAddDropdown,sync:syncAddDraft2,validate:updateAddValidity2});
         if(draft.editingId)window.AssetAccess.protectForm(root,assets.find(a=>a.id===draft.editingId),true,addCategory(draft));
         const save = root.querySelector("[data-add-save]");

@@ -217,10 +217,9 @@
       lost: ["분실", "lost"],
       disposed: ["폐기", "disposed"]
     },
-    TODAY = /* @__PURE__ */new Date("2026-09-04");
+    TODAY = new Date(MappCalendar.today);
   function todayStr() {
-    const p = n => String(n).padStart(2, "0");
-    return `${TODAY.getFullYear()}-${p(TODAY.getMonth() + 1)}-${p(TODAY.getDate())}`;
+    return MappCalendar.today;
   }
   function expiryBadge(d) {
     if (!d) return '<span class="muted">—</span>';
@@ -736,65 +735,7 @@
     };
   }
   function openDateSheet(initialIso, maxIso, onApply) {
-    const [by, bm] = (initialIso || maxIso || todayStr()).split("-").map(Number);
-    let viewY = by,
-      viewM = bm - 1,
-      selected = initialIso || "";
-    const back = mappOverlay("mapp-sheet-back", 110);
-    back.innerHTML = `
-      <div class="mapp-sheet">
-        <div class="mapp-sheet-body" data-cal-body style="padding-top:16px"></div>
-        <div class="mapp-sheet-foot">
-          <button type="button" class="btn" data-cal-cancel>취소</button>
-          <button type="button" class="btn primary" data-cal-ok>확인</button>
-        </div>
-      </div>`;
-    const body = back.querySelector("[data-cal-body]"),
-      okBtn = back.querySelector("[data-cal-ok]"),
-      WD = ["일", "월", "화", "수", "목", "금", "토"],
-      pad = n => String(n).padStart(2, "0"),
-      isoOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
-    function drawCal() {
-      const startDow = new Date(viewY, viewM, 1).getDay(),
-        daysInMonth = new Date(viewY, viewM + 1, 0).getDate(),
-        cells = Array(startDow).fill(null).concat(Array.from({
-          length: daysInMonth
-        }, (_, i) => i + 1)),
-        rows = [];
-      for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
-      body.innerHTML = `
-        <div class="mapp-cal-head">
-          <button type="button" data-cal-prev aria-label="이전 달">‹</button>
-          <span class="mapp-cal-ym">${viewY}.${pad(viewM + 1)}</span>
-          <button type="button" data-cal-next aria-label="다음 달">›</button>
-          <button type="button" class="mapp-cal-today" data-cal-today>오늘</button>
-        </div>
-        <div class="mapp-cal-wd">${WD.map(w => `<span>${w}</span>`).join("")}</div>
-        <div class="mapp-cal-grid">${rows.map(row => row.map(d => {
-        if (d === null) return '<span class="mapp-cal-cell empty"></span>';
-        const iso = isoOf(viewY, viewM, d),
-          cls = ["mapp-cal-cell"];
-        return iso === selected ? cls.push("sel") : iso === todayStr() && cls.push("today"), `<button type="button" class="${cls.join(" ")}" data-cal-day="${iso}"${iso > maxIso ? " disabled" : ""}>${d}</button>`;
-      }).join("")).join("")}</div>
-        <div class="mapp-cal-sel">${selected ? window.fmtDate(selected) : '<span class="muted">선택</span>'}</div>`, body.querySelector("[data-cal-prev]").onclick = () => {
-        viewM--, viewM < 0 && (viewM = 11, viewY--), drawCal();
-      }, body.querySelector("[data-cal-next]").onclick = () => {
-        viewM++, viewM > 11 && (viewM = 0, viewY++), drawCal();
-      }, body.querySelector("[data-cal-today]").onclick = () => {
-        const [ty, tm] = todayStr().split("-").map(Number);
-        viewY = ty, viewM = tm - 1, selected = todayStr(), drawCal();
-      }, body.querySelectorAll("[data-cal-day]").forEach(b => b.onclick = () => {
-        selected = b.dataset.calDay, drawCal();
-      }), okBtn.disabled = !selected;
-    }
-    window.MobileCases?.fixture(back,'날짜 선택','App 공통02',[
-      ['date-empty','선택 없음 · 확인 비활성','3·6번',()=>{selected='';drawCal();}],
-      ['date-picked','오늘 선택','1·3번',()=>{const value=todayStr();if(value<=maxIso){selected=value;const [y,m]=value.split('-').map(Number);viewY=y;viewM=m-1;drawCal();}}],
-      ['date-future','미래 날짜 비활성','1번',()=>{const [y,m]=maxIso.split('-').map(Number);viewY=y;viewM=m-1;drawCal();}]
-    ],()=>{selected=initialIso||'';viewY=by;viewM=bm-1;drawCal();});
-    drawCal(), back.querySelector("[data-cal-cancel]").onclick = () => back.remove(), okBtn.onclick = () => {
-      selected && (back.remove(), onApply(selected));
-    };
+    MappCalendar.open(mappOverlay, "배정일", initialIso, maxIso, onApply);
   }
   const FORM_CFG = {
     "assign-add": {

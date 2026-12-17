@@ -4,7 +4,7 @@ window.MappAssetForm = (() => {
   const settings = '설정이 변경되었습니다. 잠시 후 다시 시도해주세요.';
   const denied = '자산 관리 권한이 없습니다.';
   const retry = '에러가 발생하였습니다. 잠시 후 다시 시도해보세요.';
-  const month = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+  const month = () => MappCalendar.currentMonth;
   const pending = d => d.photos.some(p => p.upload);
   function changeEditCategory(draft, previous, next) {
     draft.untouchedFields ||= new Set();
