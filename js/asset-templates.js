@@ -2,7 +2,7 @@
 (() => {
   const D = window.DATA;
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const MAX_ITEMS = 50;
+  const MAX_ITEMS = window.AssetLinks.MAX;
   const WS_CODE = { 강남점: "GN-01", 판교점: "PG-01", 본사: "HQ-01", 역삼점: "YS-01" };
   const AVATAR_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
   const avatarColor = name => { let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997; return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]; };
@@ -31,17 +31,12 @@
   const productsOf = (sub,group) => window.AssetProducts.all().filter(p=>p.sub===sub&&(!group||p.group===group)).map(p=>p.name).sort((p,q)=>p.localeCompare(q,"ko"));
   const totalOf = t => 1 + t.items.reduce((n, x) => n + (+x.count || 0), 0);
   const itemKey = x => x.sub + "\u0000" + x.product;
-  const thumbOf = a => {
-    const ph = window.assetPhotos(a);
-    return ph.length ? `<span class="thumb" style="background:${ph[a._primary || 0].color}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg></span>` : '<span class="thumb empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-4 4 3 4-4 5 4"/></svg></span>';
-  };
-
-  // ── 공통 입력: 분류 선택 Modal(Web_dc_13 15번) · 품목명 제안 Input · 대상 선택 Modal(Web_dc_23 5번) ──
+  // 공통06 단일 분류 · Web25 등록 품목 · 공통09/10 배정 대상
   function categoryFieldHtml(x, attr, placeholder = "소분류 선택") {
     return x.sub ? `<button type="button" class="perm-target-btn tpl-cat" ${attr}><span>${esc(x.group)} › ${esc(x.sub)}</span><span class="chev">›</span></button>` : `<button type="button" class="perm-target-btn tpl-cat" ${attr}><span class="muted">${esc(placeholder)}</span><span class="chev">›</span></button>`;
   }
-  function pickCategory(x, onDone) {
-    window.openAssetCategoryPickModal(D.categories, x.sub ? `${x.group}|${x.sub}` : null, v => {
+  function pickCategory(x, onDone, categories = D.categories) {
+    window.openAssetCategoryPickModal(categories, x.sub ? `${x.group}|${x.sub}` : null, v => {
       const [group, sub] = String(v).split("|");
       (sub !== x.sub || group !== x.group) && (x.product = "", x.productId = null, x._text = ""), x.group = group, x.sub = sub, onDone();
     });
@@ -76,7 +71,7 @@
   // 새25 관리와 새13 선택에서 같은 자산 그룹 구성을 표시한다.
   const templateSummaryHtml = t => `<div class="tpl-card-main"><b>${esc(t.name)}</b><span class="muted">전체 ${totalOf(t)}개</span><div class="tpl-card-items">${[t.base, ...t.items].map((x, i) => `<span class="tpl-chip${i ? "" : " base"}"><span class="tpl-chip-role">${i ? "연결 자산" : "기준"}</span><span class="tpl-chip-divider" aria-hidden="true">│</span><span class="tpl-chip-value">${esc(x.product)}${i ? `(${x.count}개)` : ""}</span></span>`).join("")}</div></div>`;
   // 정적 목업의 시드 데이터를 20개씩 표시한다. 운영에서는 같은 경계로 다음 목록을 요청한다.
-  function mountTemplatePages(scrollRoot, listEl, templates, cardHtml, onAppend = () => {}) {
+  function mountTemplatePages(scrollRoot, listEl, templates, cardHtml, onAppend = () => {}, current = "") {
     let shown = 0;
     listEl.innerHTML = "";
     scrollRoot.scrollTop = 0;
@@ -91,7 +86,12 @@
       if (shown < templates.length && scrollRoot.scrollHeight - scrollRoot.scrollTop - scrollRoot.clientHeight <= 100) append();
     };
     scrollRoot.addEventListener("scroll", onScroll, { passive: true });
-    if (templates.length) append();
+    if (templates.length) {
+      append();
+      const position = templates.findIndex(t=>t.id===current);
+      while (shown <= position) append();
+      if (position >= 0) listEl.children[position].scrollIntoView({block:"nearest"});
+    }
     else listEl.innerHTML = '<p class="muted tpl-empty">등록된 자산 그룹이 없습니다.</p>';
     return () => scrollRoot.removeEventListener("scroll", onScroll);
   }
@@ -130,7 +130,7 @@
     const back = modal(`<h3>자산 그룹 선택</h3><div class="body tpl-picker-body"><div class="link-list" data-template-list></div></div><div class="foot"><button class="btn" data-template-cancel>취소</button><button class="btn primary" data-template-apply${selected ? "" : " disabled"}>적용</button></div>`, "tpl-modal", 360);
     const list = back.querySelector("[data-template-list]"), apply = back.querySelector("[data-template-apply]");
     let dispose = mountTemplatePages(back.querySelector(".tpl-picker-body"), list, templates,
-      t => `<label class="tpl-card tpl-select-card${t.id === selected ? " selected" : ""}"><input type="radio" name="template-pick" data-template-id="${esc(t.id)}"${t.id === selected ? " checked" : ""}>${templateSummaryHtml(t)}</label>`);
+      t => `<label class="tpl-card tpl-select-card${t.id === selected ? " selected" : ""}"><input type="radio" name="template-pick" data-template-id="${esc(t.id)}"${t.id === selected ? " checked" : ""}>${templateSummaryHtml(t)}</label>`, undefined, selected);
     list.onchange = e => {
       if (!e.target.matches("[data-template-id]")) return;
       selected = e.target.dataset.templateId;
@@ -226,66 +226,132 @@
   const targetKey = t => !t ? null : t.type === "employee"
     ? "e:" + (window.TargetPicker.idFor(t.value, t.employeeId) || t.value) : "w:" + window.TargetPicker.worksiteIdFor(t.value, t.worksiteId);
   const assetTargetKey = a => window.AssetLinks.targetKey(a);
+  // 배정 권한은 보유 자산 수와 무관하게 각 소분류에서 판정한다.
+  const sameCategory = (a,b) => a.group === b.group && a.sub === b.sub;
+  const allowedCategory = c => !!c && !c.deleted && !c.deleted_at &&
+    (window.AssetAccess.managed() || (window.AssetAccess.scope(c,'view') && window.AssetAccess.scope(c,'assign')));
+  const categoryOf = row => D.categories.find(c=>sameCategory(c,row));
+  const validProduct = row => {
+    if (!window.AssetProducts.rowExists(row)) return false;
+    const product = row.productId && window.AssetProducts.byId(row.productId);
+    return !row.productId || (product && sameCategory(product,row) && product.name===row.product);
+  };
   function usableTemplates() {
-    const available=D.templates.filter(t=>[t.base,...t.items].every(row=>window.AssetProducts.rowExists(row)));
-    if (window.hasPrototypeAssetManagePermission()) return available;
-    const ok = sub => D.assets.some(a => a.sub === sub && window.AssetAccess.canState(a));
-    return available.filter(t => [t.base, ...t.items].every(x => ok(x.sub)));
+    return D.templates.filter(t=>[t.base,...t.items].every(r=>validProduct(r) && allowedCategory(categoryOf(r))));
   }
   function openTemplateAssign(onDone, qaDemo = false) {
-    const today = "2026-09-04"; // 프로토타입 기준일(다른 화면의 TODAY와 같음)
+    const {TODAY:today,validDate,dateField,bindDate} = window.AssetAssignment;
+    let trial = "";
     const emptyDraft = () => ({
       kind: "", target: { employee: null, employeeId: null, worksite: null, worksiteId: null },
-      tplId: "", date: "", rows: []
+      tplId: "", date: "", rows: [], dateError:false
     });
     const st = emptyDraft();
-    const back = modal(`<h3>자산 그룹으로 배정</h3><div class="body tpl-edit-body" data-ta></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-assignment");
+    const back = modal(`<h3>자산 그룹으로 배정</h3><div class="body tpl-edit-body" data-ta></div><div class="foot"><button class="btn" data-cancel>취소</button><button class="btn primary" data-save disabled>저장</button></div>`, "tpl-modal wide tpl-assignment scroll-body");
+    back.classList.add("asset-assign","assignment-action");
+    const dialog=back.querySelector('.modal');
+    dialog.setAttribute('role','dialog');
+    dialog.setAttribute('aria-modal','true');
+    dialog.setAttribute('aria-label','자산 그룹으로 배정');
     const body = back.querySelector("[data-ta]"), save = back.querySelector("[data-save]");
     const curTarget = () => st.kind && st.target[st.kind] ? { type: st.kind, value: st.target[st.kind], employeeId: st.target.employeeId, worksiteId: st.target.worksiteId } : null;
     const assetById = id => D.assets.find(a => a.id === id);
     const allPicked = () => st.rows.flatMap(r => r.picked);
     const isNew = a => !assetTargetKey(a);
-    const candidates = row => D.assets.filter(a => !a.deleted_at && a.status !== "disposed" && a.group === row.group && a.sub === row.sub && (row.productId ? a.productId === row.productId : a.product === row.product) && window.AssetAccess.canView(a) && window.AssetAccess.canState(a) && (isNew(a) ? a.status === "stock" : assetTargetKey(a) === targetKey(curTarget())) && !st.rows.some(other => other !== row && other.picked.includes(a.id))).sort((p, q) => String(p.assetNo).localeCompare(String(q.assetNo)));
-    const anyNew = () => allPicked().some(id => isNew(assetById(id)));
-    const ready = () => curTarget() && st.tplId && st.rows.length > 1 && st.rows.every(r => r.picked.length === r.count) && (!anyNew() || st.date);
+    const candidates = row => D.assets.filter(a => !a.deleted_at && a.status !== "disposed" && a.group === row.group && a.sub === row.sub && (a.product === row.product && (!row.productId || a.productId === row.productId)) && window.AssetAccess.canView(a) && window.AssetAccess.canState(a) && (isNew(a) ? a.status === "stock" : assetTargetKey(a) === targetKey(curTarget())) && !st.rows.some(other => other !== row && other.picked.includes(a.id))).sort((p, q) => String(p.assetNo).localeCompare(String(q.assetNo)));
+    const totalNeeded = () => st.rows.slice(1).reduce((n,r)=>n+r.count,0);
+    const chosenAssets = () => allPicked().map(assetById);
+    const anyNew = () => chosenAssets().some(a=>a && isNew(a));
+    const complete = () => st.rows.length > 1 && totalNeeded() <= MAX_ITEMS &&
+      st.rows.every(r=>!r.invalid && r.count>=1 && r.picked.length===r.count);
+    const hasChanges = () => anyNew() || allPicked().slice(1).some(id=>!window.AssetLinks.linked(st.rows[0].picked[0],id));
+    const ready = () => !!(curTarget() && st.tplId && complete() && hasChanges() && (!anyNew() || validDate(st.date)));
+    function applyRow(r,ids) {
+      r.picked=ids;
+      r.invalid=false;
+    }
     const loadTemplate = () => {
       const t = D.templates.find(x => x.id === st.tplId);
       st.rows = t ? [{ ...t.base, count: 1, base: true, picked: [] }, ...t.items.map(x => ({ ...x, picked: [] }))] : [];
     };
-    const clearPicked = () => st.rows.forEach(x => x.picked = []);
+    const clearPicked = () => st.rows.forEach(r=>applyRow(r,[]));
     const targetField = k => {
-      const v = st.target[k];
-      return v ? `<div class="aa-target-selected" data-target-open>${k === "employee" ? `<span class="picker-avatar sm" style="background:${avatarColor(v)}">${v[0]}</span>` : ""}<span class="perm-chip">${esc(v)}</span><button type="button" class="aa-target-x" data-target-clear aria-label="선택 해제">${CLOSE_ICON}</button></div>` : '<button type="button" class="perm-target-btn" data-target-open><span class="muted">선택</span><span class="chev">›</span></button>';
+      const v = st.target[k], label = k === 'employee' ? '구성원' : '근무지';
+      let value='<span class="muted">선택</span>';
+      if (v && k === 'employee') {
+        const team=window.TargetPicker.getMember(window.TargetPicker.idFor(v,st.target.employeeId))?.team;
+        value=`<span class="picker-avatar" aria-hidden="true" style="background:${avatarColor(v)}">${esc(v[0])}</span><span>${esc(v)}${team ? ' · '+esc(team) : ''}</span>`;
+      } else if (v) {
+        const code=st.target.worksiteCode ?? WS_CODE[v];
+        value=`<span>${esc(v)}${code ? ' ('+esc(code)+')' : ''}</span>`;
+      }
+      return `<div class="move-target"><button type="button" data-target-open aria-haspopup="dialog">${value}</button>
+        <span class="move-open" aria-hidden="true">›</span>
+        ${v ? `<button type="button" data-target-clear aria-label="${label} 선택 해제">×</button>` : ''}</div>`;
     };
     const slotHtml = (r, i) => {
-      const selected = r.picked.map(assetById).filter(Boolean), first = selected[0];
-      return `<div class="tpl-slot tpl-assignment-slot${selected.length === r.count ? " full" : ""}">
-        <div class="tpl-assignment-slot-head"><span class="tpl-chip${r.base ? " base" : ""}">${r.base ? "기준 자산" : "연결 자산"}</span>
-          <div class="tpl-slot-actions tpl-count-actions">${r.base ? '<span class="tpl-count-unit">1개</span>' : `<div class="tpl-stepper"><button type="button" data-dec="${i}" aria-label="필요 개수 줄이기"${r.count <= 1 ? " disabled" : ""}>−</button><span>${r.count}</span><button type="button" data-inc="${i}" aria-label="필요 개수 늘리기"${st.rows.filter(x => !x.base).reduce((n,x) => n+x.count,0) >= MAX_ITEMS ? " disabled" : ""}>＋</button></div><span class="tpl-count-unit">개</span>`}${selected.length === r.count ? '<span class="tpl-selection-complete" role="img" aria-label="선택 완료">✓</span>' : ""}${r.base ? "" : `<button type="button" class="tpl-x" data-row-del="${i}" aria-label="연결 자산 제외">${CLOSE_ICON}</button>`}</div>
+      const first = assetById(r.picked[0]), n = r.picked.length;
+      const invalid = r.invalid || n>r.count;
+      const check = !invalid && n===r.count ? '<span class="tpl-selection-complete" role="img" aria-label="선택 완료">✓</span>' : '';
+      const value = first ? esc(first.product+' · '+first.assetNo) : n ? esc(r.product) : '';
+      const stepper = `<div class="tpl-stepper"><button type="button" data-dec="${i}" aria-label="필요 개수 줄이기" ${r.count<=1?'disabled':''}>−</button><span>${r.count}</span><button type="button" data-inc="${i}" aria-label="필요 개수 늘리기" ${totalNeeded()>=MAX_ITEMS?'disabled':''}>＋</button></div>`;
+      return `<div class="tpl-assignment-slot ${r.base?'tpl-base':'tpl-linked'}">
+        ${r.base ? `<div class="tpl-count-header"><span>기준 자산</span> 1 ${check} · 연결 자산 ${totalNeeded()}</div>` : ''}
+        <div class="tpl-assignment-slot-head">
+          <div><div class="tpl-slot-category">${esc(r.group)} › ${esc(r.sub)}</div><b class="tpl-slot-product">${esc(r.product)}</b></div>
+          ${r.base ? "" : `<button type="button" class="tpl-x" data-row-del="${i}" aria-label="연결 자산 제외">${CLOSE_ICON}</button>`}
         </div>
-        <div class="tpl-slot-category">${esc(r.group)} › ${esc(r.sub)}</div><b class="tpl-slot-product">${esc(r.product)}</b>
-        <div class="tpl-asset-select-wrap"${curTarget() ? "" : ' data-tip="배정 대상을 먼저 선택해주세요." tabindex="0"'}>
-          <div class="link-search-field"><input type="text" class="picker-search${selected.length > r.count ? " tpl-selection-error" : ""}" aria-invalid="${selected.length > r.count}" readonly placeholder="선택" aria-label="${esc(r.product)} 자산 선택" aria-haspopup="dialog" data-row-pick="${i}" value="${first ? esc(first.product + " · " + first.assetNo) : ""}"${curTarget() ? "" : " disabled"}>
-          ${selected.length > 1 ? `<span class="link-search-count tpl-selection-count">+${selected.length - 1}</span>` : ""}${selected.length ? `<button type="button" class="tpl-field-clear" data-clear-picked="${i}" aria-label="${esc(r.product)} 선택 해제">${CLOSE_ICON}</button>` : ""}</div>
-        </div>
-      </div>`;
+        <div class="tpl-row-controls">
+          <div class="tpl-asset-select-wrap"${curTarget() ? "" : ' data-tip="배정 대상을 먼저 선택해주세요." tabindex="0"'}>
+            <div class="link-search-field"><input type="text" class="picker-search${invalid ? " tpl-selection-error" : ""}" aria-invalid="${!!invalid}" readonly placeholder="선택" title="${value}" aria-label="${esc(r.product)} 자산 선택" aria-haspopup="dialog" data-row-pick="${i}" value="${value}"${curTarget() ? "" : " disabled"}>
+              ${n>1 ? `<span class="link-search-count tpl-selection-count">+${n-1}</span>` : ""}
+              <span class="tpl-arrow" aria-hidden="true">›</span>
+              ${n ? `<button type="button" class="tpl-field-clear" data-clear-picked="${i}" aria-label="${esc(r.product)} 선택 해제">${CLOSE_ICON}</button>` : ""}
+            </div>
+          </div>
+          ${r.base ? '' : stepper+check}
+        </div></div>`;
     };
     const draw = () => {
       const template = D.templates.find(t => t.id === st.tplId);
+      const scroll = body.querySelector('.tpl-assignment-assets')?.scrollTop || 0;
       back.querySelector(".modal").classList.toggle("expanded", !!st.tplId);
       body.innerHTML = `<div class="tpl-assignment-columns"><div class="tpl-assignment-form">
-        <div class="field"><label>자산 그룹</label><div class="link-search-field"><input type="text" class="picker-search" readonly placeholder="선택" aria-label="자산 그룹 선택" aria-haspopup="dialog" data-template-open value="${esc(template?.name || "")}">${template ? `<button type="button" class="tpl-field-clear" data-template-clear aria-label="자산 그룹 선택 해제">${CLOSE_ICON}</button>` : ""}</div></div>
-        <div class="field"><label>배정 대상</label>
-          <label class="radio-row"><input type="radio" name="ta-kind" value="employee"${st.kind === "employee" ? " checked" : ""}><span>구성원</span></label>
-          ${st.kind === "employee" ? `<div class="perm-target-wrap">${targetField("employee")}</div>` : ""}
-          <label class="radio-row"><input type="radio" name="ta-kind" value="worksite"${st.kind === "worksite" ? " checked" : ""}><span>근무지</span></label>
-          ${st.kind === "worksite" ? `<div class="perm-target-wrap">${targetField("worksite")}</div>` : ""}</div>
-        <div class="field"><label>배정일</label><input type="date" data-date value="${st.date}" max="${today}"><p class="field-help">새로 배정하는 자산에만 적용됩니다.</p></div>
-        </div>${st.rows.length ? `<section class="tpl-assignment-assets" aria-label="자산 그룹 자산 선택"><p class="tpl-assignment-help">자산 그룹에서 필요한 개수만큼 자산을 선택해주세요.</p>${st.rows.map(slotHtml).join("")}<button type="button" class="tpl-add-row" data-row-add>+ 연결 자산 추가</button></section>` : ""}</div>`;
+        <div class="tpl-group"><strong>자산 그룹</strong><div class="link-search-field"><input type="text" class="picker-search" readonly placeholder="선택" aria-label="자산 그룹 선택" aria-haspopup="dialog" data-template-open value="${esc(template?.name || "")}"><span class="tpl-arrow" aria-hidden="true">›</span>${template ? `<button type="button" class="tpl-field-clear" data-template-clear aria-label="자산 그룹 선택 해제">${CLOSE_ICON}</button>` : ""}</div></div>
+        <fieldset class="move-kind"><legend>배정 대상</legend>
+          <label><input type="radio" name="ta-kind" value="employee"${st.kind === "employee" ? " checked" : ""}>구성원</label>
+          ${st.kind === "employee" ? targetField("employee") : ""}
+          <label><input type="radio" name="ta-kind" value="worksite"${st.kind === "worksite" ? " checked" : ""}>근무지</label>
+          ${st.kind === "worksite" ? targetField("worksite") : ""}</fieldset>
+        ${dateField()}
+        </div>${st.rows.length ? `<section class="tpl-assignment-assets" aria-label="자산 그룹 자산 선택">
+          ${slotHtml(st.rows[0],0)}
+          <div class="tpl-linked-body">
+            ${st.rows.length>1?`<div class="tpl-count-header"><span>연결 자산</span> ${totalNeeded()}</div>`:''}
+            ${st.rows.slice(1).map((r,i)=>slotHtml(r,i+1)).join("")}
+            <button type="button" class="tpl-add-row" data-row-add ${totalNeeded()>=MAX_ITEMS?'disabled':''}>+ 연결 자산 추가</button>
+          </div></section>` : ""}</div>`;
+      if (st.rows.length) body.querySelector('.tpl-assignment-assets').scrollTop=scroll;
+      const date=body.querySelector('[data-assignment-date]');
+      date.setAttribute('data-date','');
+      date.value=st.date;
+      body.querySelector('[data-assignment-calendar]').value=validDate(st.date)||'';
+      body.querySelector('.move-date').insertAdjacentHTML('beforeend','<p class="field-help">새로 배정하는 자산에만 적용됩니다.</p>');
+      bindDate(body,()=>{ st.date=date.value; st.dateError=false; refresh(); });
+      const error=body.querySelector('[data-date-err]');
+      const syncError=()=>{
+        const invalid=!!st.dateError && (!complete() || anyNew());
+        error.hidden=!invalid;
+        date.classList.toggle('has-err',invalid);
+        date.setAttribute('aria-invalid',String(invalid));
+      };
+      date.addEventListener('blur',()=>{st.dateError=!!st.date && !validDate(st.date);syncError();});
+      syncError();
       body.querySelectorAll('[name="ta-kind"]').forEach(r => r.onchange = () => { st.kind = r.value, clearPicked(), draw(); });
       body.querySelectorAll("[data-target-open]").forEach(el => el.onclick = e => {
         if (e.target.closest("[data-target-clear]")) return;
-        openTargetPicker(st.kind, st.target[st.kind], st.target[st.kind + "Id"], (v, id) => {
+        openTargetPicker(st.kind, st.target[st.kind], st.target[st.kind + "Id"], (v, id, code) => {
+          if (st.kind === "worksite") st.target.worksiteCode = code;
           const before = targetKey(curTarget());
           st.target[st.kind] = v;
           st.target[st.kind + "Id"] = id;
@@ -299,11 +365,11 @@
       templateField.onclick = openTemplates;
       templateField.onkeydown = e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); openTemplates(); } };
       body.querySelector("[data-template-clear]")?.addEventListener("click", () => { st.tplId = ""; loadTemplate(); draw(); });
-      body.querySelector("[data-date]").oninput = e => { st.date = e.target.value; refresh(); };
+
       body.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => { const r = st.rows[+b.dataset.dec]; r.count--, draw(); });
       body.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => { const others = st.rows.filter(x => !x.base).reduce((n, x) => n + x.count, 0); others < MAX_ITEMS && st.rows[+b.dataset.inc].count++, draw(); });
       body.querySelectorAll("[data-row-del]").forEach(b => b.onclick = () => { st.rows.splice(+b.dataset.rowDel, 1), draw(); });
-      body.querySelectorAll("[data-clear-picked]").forEach(b => b.onclick = () => { st.rows[+b.dataset.clearPicked].picked = []; draw(); });
+      body.querySelectorAll("[data-clear-picked]").forEach(b => b.onclick = () => { applyRow(st.rows[+b.dataset.clearPicked],[]); draw(); });
       body.querySelectorAll("[data-row-pick]").forEach(field => {
         const open = () => { if (curTarget()) openPicker(st.rows[+field.dataset.rowPick]); };
         field.onclick = open;
@@ -318,50 +384,68 @@
       if (row.count >= 2 || row.picked.length > row.count) {
         const allowed = new Set(candidates(row).map(a => a.id));
         const picker = window.AssetPicker.open({
-          initial: row.picked.map(assetById).filter(Boolean),
+          initial: row.picked.filter(id=>allowed.has(id)).map(assetById),
           maxSelection: row.count,
           candidateFilter: a => allowed.has(a.id),
           showCategory: false,
           assignmentBadge: a => ({label: isNew(a) ? "새로 배정" : "배정 중", className: isNew(a) ? "stock" : "assigned"}),
-          onApply: assets => { row.picked = assets.map(a => a.id); draw(); }
+          onApply: assets => { applyRow(row,assets.map(a => a.id)); draw(); }
         });
         picker.style.zIndex = 360;
         return;
       }
       let picked = row.picked[0] || "", q = "";
       const pb = modal(`<h3>자산 선택</h3><div class="body" style="display:flex;flex-direction:column;max-height:60vh"><p class="link-target">${esc(row.group)} › ${esc(row.sub)} · <b>${esc(row.product)}</b></p><input type="text" class="picker-search" placeholder="고유관리번호" data-q><div class="link-list" data-pl style="flex:1;min-height:0;overflow-y:auto;margin-top:8px"></div></div><div class="foot"><button class="btn" data-no>취소</button><button class="btn primary" data-ok disabled>적용</button></div>`, "", 360);
-      pb.querySelector(".modal").style.width = "460px";
+      pb.classList.add("assignment-action");
+      pb.querySelector(".modal").classList.add("tpl-single");
+      pb.querySelector('[data-pl]').addEventListener('error',e=>{if(e.target.matches('.thumb img')) e.target.remove();},true);
       const drawP = () => {
         const all = candidates(row), list = all.filter(a => !q || String(a.assetNo).toLowerCase().includes(q));
-        pb.querySelector("[data-pl]").innerHTML = !all.length ? '<p class="muted">선택할 수 있는 자산이 없습니다.</p>' : !list.length ? '<p class="muted">결과가 없습니다.</p>' : list.map(a => `<label class="link-cand"><input type="radio" name="template-single-asset" data-p="${a.id}"${picked === a.id ? " checked" : ""}>${thumbOf(a)}<span class="link-row-main"><span class="link-row-name">${esc(a.product)}</span><span class="link-row-no">${esc(a.assetNo)}</span></span><span class="badge ${isNew(a) ? "stock" : "assigned"}">${isNew(a) ? "새로 배정" : "배정 중"}</span></label>`).join("");
+        pb.querySelector("[data-pl]").innerHTML = !all.length ? '<p class="muted">선택할 수 있는 자산이 없습니다.</p>' : !list.length ? '<p class="muted">결과가 없습니다.</p>' : list.map(a => `<label class="link-cand"><input type="radio" name="template-single-asset" data-p="${a.id}"${picked === a.id ? " checked" : ""}>${window.AssetPicker.thumb(a)}<span class="link-row-main"><span class="link-row-name">${esc(a.product)}</span><span class="link-row-no">${esc(a.assetNo)}</span></span><span class="badge ${isNew(a) ? "stock" : "assigned"}">${isNew(a) ? "새로 배정" : "배정 중"}</span></label>`).join("");
         pb.querySelectorAll("[data-p]").forEach(r => r.onchange = () => { picked = r.dataset.p; pb.querySelector("[data-ok]").disabled = false; });
         pb.querySelector("[data-ok]").disabled = !all.some(a => a.id === picked);
       };
       pb.querySelector("[data-q]").oninput = e => { q = e.target.value.trim().toLowerCase(); drawP(); };
       pb.querySelector("[data-no]").onclick = () => pb.remove();
-      pb.querySelector("[data-ok]").onclick = () => { if (!picked) return; row.picked = [picked]; pb.remove(); draw(); };
+      pb.querySelector("[data-ok]").onclick = () => { if (!picked) return; applyRow(row,[picked]); pb.remove(); draw(); };
       drawP();
+      window.DashboardCases?.attach(pb,{reference:'Web13 · 1-4-4번',handlesSearch:true,cases:[
+        ['group-single-all','전체 후보','1-4-4번',()=>{q="";pb.querySelector("[data-q]").value="";drawP();}],
+        ['group-single-empty','검색 결과 없음','1-4-4번',()=>{q="no-result";pb.querySelector("[data-q]").value=q;drawP();}]
+      ]});
     }
     function openRowAdd() {
+      if (totalNeeded() >= MAX_ITEMS) return;
       const nr = { group: "", sub: "", product: "", count: 1, picked: [] };
       const pb = modal(`<h3>연결 자산 추가</h3><div class="body" data-ra></div><div class="foot"><button class="btn" data-no>취소</button><button class="btn primary" data-ok disabled>추가</button></div>`, "tpl-modal tpl-row-add", 360);
       const dup = () => !!nr.product && st.rows.some(r => itemKey(r) === itemKey(nr));
+      const canAdd = () => totalNeeded()<MAX_ITEMS && nr.product && validProduct(nr) && allowedCategory(categoryOf(nr)) && !dup();
       const drawR = () => {
         pb.querySelector("[data-ra]").innerHTML = `<div class="tpl-editor-fields">
           <div class="tpl-editor-field"><label>소분류</label>${categoryFieldHtml(nr, 'data-c aria-label="소분류 선택"', "선택")}</div>
           <div class="tpl-editor-field"><label for="tpl-row-product">품목명</label>${productFieldHtml(nr, 'data-p id="tpl-row-product" aria-label="품목명"', "입력")}<p class="field-err" data-err hidden></p></div>
         </div>`;
-        pb.querySelector("[data-c]").onclick = () => pickCategory(nr, drawR);
+        pb.querySelector("[data-c]").onclick = () => pickCategory(nr, drawR, D.categories.filter(allowedCategory));
         wireProductInput(pb.querySelector("[data-p]"), nr, drawR, refreshR);
         refreshR();
       };
       const refreshR = () => {
         const err = pb.querySelector("[data-err]"), msg = nr._text && !nr.product ? "등록된 품목에서 선택해주세요." : dup() ? "같은 품목이 이미 있습니다." : "";
-        err.textContent = msg, err.hidden = !msg, pb.querySelector("[data-ok]").disabled = !nr.product || dup();
+        err.textContent = msg, err.hidden = !msg, pb.querySelector("[data-ok]").disabled = !canAdd();
       };
       pb.querySelector("[data-no]").onclick = () => pb.remove();
-      pb.querySelector("[data-ok]").onclick = () => { delete nr._text, st.rows.push(nr), pb.remove(), draw(); };
+      pb.querySelector("[data-ok]").onclick = () => {
+        if (!canAdd()) return refreshR();
+        delete nr._text;
+        st.rows.push(nr);
+        pb.remove();
+        draw();
+        body.querySelector('[data-row-pick="'+(st.rows.length-1)+'"]').scrollIntoView({block:'nearest'}); };
       drawR();
+      window.DashboardCases?.attach(pb,{reference:'Web13 · 1-5번',cases:[
+        ['extra-duplicate','기존 품목 중복','1-5번',()=>{Object.assign(nr,{group:st.rows[0].group,sub:st.rows[0].sub,product:st.rows[0].product,productId:st.rows[0].productId,_text:undefined});drawR();}],
+        ['extra-reset','연결 자산 추가 초기 상태','1-5번',()=>{Object.assign(nr,{group:"",sub:"",product:"",productId:null,_text:undefined});drawR();}]
+      ]});
     }
     back.querySelector("[data-cancel]").onclick = () => {
       // Web13 1-6. 그룹이나 대상을 고르기 전에도 배정일을 작성할 수 있다.
@@ -371,32 +455,89 @@
       if (hasDraft) window.confirmAssetExit("create", () => back.remove());
       else back.remove();
     };
+    // 검증·변경·복구를 분리한다. 자산 한 건이라도 실패하면 이번에 추가한 연결만 되돌린다.
+    function commitGroup(target, assets, additions, simulateError) {
+      const record = target.type === 'employee'
+        ? {employee:target.value,employeeId:window.TargetPicker.idFor(target.value,target.employeeId),worksite:null}
+        : {worksite:target.value,worksiteId:window.TargetPicker.worksiteIdFor(target.value,target.worksiteId),employee:null};
+      record.since = validDate(st.date);
+      const base = assets[0], fresh = assets.filter(isNew);
+      const snapshot = assets.map(a=>[a,a.status,a.assignments,a._activityLog,a.updatedAt]);
+      const stamp = today+' '+new Date().toTimeString().slice(0,8);
+      const linkLog = (a,other) => {
+        const previous = a._activityLog || [
+          ...(a.assignments||[]).map(t=>({d:t.since+' 09:00',script:'배정 관리: 신규 배정',target:{...t},after:window.fmtDate(t.since)})),
+          {d:(a.createdAt||a.purchaseDate||'2024-01-01')+' 09:00',script:'자산 등록'}
+        ];
+        a._activityLog = [{d:stamp,who:'dana',script:'자산 연결: 연결',before:'',after:other.product+' · '+other.assetNo},...previous];
+        a.updatedAt = stamp;
+      };
+      try {
+        if (fresh.length) window.AssetAssignment.assignBatch(fresh,record);
+        for (const a of additions) {
+          if (!window.AssetLinks.add(base,a)) throw Error('ASSET_CHANGED');
+          linkLog(base,a);
+          linkLog(a,base);
+        }
+        if (simulateError) throw Error('SYSTEM');
+      } catch (err) {
+        additions.forEach(a=>window.AssetLinks.remove(base,a));
+        for (const [a,status,assignments,log,updated] of snapshot) {
+          a.status=status;
+          for(const [k,v] of Object.entries({assignments,_activityLog:log,updatedAt:updated}))
+            if (v===undefined) delete a[k]; else a[k]=v;
+        }
+        throw err;
+      }
+    }
     save.onclick = () => {
-      if (!ready()) return;
-      const target = curTarget(), picked = st.rows.map(r => r.picked.map(assetById));
-      // 저장 시점 재검증: 다른 대상 배정·폐기·삭제·연결 상한(Case 7-2)
-      const stale = picked.flat().filter(a => a.deleted_at || a.status === "disposed" || (!isNew(a) && assetTargetKey(a) !== targetKey(target)));
-      if ((target.type === "employee" && !window.TargetPicker.available(target.value, target.employeeId)) ||
-          (target.type === "worksite" && !window.TargetPicker.worksiteAvailable(target.value, target.worksiteId, WS_CODE))) {
+      const target = curTarget();
+      if (!target || !complete()) return;
+      const planned = trial;
+      trial = '';
+      const changed = "설정이 변경되었습니다. 잠시 후 다시 시도해주세요.";
+      const picked = chosenAssets(), tpl=D.templates.find(t=>t.id===st.tplId);
+      const validTarget = target.type === 'employee'
+        ? window.TargetPicker.available(target.value,target.employeeId) && window.TargetPicker.getMember(window.TargetPicker.idFor(target.value,target.employeeId))?.name===target.value
+        : window.TargetPicker.worksiteAvailable(target.value,target.worksiteId,WS_CODE);
+      const denied = r => categoryOf(r) && !allowedCategory(categoryOf(r));
+      const permissionLost = st.rows.some(denied) || (tpl && [tpl.base,...tpl.items].some(denied)) ||
+        picked.some(a=>a && !a.deleted_at && a.status!=='disposed' && (!window.AssetAccess.canView(a)||!window.AssetAccess.canState(a)));
+      if (planned==='permission' || !validTarget || permissionLost) {
         back.remove();
         onDone?.();
-        return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+        return toast(changed);
       }
-      if (stale.length) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-      const base = picked[0][0], others = picked.slice(1).flat();
-      if (window.AssetLinks.count(base.id) + others.filter(a => !window.AssetLinks.linked(base.id, a.id)).length > window.AssetLinks.MAX) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-      const record = target.type === "employee" ? { employee: target.value, employeeId: target.employeeId, worksite: null, since: st.date } : { employee: null, worksite: target.value, worksiteId: target.worksiteId, since: st.date };
-      const log = (a, entry) => a._activityLog && a._activityLog.unshift({ d: new Date().toISOString().slice(0, 16).replace("T", " "), who: "dana", ...entry });
-      [base, ...others].forEach(a => {
-        if (isNew(a)) a.assignments = [{ ...record }], a.status === "stock" && (a.status = "assigned"), log(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(st.date) });
-      });
-      others.forEach(a => {
-        if (window.AssetLinks.add(base, a)) {
-          log(base, { script: "자산 연결: 연결", before: "", after: `${a.product} · ${a.assetNo}` });
-          log(a, { script: "자산 연결: 연결", before: "", after: `${base.product} · ${base.assetNo}` });
-        }
-      });
-      back.remove(), toast("저장되었습니다."), onDone && onDone();
+      function showInvalid(rows) {
+        rows.forEach(r=>r.invalid=true);
+        draw();
+        body.querySelector('.tpl-selection-error')?.scrollIntoView({block:'nearest'});
+        toast(changed);
+      }
+      const invalid = st.rows.filter(r=>!validProduct(r) || r.picked.some(id=>{
+        const a=assetById(id);
+        return !a || a.deleted_at || a.status==='disposed' || !sameCategory(a,r) || a.product!==r.product ||
+          (r.productId && a.productId!==r.productId) ||
+          (isNew(a) ? !window.AssetPicker.eligible(a) : assetTargetKey(a)!==targetKey(target));
+      }));
+      if (planned==='changed') invalid.push(st.rows[0]);
+      if (invalid.length) return showInvalid(invalid);
+      if (new Set(allPicked()).size!==picked.length || totalNeeded()>MAX_ITEMS) return showInvalid(st.rows);
+      const [base,...peers] = picked, links=window.AssetLinks;
+      const additions=peers.filter(a=>!links.linked(base.id,a.id));
+      if (links.count(base.id)+additions.length>links.MAX) return showInvalid([st.rows[0]]);
+      const full=additions.filter(a=>links.count(a.id)>=links.MAX);
+      if (full.length) return showInvalid(st.rows.filter(r=>full.some(a=>r.picked.includes(a.id))));
+      if (!ready()) { draw(); return toast(changed); }
+      try {
+        commitGroup(target,picked,additions,planned==='system');
+      } catch (err) {
+        if (err.message==='ASSET_CHANGED') return showInvalid(st.rows);
+        return toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+      }
+      back.remove();
+      toast("저장되었습니다.");
+      onDone?.();
     };
     if (qaDemo) {
       const t=usableTemplates().slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'))[0];
@@ -404,14 +545,25 @@
     }
 
     if(window.DashboardCases){
-      const initial=JSON.parse(JSON.stringify(st));
+      const initial=emptyDraft();
       const fixture=key=>{
-        Object.assign(st,JSON.parse(JSON.stringify(initial)));
+        trial="";
+        Object.assign(st,JSON.parse(JSON.stringify(initial)),{dateError:false});
         if(key!=='initial'){
           const tpl=usableTemplates().slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'))[0];
           if(tpl){st.tplId=tpl.id;loadTemplate();}
           if(key!=='template'){st.kind='employee';st.target.employee='김민수';}
-          if(['selected','over'].includes(key)){st.rows.forEach(row=>row.picked=candidates(row).slice(0,row.count).map(a=>a.id));}
+          if(['selected','over','changed','system','permission','ready'].includes(key)){st.rows.forEach(row=>row.picked=candidates(row).slice(0,row.count).map(a=>a.id));}
+          if (['changed','system','permission','ready'].includes(key)) {
+            st.date=today.replace(/-/g,'.');
+            trial=key;
+          }
+          if (key==='unchanged') {
+            // 이미 연결된 한 쌍으로 이번 구성만 바꾼다. 저장 데이터는 건드리지 않는다.
+            const base=candidates(st.rows[0]).find(a=>!isNew(a) && window.AssetLinks.view(a).visible.some(b=>window.AssetAccess.canState(b)));
+            const peer=base && window.AssetLinks.view(base).visible.find(b=>window.AssetAccess.canState(b) && assetTargetKey(b)===assetTargetKey(base));
+            if (peer) st.rows=[base,peer].map((a,i)=>({base:i===0,group:a.group,sub:a.sub,product:a.product,productId:a.productId,count:1,picked:[a.id]}));
+          }
           if(key==='over'&&st.rows[1]){
             const row=st.rows[1],original=D.assets.find(a=>row.productId?a.productId===row.productId:a.product===row.product);
             if(original){const a={...JSON.parse(JSON.stringify(original)),id:'DESIGN-COUNT-OVER',assetNo:'DESIGN-COUNT-OVER',assignments:[],status:'stock'};D.assets.splice(D.assets.findIndex(a=>a.id==='DESIGN-COUNT-OVER')<0?D.assets.length:D.assets.findIndex(a=>a.id==='DESIGN-COUNT-OVER'),1,a);row.picked=[original.id,a.id];row.count=1;}
@@ -422,14 +574,19 @@
       window.DashboardCases.attach(back,{reference:'Web13',reset:()=>fixture('initial'),cases:[
         ['initial','자산 그룹 미선택','1번',()=>fixture('initial')],
         ['date-only','배정일만 입력 · 취소 시 이탈 확인','1-6번 / Case 1-6-2',()=>{
-          Object.assign(st, emptyDraft(), {date:today});
+          trial=''; Object.assign(st, emptyDraft(), {date:today.replace(/-/g,'.')});
           draw();
         }],
         ['kind-only','대상 종류만 선택 · 취소 시 이탈 확인','1-6번 / Case 1-6-2',()=>{
-          Object.assign(st, emptyDraft(), {kind:'worksite'});
+          trial=''; Object.assign(st, emptyDraft(), {kind:'worksite'});
           draw();
         }],
-        ['template','자산 그룹 선택·대상 미선택','1번',()=>fixture('template')],['target','대상 선택·자산 선택 활성','1번',()=>fixture('target')],['selected','자산 선택·배정일 미입력','1번',()=>fixture('selected')],['over','선택 자산이 필요 개수 초과·필드 오류','1번',()=>fixture('over')]
+        ['template','자산 그룹 선택·대상 미선택','1번',()=>fixture('template')],['target','대상 선택·자산 선택 활성','1번',()=>fixture('target')],['selected','자산 선택·배정일 미입력','1번',()=>fixture('selected')],['over','선택 자산이 필요 개수 초과·필드 오류','1-4-2번',()=>fixture('over')],
+        ['unchanged','기존 배정·연결만 선택 · 저장 불가','1-7번',()=>fixture('unchanged')],
+        ['ready','입력 완료 · 저장 가능','1-7-1번',()=>fixture('ready')],
+        ['changed','저장 시 자산 변경 · 행 오류','1-7-2번',()=>fixture('changed')],
+        ['permission','저장 시 권한 상실','1-7-3번',()=>fixture('permission')],
+        ['system','저장 실패 · 재시도','1-7-4번',()=>fixture('system')]
       ]});
     }
     draw();

@@ -47,6 +47,44 @@
   const summary = (icon, name, sub, attr) => `<div class="aa-asset-summary" ${attr}>${icon}
     <div class="aa-asset-summary-main"><strong>${esc(name)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
 
+  // 공통15와 Web13은 같은 입력·붙여넣기·달력 및 날짜 범위를 사용한다.
+  function dateField() {
+    return `<section class="move-date">
+          <label for="assign-date">배정일</label>
+          <div class="dfield">
+            <input type="text" id="assign-date" data-assignment-date data-dtext inputmode="numeric" placeholder="입력" aria-describedby="assign-date-error">
+            <span class="dfield-pick">${calendarIcon}<input type="date" min="${earliest}" max="${TODAY}" data-assignment-calendar data-dnative aria-label="배정일 달력"></span>
+          </div>
+          <p id="assign-date-error" class="field-err" data-assignment-date-error data-date-err hidden>유효한 날짜가 아닙니다.</p>
+        </section>`;
+  }
+  function bindDate(root,refresh) {
+    const find = s => root.querySelector(s), date = find('#assign-date');
+    const native = find('[data-assignment-calendar]'), error = find('#assign-date-error');
+    const since = () => validDate(date.value);
+    function showError(on) {
+      error.hidden = !on;
+      date.classList.toggle('has-err',on);
+      date.setAttribute('aria-invalid', String(on));
+    }
+    // 필드가 바뀌어도 날짜 입력 요소와 오류 상태를 유지한다.
+    date.oninput = () => {
+      const d = date.value.replace(/\D/g,'').slice(0,8);
+      date.value = [d.slice(0,4),d.slice(4,6),d.slice(6)].filter(Boolean).join('.');
+      native.value = since() || '';
+      showError(false);
+      refresh();
+    };
+    date.onblur = () => showError(!!date.value && !since());
+    native.onchange = () => {
+      date.value = native.value.replace(/-/g,'.');
+      showError(!!date.value && !since());
+      refresh();
+    };
+
+    return since;
+  }
+
   function open({worksites = {}, fixedTarget = null, fixedAsset = null, checkAccess, initialHistory, onSaved, onChanged, toast}) {
     const picker = window.TargetPicker;
     let chosen = fixedAsset ? [watchAsset(fixedAsset)] : [];
@@ -81,45 +119,17 @@
           <label><input type="radio" name="${radioName}" value="employee">구성원</label>
           <label><input type="radio" name="${radioName}" value="worksite">근무지</label>
         </fieldset>`}
-        <section class="move-date">
-          <label for="assign-date">배정일</label>
-          <div class="dfield">
-            <input type="text" id="assign-date" data-assignment-date data-dtext inputmode="numeric" placeholder="입력" aria-describedby="assign-date-error">
-            <span class="dfield-pick">${calendarIcon}<input type="date" min="${earliest}" max="${TODAY}" data-assignment-calendar data-dnative aria-label="배정일 달력"></span>
-          </div>
-          <p id="assign-date-error" class="field-err" data-assignment-date-error data-date-err hidden>유효한 날짜가 아닙니다.</p>
-        </section>
+        ${dateField()}
       </div>
       <div class="foot"><button class="btn" data-assignment-cancel data-close>취소</button><button class="btn primary" data-assignment-save data-save disabled>저장</button></div>
     </div>`;
     document.body.appendChild(back);
     const find = s => back.querySelector(s);
     const save = find('[data-assignment-save]'), date = find('#assign-date');
-    const native = find('[data-assignment-calendar]'), error = find('#assign-date-error');
-    const since = () => validDate(date.value);
+    const since = bindDate(back,refresh);
     function refresh() {
       save.disabled = !chosen.length || !targets[kind] || !since();
     }
-    function showError(on) {
-      error.hidden = !on;
-      date.classList.toggle('has-err',on);
-      date.setAttribute('aria-invalid', String(on));
-    }
-    // 필드가 바뀌어도 날짜 입력 요소와 오류 상태를 유지한다.
-    date.oninput = () => {
-      const d = date.value.replace(/\D/g,'').slice(0,8);
-      date.value = [d.slice(0,4),d.slice(4,6),d.slice(6)].filter(Boolean).join('.');
-      native.value = since() || '';
-      showError(false);
-      refresh();
-    };
-    date.onblur = () => showError(!!date.value && !since());
-    native.onchange = () => {
-      date.value = native.value.replace(/-/g,'.');
-      showError(!!date.value && !since());
-      refresh();
-    };
-
     // 본문은 재선택, 호버 시 나타나는 별도 버튼은 현재 필드만 해제한다.
     function selection(field, name, value, openList, clear, isAsset = false) {
       const title = name + (value ? ' 다시 선택' : ' 선택');
@@ -238,5 +248,5 @@
     find('[data-assignment-assets],input[type=radio]').focus({preventScroll:true});
     return back;
   }
-  window.AssetAssignment = {open,assignBatch,validDate};
+  window.AssetAssignment = {open,assignBatch,validDate,dateField,bindDate,TODAY};
 })();
