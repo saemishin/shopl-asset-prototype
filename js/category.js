@@ -78,44 +78,7 @@
       }]
     }],
     JOB_TITLES = ["직무/직급 없음", "팀장", "매니저", "주임", "사원"],
-    MEMBERS = [{
-      name: "김민수",
-      team: "개발팀",
-      role: "admin"
-    }, {
-      name: "이서연",
-      team: "디자인팀"
-    }, {
-      name: "박지훈",
-      team: "영업팀"
-    }, {
-      name: "정우성",
-      team: "CS팀"
-    }, {
-      name: "김철수",
-      team: "운영팀"
-    }, {
-      name: "최유진",
-      team: "개발팀"
-    }, {
-      name: "한소희",
-      team: "디자인팀"
-    }, {
-      name: "장민호",
-      team: "국내영업"
-    }, {
-      name: "오세훈",
-      team: "운영팀"
-    }, {
-      name: "배수지",
-      team: "CS팀"
-    }, {
-      name: "윤재현",
-      team: "해외영업"
-    }, {
-      name: "임하늘",
-      team: "개발팀"
-    }],
+    MEMBERS = PermissionMembers.directory,
     AVATAR_COLORS = ["#5b8def", "#8f6ef0", "#eb7f8b", "#3fb37f", "#e0a63c", "#4dabf7"];
   function avatarColor(name) {
     let h = 0;
@@ -486,10 +449,13 @@
             draftTarget.groups = res.groups, draftTarget.jobTitles = res.jobTitles, render2();
           }, restrict);
         } else if (picked === "특정 관리자/리더") {
-          const restrict = !isView && state.view === "관리자만" ? new Set(MEMBERS.filter(m => m.role === "admin").map(m => m.name)) : isNarrowedView ? new Set(state.viewTarget.members) : null;
-          openMemberPicker(draftTarget.members, res => {
-            draftTarget.members = res, render2();
-          }, restrict);
+          const restrict = !isView && state.view === "관리자만"
+            ? new Set(MEMBERS.filter(m => m.role === "admin").map(m => m.name))
+            : isNarrowedView ? new Set(state.viewTarget.members) : null;
+          PermissionMembers.open({
+            initial: draftTarget.members, restrict,
+            onApply: names => { draftTarget.members = names; render2(); }
+          });
         }
       });
       const clearBtn = body.querySelector("[data-target-clear]");
@@ -636,115 +602,6 @@
         groups: [...selGroups],
         jobTitles: [...selJobTitles]
       });
-    };
-  }
-  function openMemberPicker(initial, onApply, restrict) {
-    const sel = new Set(initial);
-    let query = "";
-    const p = document.createElement("div");
-    if (p.className = "modal-back", !restrict) {
-      let renderSelected2 = function () {
-          countEl.textContent = sel.size, selectedList.innerHTML = sel.size ? [...sel].map(name => `
-          <div class="picker-selected-row">
-            <span class="picker-avatar sm" style="background:${avatarColor(name)}">${name[0]}</span>
-            <span>${name}</span>
-            <button type="button" class="picker-selected-remove" data-remove="${name}" aria-label="제거">${CLOSE_ICON}</button>
-          </div>`).join("") : '<p class="muted" style="padding:16px 0">선택된 인원이 없습니다.</p>', selectedList.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
-            sel.delete(b.dataset.remove), renderSelected2(), renderList2();
-          });
-        },
-        renderList2 = function () {
-          const filtered = MEMBERS.filter(m => !query || m.name.includes(query));
-          list2.innerHTML = filtered.length ? filtered.map(m => `
-          <label class="picker-member-row">
-            <input type="checkbox" data-member="${m.name}"${sel.has(m.name) ? " checked" : ""}>
-            <span class="picker-avatar" style="background:${avatarColor(m.name)}">${m.name[0]}</span>
-            <span class="picker-member-info"><b>${m.name}</b><span>${m.team}</span></span>
-          </label>`).join("") : '<p class="muted" style="padding:16px 0">결과가 없습니다.</p>', p.querySelector("[data-select-all]").checked = filtered.length > 0 && filtered.every(m => sel.has(m.name)), list2.querySelectorAll("[data-member]").forEach(cb => cb.onchange = e => {
-            e.target.checked ? sel.add(e.target.dataset.member) : sel.delete(e.target.dataset.member), p.querySelector("[data-select-all]").checked = filtered.length > 0 && filtered.every(m => sel.has(m.name)), renderSelected2();
-          });
-        };
-      var renderSelected = renderSelected2,
-        renderList = renderList2;
-      p.innerHTML = `
-        <div class="modal picker-modal" style="width:680px">
-          <h3>직원 선택</h3>
-          <div class="picker-split">
-            <div class="picker-split-left">
-              <input type="text" class="picker-search" placeholder="검색어를 입력하세요">
-              <div class="picker-toolbar">
-                <label class="picker-check"><input type="checkbox" data-select-all><span>전체 선택</span></label>
-                <span class="right">전체 <b>${MEMBERS.length}</b></span>
-              </div>
-              <div class="picker-memberlist" data-list></div>
-            </div>
-            <div class="picker-split-right">
-              <div class="picker-selected-head"><span>선택됨 <b data-count>${sel.size}</b></span></div>
-              <div class="picker-selected-list" data-selected-list></div>
-            </div>
-          </div>
-          <div class="foot">
-            <button class="btn" data-close>취소</button>
-            <button class="btn primary" data-ok>적용</button>
-          </div>
-        </div>`, document.body.appendChild(p);
-      const syncSelection2 = () => {
-        const ok = p.querySelector("[data-ok]");
-        ok && (ok.disabled = !sel.size);
-      };
-      new MutationObserver(syncSelection2).observe(p, {
-        childList: !0,
-        subtree: !0
-      }), p.addEventListener("change", syncSelection2), p.addEventListener("click", () => queueMicrotask(syncSelection2)), syncSelection2();
-      const list2 = p.querySelector("[data-list]"),
-        countEl = p.querySelector("[data-count]"),
-        selectedList = p.querySelector("[data-selected-list]");
-      p.querySelector(".picker-search").addEventListener("input", e => {
-        query = e.target.value, renderList2();
-      }), p.querySelector("[data-select-all]").onchange = e => {
-        MEMBERS.filter(m => !query || m.name.includes(query)).forEach(m => e.target.checked ? sel.add(m.name) : sel.delete(m.name)), renderSelected2(), renderList2();
-      }, renderList2(), renderSelected2(), p.querySelector("[data-close]").onclick = () => p.remove(), p.querySelector("[data-ok]").onclick = () => {
-        p.remove(), onApply([...sel]);
-      };
-      return;
-    }
-    const candidates = MEMBERS.filter(m => restrict.has(m.name));
-    p.innerHTML = `
-      <div class="modal picker-modal">
-        <h3>직원 선택</h3>
-        <div class="body">
-          <input type="text" class="picker-search" placeholder="검색어를 입력하세요">
-          <div class="picker-memberlist" data-list></div>
-        </div>
-        <div class="foot">
-          <button class="btn" data-close>취소</button>
-          <button class="btn primary" data-ok>적용</button>
-        </div>
-      </div>`, document.body.appendChild(p);
-    const syncSelection = () => {
-      const ok = p.querySelector("[data-ok]");
-      ok && (ok.disabled = !sel.size);
-    };
-    new MutationObserver(syncSelection).observe(p, {
-      childList: !0,
-      subtree: !0
-    }), p.addEventListener("change", syncSelection), p.addEventListener("click", () => queueMicrotask(syncSelection)), syncSelection();
-    const list = p.querySelector("[data-list]");
-    function renderList() {
-      const filtered = candidates.filter(m => !query || m.name.includes(query));
-      list.innerHTML = filtered.length ? filtered.map(m => `
-        <label class="picker-member-row">
-          <input type="checkbox" data-member="${m.name}"${sel.has(m.name) ? " checked" : ""}>
-          <span class="picker-avatar" style="background:${avatarColor(m.name)}">${m.name[0]}</span>
-          <span class="picker-member-info"><b>${m.name}</b><span>${m.team}</span></span>
-        </label>`).join("") : '<p class="muted" style="padding:16px 0">결과가 없습니다.</p>', list.querySelectorAll("[data-member]").forEach(cb => cb.onchange = e => {
-        e.target.checked ? sel.add(e.target.dataset.member) : sel.delete(e.target.dataset.member);
-      });
-    }
-    p.querySelector(".picker-search").addEventListener("input", e => {
-      query = e.target.value, renderList();
-    }), renderList(), p.querySelector("[data-close]").onclick = () => p.remove(), p.querySelector("[data-ok]").onclick = () => {
-      p.remove(), onApply([...sel]);
     };
   }
   function openExtraInfoManager() {

@@ -1,0 +1,62 @@
+/* 대시보드 권한 대상 선택. 다른 선택 모달과 스타일을 분리한다. */
+.pm-back { --pm-blue:#3299fe; --pm-line:#eaeaea; --pm-sub:#777; }
+.pm-back .modal h3 { font-size:18px; line-height:24px; padding:20px 24px; }
+.pm-back .modal .foot { padding:16px 24px; gap:12px; flex:none; }
+.pm-back .foot .btn { min-width:92px; height:40px; font-size:14px; }
+.pm-back input[type=checkbox], .pm-back input[type=radio] { width:16px; height:16px; accent-color:var(--pm-blue); flex:none; }
+.pm-back .pm-picker { overflow:hidden; max-height:calc(100dvh - 48px); }
+.pm-back .pm-full { width:1024px; height:900px; }
+.pm-back .pm-limited { width:480px; max-height:min(640px, calc(100dvh - 48px)); }
+.pm-panels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; flex:1; min-height:0; padding:16px 24px 24px; grid-template-rows:minmax(0,1fr); }
+.pm-limited .pm-panels { display:flex; flex:auto; }
+.pm-panels section { display:flex; flex-direction:column; width:100%; min-height:0; border:1px solid var(--pm-line); border-radius:8px; overflow:hidden; }
+.pm-limited section { border:0; }
+.pm-panels .has-selection { border-color:var(--pm-blue); box-shadow:inset 0 0 0 1px var(--pm-blue); }
+.pm-head, .pm-filters, .pm-input-title { display:flex; align-items:center; gap:10px; flex:none; }
+.pm-head { padding:12px 16px; border-bottom:1px solid var(--pm-line); height:57px; justify-content:space-between; font-size:16px; font-weight:500; }
+.pm-head b, .pm-input-title b, .pm-head button span { color:var(--pm-blue); }
+.pm-filters { margin:16px 24px 0; padding:12px; border:1px solid var(--pm-line); border-radius:8px; color:var(--pm-sub); }
+.pm-filters button { flex:none; }
+.pm-filters .active, .pm-filters [data-reset] { color:var(--primary); }
+.pm-filters .active { border-color:var(--pm-blue); }
+.pm-filters [data-chips] { flex:1; display:flex; gap:6px; overflow-x:auto; }
+.pm-filters [data-chips] button { padding:6px 10px; background:var(--primary-weak); border-radius:6px; font-size:13px; color:var(--primary); }
+.pm-panels .picker-search { margin:16px 16px 0; width:calc(100% - 32px); height:40px; font-size:14px; }
+.pm-limited .picker-search { width:100%; margin:0; }
+.pm-panels [data-selected-tools] { flex:none; }
+.pm-action { margin:0 16px; height:45px; display:flex; align-items:center; gap:8px; color:var(--pm-sub); font-size:14px; cursor:pointer; border-bottom:1px solid var(--pm-line); flex:none; }
+.pm-panels button.pm-action { width:calc(100% - 32px); }
+.pm-action:has(:disabled), .pm-action:disabled { opacity:.55; cursor:default; }
+.pm-action span, .pm-back .picker-selected-remove { font-size:17px; border-radius:50%; color:var(--panel); background:var(--text-mut); line-height:17px; width:18px; height:18px; text-align:center; }
+.pm-panels .picker-memberlist, .pm-panels .picker-selected-list { padding:8px 12px; flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.pm-limited .picker-memberlist { flex:auto; padding:8px 0 0; }
+.pm-panels .picker-member-row, .pm-panels .picker-selected-row { flex:none; padding:9px 6px; gap:12px; }
+.pm-panels .picker-member-info { flex:1; font-size:14px; }
+.pm-panels .picker-member-info span { color:var(--pm-sub); font-size:12px; }
+.pm-panels .picker-selected-remove:hover { color:var(--text); background:var(--pm-line); }
+.pm-empty { margin:auto; text-align:center; color:var(--pm-sub); padding:28px 0; font-size:14px; }
+.pm-filter fieldset { border:none; display:grid; grid-template-columns:repeat(2,1fr); gap:12px; padding:12px 0; }
+.pm-filter fieldset + fieldset { margin-top:16px; }
+.pm-filter legend { font-weight:600; }
+.pm-filter label, .pm-identifiers label { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; }
+.pm-filter .pm-reset { margin-right:auto; }
+.pm-direct .body, .pm-filter .body, .pm-alert .body { padding:16px 24px 24px; }
+.pm-identifiers { display:flex; gap:20px; margin:18px 0; }
+.pm-guide { background:var(--bg); padding:12px; border-radius:8px; color:var(--text-sub); font-size:14px; }
+.pm-input-title { justify-content:space-between; margin:8px 0; }
+.pm-direct textarea { padding:12px; font:inherit; line-height:1.6; width:100%; border:1px solid var(--line-strong); border-radius:8px; resize:vertical; }
+.pm-alert .body { white-space:pre-line; overflow-wrap:anywhere; max-height:45vh; overflow-y:auto; line-height:1.7; }
+@media (max-height:640px) {
+  .pm-back .modal h3, .pm-back .modal .foot { padding:8px 16px; }
+  .pm-panels { padding:8px 16px; }
+  .pm-head { height:44px; }
+  .pm-filters { margin:8px 16px 0; padding:6px; }
+  .pm-panels .picker-search { margin-top:8px; height:32px; }
+  .pm-action { height:36px; }
+}
+
+/* 검토 패널의 위치를 바꿔도 양쪽 검색·적용 버튼을 가리지 않도록 한다. */
+@media (min-width: 1000px) and (max-width: 1647px) {
+  body:has(#case-scenarios:not([data-side="left"])) .pm-back { padding-right:320px; }
+  body:has(#case-scenarios[data-side="left"]) .pm-back { padding-left:320px; }
+}

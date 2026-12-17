@@ -319,5 +319,5 @@
     if (options.kind === "employee") return openMember(options);
     return openWorksite(options);
   }
-  window.TargetPicker = { open, idFor, available, getMember: id => byId.get(id), worksiteIdFor, worksiteAvailable };
+  window.TargetPicker = { open, idFor, available, getMember: id => byId.get(id), listMembers: () => members.map(m => ({...m})), worksiteIdFor, worksiteAvailable };
 })();
