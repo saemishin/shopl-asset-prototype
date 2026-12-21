@@ -182,45 +182,116 @@
     ],()=>{cats=originalCats.slice();groups.splice(0,groups.length,...originalGroups);sel.clear();current.forEach(s=>sel.add(s));q='';draw();});
     draw();
   }
-  // 앱 공통05 자산 선택 화면. candidates(sub, query)가 후보를 돌려준다. limit이 있으면 선택 상한.
-  function openAssetPick({ me, candidates, initialIds = [], initialSubs = [], limit = Infinity, onApply }) {
-    const sel = new Set(initialIds),
-      cats = window.DATA.categories.filter(c => window.AssetAccess.scope(c, "view", me) && window.AssetAccess.scope(c, "assign", me));
-    let subs = [...initialSubs], query = "", fixtureEmpty=false;
-    const p = overlay("mapp-fullpage-back", 150);
+  // 공통05. 분류와 검색어는 화면 안에서만 사용한다. 자산의 선택 순서와 선택 당시 소분류는 저장까지 보존한다.
+  function openAssetPick({ me, candidates, initialIds = [], initialSubs = [], initialCategories = new Map(),
+      limit = Infinity, showStatus = false, onApply }) {
+    const pageSize = 20;
+    const cats = window.DATA.categories.filter(c => window.AssetAccess.scope(c, "view", me) && window.AssetAccess.scope(c, "assign", me));
+    const selection = new Map();
+    const p = overlay("mapp-fullpage-back asset-picker", 150);
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "자산 선택");
     p.innerHTML = `
-      <div class="mapp-fullpage-head">
+      <header class="mapp-fullpage-head">
         <button type="button" class="mapp-back" data-pk-back aria-label="뒤로">←</button>
         <span class="mapp-fullpage-head-title">자산 선택</span>
+      </header>
+      <div class="pk-filter">
+        <strong>분류</strong>
+        <div>
+          <button type="button" aria-label="분류 초기화" data-pk-reset><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M20 11a8 8 0 1 0-2 7"/></svg></button>
+          <button type="button" aria-label="분류 선택" data-pk-sub><span data-pk-sub-label></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+        </div>
       </div>
       <div class="mapp-fullpage-body">
-        <div class="field"><label>분류</label><button type="button" class="perm-target-btn" data-pk-sub><span data-pk-sub-label></span><span class="chev">›</span></button></div>
-        <input type="search" class="picker-search" placeholder="품목명·고유관리번호 검색" data-pk-q>
+        <label class="pk-query"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input type="search" placeholder="품목명/고유관리번호" aria-label="품목명/고유관리번호" data-pk-q autocomplete="off"></label>
         <div class="mapp-pick-list" data-pk-list></div>
       </div>
-      <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-pk-apply>적용</button></div>`;
-    const list = p.querySelector("[data-pk-list]");
-    function draw() {
-      const items = fixtureEmpty?[]:candidates(subs, query), full = sel.size >= limit;
-      p.querySelector("[data-pk-sub-label]").textContent = subs.length ? `${subs[0]}${subs.length > 1 ? ` +${subs.length - 1}` : ""}` : "전체";
-      list.innerHTML = items.length ? items.map(a => { const on = sel.has(a.id); return `<label class="mapp-pick-row"><input type="checkbox" data-pk-id="${a.id}"${on ? " checked" : ""}${!on && full ? " disabled" : ""}><span class="mapp-pick-name">${esc(a.product)}</span><span class="mapp-pick-no">${esc(a.assetNo || "")}</span></label>`; }).join("") : '<p class="muted mapp-pick-empty">배정할 수 있는 자산이 없습니다.</p>';
-      list.querySelectorAll("[data-pk-id]").forEach(c => c.onchange = () => {
-        c.checked ? sel.add(c.dataset.pkId) : sel.delete(c.dataset.pkId), draw();
-      });
+      <button type="button" class="pk-apply" data-pk-apply disabled>적용</button>`;
+    const list = p.querySelector("[data-pk-list]"), input = p.querySelector("[data-pk-q]");
+    const apply = p.querySelector("[data-pk-apply]"), chip = p.querySelector("[data-pk-sub-label]");
+    const scroll = p.querySelector(".mapp-fullpage-body");
+    let subs, fixtureEmpty, matches, offset;
+    function update() {
+      const full = selection.size >= limit;
+      for (const box of list.querySelectorAll("[data-pk-id]")) {
+        box.checked = selection.has(box.dataset.pkId);
+        box.disabled = full && !box.checked;
+      }
+      apply.disabled = selection.size > limit || (!selection.size && !initialIds.length);
     }
-    p.querySelector("[data-pk-sub]").onclick = () => openSubSelect(cats, subs, v => { subs = v, draw(); });
-    p.querySelector("[data-pk-q]").oninput = e => { query = e.target.value, draw(); };
+    function nextPage() {
+      const batch = matches.slice(offset, offset + pageSize);
+      offset += batch.length;
+      list.insertAdjacentHTML("beforeend", batch.map(a => `<label class="mapp-pick-row">
+        <input type="checkbox" data-pk-id="${esc(a.id)}">
+        <span class="pk-card">${window.AssetThumbnail.html(a)}
+          <span class="pk-info">${showStatus ? badge(a) : ""}
+            <span class="mapp-pick-name">${esc(a.product)}</span>
+            <span class="mapp-pick-no">${esc(a.assetNo)}</span>
+          </span>
+        </span></label>`).join(""));
+      update();
+    }
+    function draw() {
+      const query = input.value.trim().toLowerCase();
+      chip.textContent = subs.length ? subs[0] + (subs.length > 1 ? " +" + (subs.length - 1) : "") : "전체";
+      chip.parentElement.setAttribute("aria-label", "분류 선택, " + chip.textContent);
+      const pool = fixtureEmpty ? [] : candidates();
+      matches = pool.filter(a => (!subs.length || subs.includes(a.sub)) &&
+        (!query || [a.product, a.assetNo].some(value => String(value || "").toLowerCase().includes(query)))).sort(byName);
+      offset = 0;
+      scroll.scrollTop = 0;
+      list.replaceChildren();
+      if (!matches.length) {
+        list.innerHTML = `<div class="pk-empty" role="status"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M7 11h42v7H7zM7 25h30M7 25v7h24M7 39h22M7 39v7h24"/><circle cx="46" cy="39" r="10"/><path d="m42 35 8 8m0-8-8 8"/></svg>${pool.length ? "결과가 없습니다." : "배정할 수 있는 자산이 없습니다."}</div>`;
+      }
+      nextPage();
+    }
+    scroll.onscroll = () => {
+      if (offset < matches.length && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 32) nextPage();
+    };
+    list.onchange = e => {
+      const box = e.target.closest("[data-pk-id]");
+      if (!box) return;
+      const id = box.dataset.pkId;
+      if (box.checked && selection.size < limit) selection.set(id, matches.find(a => a.id === id).sub);
+      if (!box.checked) selection.delete(id);
+      update();
+    };
+    p.querySelector("[data-pk-sub]").onclick = () => openSubSelect(cats, subs, v => { subs = v; draw(); });
+    p.querySelector("[data-pk-reset]").onclick = () => { subs = []; draw(); };
+    input.oninput = draw;
     p.querySelector("[data-pk-back]").onclick = () => p.remove();
-    p.querySelector("[data-pk-apply]").onclick = () => { p.remove(), onApply([...sel], subs); };
-    window.MobileCases?.fixture(p,'자산 선택','App 공통05',[
-      ['none','선택 없음','4·5번',()=>{sel.clear();draw();}],
-      ['one','한 개 선택','4·5번',()=>{const a=candidates(subs,query)[0];sel.clear();if(a)sel.add(a.id);draw();}],
-      ['several','복수 선택','4번',()=>{sel.clear();candidates(subs,query).slice(0,Math.min(limit,3)).forEach(a=>sel.add(a.id));draw();}],
-      ['limit','선택 상한 도달','4번',()=>{sel.clear();candidates(subs,query).slice(0,limit).forEach(a=>sel.add(a.id));draw();},!Number.isFinite(limit)||candidates(subs,query).length<limit],
-      ['search-none','검색 결과 없음','3·4번',()=>{query='검색결과없는조건';p.querySelector('[data-pk-q]').value=query;draw();}],
-      ['empty','후보 없음','4번',()=>{fixtureEmpty=true;draw();}]
-    ],()=>{fixtureEmpty=false;query='';subs=[...initialSubs];sel.clear();initialIds.forEach(id=>sel.add(id));p.querySelector('[data-pk-q]').value='';draw();});
-    draw();
+    apply.onclick = () => {
+      if (apply.disabled) return;
+      p.remove();
+      onApply([...selection.keys()], selection);
+    };
+    function reset(example = "default") {
+      fixtureEmpty = example === "empty";
+      input.value = example === "search-none" ? "검색결과없는조건" : "";
+      subs = example === "default" ? [...initialSubs] : [];
+      selection.clear();
+      if (example === "default") initialIds.forEach(id => selection.set(id, initialCategories.get(id)));
+      draw();
+      const count = { one: 1, several: 3, limit }[example];
+      if (count) {
+        matches.slice(0, Math.min(count, limit)).forEach(a => selection.set(a.id, a.sub));
+        update();
+      }
+    }
+    reset();
+    const available = candidates().length;
+    window.MobileCases?.fixture(p, "자산 선택", "App 공통05", [
+      ["none", "선택 없음", "4·5번", () => reset("none")],
+      ["one", "한 개 선택", "4·5번", () => reset("one"), !available || !limit],
+      ["several", "복수 선택", "4·5번", () => reset("several"), Math.min(limit, available) < 2],
+      ["limit", "선택 상한 도달", "4번", () => reset("limit"), !Number.isFinite(limit) || available < limit],
+      ["search-none", "검색 결과 없음", "3·4번", () => reset("search-none"), !available],
+      ["empty", "후보 없음", "4번", () => reset("empty")]
+    ], () => reset());
   }
   const byName = (x, y) => String(x.product).localeCompare(String(y.product), "ko") || String(x.assetNo || "").localeCompare(String(y.assetNo || ""));
   function selectionLabel(assets) {
@@ -307,10 +378,7 @@
     const canAssignAndLink = asset => asset && asset.id !== a.id && !asset.assignments?.length &&
       ["stock", "lost", "repair"].includes(asset.status) && canState(asset, ctx.me) &&
       window.AssetAccess.canView(asset, ctx.me) && !L().linked(a.id, asset.id);
-    const newAssignmentCandidates = (subs, q) => {
-      q = (q || "").trim().toLowerCase();
-      return window.DATA.assets.filter(b => canAssignAndLink(b) && (!subs.length || subs.includes(b.sub)) && (!q || `${b.product} ${b.assetNo || ""}`.toLowerCase().includes(q))).sort(byName);
-    };
+    const newAssignmentCandidates = () => window.DATA.assets.filter(canAssignAndLink);
     const draw = () => {
       const canLink = !!L().targetKey(a) && canState(a, ctx.me);
       const byId = id => window.DATA.assets.find(asset => asset.id === id);
@@ -334,7 +402,7 @@
         draw();
       });
       const assetBtn = body.querySelector("[data-la-asset]");
-      assetBtn && (assetBtn.onclick = () => openAssetPick({ me: ctx.me, candidates: newAssignmentCandidates, initialIds: f.newIds, limit: Math.max(0, room() - same.size), onApply: ids => { f.newIds = ids, draw(); } }));
+      assetBtn && (assetBtn.onclick = () => openAssetPick({ me: ctx.me, candidates: newAssignmentCandidates, showStatus: true, initialIds: f.newIds, limit: Math.max(0, room() - same.size), onApply: ids => { f.newIds = ids, draw(); } }));
       const dateBtn = body.querySelector("[data-la-date]");
       dateBtn && (dateBtn.onclick = () => ctx.pickDate(f.dateIso, v => { f.dateIso = v, draw(); }));
       [["[data-la-assigned-clear]", () => same.clear()], ["[data-la-asset-clear]", () => { f.newIds = []; }]].forEach(([q, fn]) => {

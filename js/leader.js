@@ -1566,16 +1566,12 @@
       }
     };
   }
-  function assignCandidates(sub, query) {
-    const q = (query || "").trim().toLowerCase();
-    return assets.filter(a => !a.deleted_at && a.status !== "disposed" && !(a.assignments || []).length && window.AssetAccess.canState(a, ME) && (!sub || a.sub === sub) && (!q || `${a.product} ${a.assetNo || ""}`.toLowerCase().includes(q))).sort((x, y) => String(x.product).localeCompare(String(y.product), "ko") || String(x.assetNo || "").localeCompare(String(y.assetNo || "")));
-  }
-  function openAssetPickPage(initialIds, initialSubs, onApply) {
-    window.MappLinks.openAssetPick({ me: ME, candidates: (subs, q) => assignCandidates("", q).filter(a => !subs.length || subs.includes(a.sub)), initialIds, initialSubs, onApply });
+  function canAssignDirectly(asset) {
+    return asset?.status === "stock" && !asset.assignments?.length && window.AssetAccess.canState(asset, ME);
   }
   // fixed: 구성원·근무지 상세에서 연 경우 대상을 고정한다(App(L)_dc_04 Case 2).
   function openMultiAssignPage(presetSub, onDone, fixed) {
-    const f = { ids: [], subs: presetSub ? [presetSub] : [], picked: fixed ? fixed.type : null, draft: { employee: fixed && fixed.type === "employee" ? fixed.value : null, worksite: fixed && fixed.type === "worksite" ? fixed.value : null }, dateIso: "" },
+    const f = { ids: [], categories: new Map(), picked: fixed ? fixed.type : null, draft: { employee: fixed && fixed.type === "employee" ? fixed.value : null, worksite: fixed && fixed.type === "worksite" ? fixed.value : null }, dateIso: "" },
       back = mappOverlay("mapp-fullpage-back", 95);
     back.innerHTML = `
       <div class="mapp-fullpage-head">
@@ -1589,7 +1585,7 @@
       chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected" ${openKey}><span class="perm-chip">${val}</span><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
     function drawBody() {
       const picked = f.ids.map(id => assets.find(a => a.id === id)).filter(Boolean),
-        assetLabel = picked.length ? `${picked[0].product}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
+        assetLabel = picked.length ? `${esc(picked[0].product)}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
       body.innerHTML = `
         <div class="field"><label>자산</label>${chip(assetLabel, "data-ma-asset", "data-ma-asset-clear")}</div>
         ${fixed ? `<div class="field"><label>배정 대상</label><div class="acard" style="display:flex;align-items:center;gap:8px">${fixed.type === "employee" ? `${window.pickerAvatarHtml(esc(fixed.value), avatarColor(fixed.value))}<span><strong>${esc(fixed.value)}</strong><small style="display:block;color:#8a8f98">${esc(MEMBER_TEAM[fixed.value] || "")}</small></span>` : `${IC_WS}<span><strong>${esc(fixed.value)}</strong><small style="display:block;color:#8a8f98">${esc(WS_CODE[fixed.value] || "")}</small></span>`}</div></div>` : `<div class="field">
@@ -1600,12 +1596,20 @@
           ${f.picked === "worksite" ? `<div class="perm-target-wrap">${chip(f.draft.worksite, "data-ma-target", "data-ma-target-clear")}</div>` : ""}
         </div>`}
         <div class="field"><label>배정일</label><div class="mapp-date-wrap">${chip(f.dateIso ? window.fmtDate(f.dateIso) : "", "data-ma-date", "data-ma-date-clear")}</div></div>`;
-      body.querySelector("[data-ma-asset]").onclick = () => openAssetPickPage(f.ids, f.subs, (ids, subs) => { f.ids = ids, f.subs = subs, drawBody(); });
+      body.querySelector("[data-ma-asset]").onclick = () => window.MappLinks.openAssetPick({
+        me: ME, candidates: () => assets.filter(canAssignDirectly),
+        initialIds: f.ids, initialCategories: f.categories, initialSubs: presetSub ? [presetSub] : [],
+        onApply(ids, categories) {
+          f.ids = ids;
+          f.categories = categories;
+          drawBody();
+        }
+      });
       body.querySelectorAll('input[name="ma-kind"]').forEach(r => r.onchange = () => { f.picked = r.value, drawBody(); });
       const t = body.querySelector("[data-ma-target]");
       t && (t.onclick = () => f.picked === "employee" ? openMemberPickerPage(v => { f.draft.employee = v.name; f.employeeId = v.userId; drawBody(); }) : openWorksitePickerPage(v => { f.draft.worksite = v.name; f.worksiteId = v.id; drawBody(); }));
       body.querySelector("[data-ma-date]").onclick = () => openDateSheet(f.dateIso, todayStr(), v => { f.dateIso = v, drawBody(); });
-      [["[data-ma-asset-clear]", () => { f.ids = []; }], ["[data-ma-target-clear]", () => { f.draft[f.picked] = null; if (f.picked === "employee") f.employeeId = null; else f.worksiteId = null; }], ["[data-ma-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
+      [["[data-ma-asset-clear]", () => { f.ids = []; f.categories.clear(); }], ["[data-ma-target-clear]", () => { f.draft[f.picked] = null; if (f.picked === "employee") f.employeeId = null; else f.worksiteId = null; }], ["[data-ma-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
         const x = body.querySelector(q);
         x && (x.onclick = e => { e.stopPropagation(), fn(), drawBody(); });
       });
@@ -1624,7 +1628,7 @@
         const worksiteId = f.picked === "worksite" ? window.TargetPicker.worksiteIdFor(f.draft.worksite, f.worksiteId) : null;
         if ((f.picked === "worksite" && !MappWorksitePicker.valid({worksite:f.draft.worksite,worksiteId})) ||
             (!fixed && f.picked === "employee" && !MappMemberPicker.valid({employee:f.draft.employee, employeeId})) ||
-            targets.some(a => !a || (a.assignments || []).length || !window.AssetAccess.canState(a, ME))) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
+            targets.some(a => !canAssignDirectly(a) || f.categories.get(a.id) !== a.sub)) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
         const who = f.draft[f.picked];
         targets.forEach(a => {
           const record = f.picked === "employee" ? { employee: who, employeeId, worksite: null, since: f.dateIso } : { employee: null, worksite: who, worksiteId, since: f.dateIso };

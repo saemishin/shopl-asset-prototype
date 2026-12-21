@@ -3051,9 +3051,37 @@ body.history-capture #prototype-qa { display: none; }
 .mapp-plus-list button:active { background: #f4f5f6; }
 .mapp-pick-sub { width: 100%; height: 40px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: #fff; }
 .mapp-pick-count { font-size: 13px; color: #6b7178; margin: 10px 0 4px; }
-.mapp-pick-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid #f0f1f2; font-size: 14px; }
-.mapp-pick-name { flex: 1; }
-.mapp-pick-no { color: #8a9097; font-size: 12px; }
+/* 앱 공통05 자산 선택 */
+.asset-picker .mapp-fullpage-head { height: 48px; padding: 0 20px; border: 0; }
+.asset-picker .mapp-fullpage-head-title { font-size: 17px; font-weight: 500; }
+.asset-picker .mapp-fullpage-body { padding: 20px 20px 96px; background: #f6f6f6; overscroll-behavior: contain; }
+.pk-filter { padding: 10px 20px 16px; border-bottom: 1px solid #eaeaea; font-size: 14px; color: #333; }
+.pk-filter > div, .pk-filter button, .pk-query, .mapp-pick-row, .pk-card { display: flex; align-items: center; gap: 8px; }
+.pk-filter > div { margin-top: 12px; }
+.pk-filter button { justify-content: center; height: 32px; padding: 0 12px; gap: 4px; max-width: calc(100% - 40px); border-radius: 20px; background: #555; color: white; font-size: 13px; }
+.pk-filter [data-pk-sub-label] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pk-filter [data-pk-reset] { width: 32px; padding: 0; border: 1px solid #ddd; color: #333; background: white; }
+.pk-filter svg, .pk-query svg, .pk-empty svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pk-query { height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #eaeaea; background: white; color: #bbb; margin-bottom: 16px; gap: 4px; }
+.pk-query:focus-within { border-color: #3299fe; }
+.pk-query input { flex: 1; min-width: 0; outline: none; font-size: 14px; background: transparent; height: 100%; border: 0; padding: 0; color: #333; }
+.pk-query input::placeholder { color: #9a9a9a; }
+.asset-picker .mapp-pick-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mapp-pick-row { cursor: pointer; font-size: 14px; }
+.mapp-pick-row input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0 2px; border: 0; border-radius: 4px; display: grid; place-items: center; background: #ddd; cursor: inherit; }
+.mapp-pick-row input::before { content: ""; width: 9px; height: 5px; border: solid white; border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
+.mapp-pick-row input:checked { background: #3299fe; }
+.mapp-pick-row input:disabled { background: #eaeaea; }
+@media (forced-colors: active) { .mapp-pick-row input { appearance: auto; } .mapp-pick-row input::before { display: none; } }
+.mapp-pick-row:has(input:disabled) { cursor: default; }
+.pk-card { flex: 1; min-width: 0; gap: 12px; background: white; border-radius: 16px; padding: 10px 12px; }
+.pk-info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.mapp-pick-name, .mapp-pick-no { max-width: 100%; overflow-wrap: anywhere; color: #333; line-height: 20px; }
+.mapp-pick-no { color: #777; font-size: 13px; line-height: 18px; }
+.pk-empty { display: flex; flex-direction: column; align-items: center; margin-top: 60px; gap: 18px; color: #777; font-size: 14px; }
+.pk-empty svg { width: 60px; height: 60px; color: #ccc; }
+.asset-picker .pk-apply { position: absolute; right: 16px; bottom: 12px; min-width: 80px; height: 50px; font-size: 15px; color: white; background: #3299fe; border-radius: 25px; font-weight: 600; }
+.asset-picker .pk-apply:disabled { background: #ddecfa; opacity: 1; cursor: default; }
 .mapp-pick-empty { padding: 24px 0; text-align: center; }
 .mapp-add-category-group button.on { color: var(--primary, #3a6cf4); font-weight: 600; }
 .mapp-add-category-group[hidden] { display: none; }
