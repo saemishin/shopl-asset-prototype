@@ -344,8 +344,8 @@
       subs: map[group]
     }));
   }
-  function countForSub(sub) {
-    return assets.filter(a => a.sub === sub && hasViewPermission(a)).length;
+  function countForSub(group, sub) {
+    return assets.filter(a => a.group === group && a.sub === sub && hasViewPermission(a)).length;
   }
   const cardThumb = asset => AssetThumbnail.html(asset);
   function assetCardHtml(x) {
@@ -366,8 +366,7 @@
   function canAssignAny() {
     return hasAssetManagePermission() || window.DATA.categories.some(c => window.AssetAccess.scope(c, "view", ME) && window.AssetAccess.scope(c, "assign", ME));
   }
-  function addFabHtml(sub) {
-    const subCat = sub ? window.DATA.categories.find(c => c.sub === sub) : null;
+  function addFabHtml(subCat) {
     return plusItems(subCat).length ? '<button type="button" class="mapp-asset-add-fab" data-asset-plus-open aria-label="자산 추가·배정">+</button>' : "";
   }
   function plusItems(subCat) {
@@ -1066,9 +1065,9 @@
             <span>${g.group}</span>${CHEV_DOWN}
           </button>
           <div class="mapp-ws-cat-tree" data-tree-collapsible ${state.collapsedGroups.has(g.group) ? "hidden" : ""}>${g.subs.length ? g.subs.map(sub => `
-            <button type="button" class="mapp-ws-cat-row" data-sub-open data-sub="${sub}">
-              <span>${sub}</span>
-              <span class="mapp-ws-cat-count">${countForSub(sub)}<span class="mapp-menu-chev">›</span></span>
+            <button type="button" class="mapp-ws-cat-row" data-sub-open data-group="${esc(g.group)}" data-sub="${esc(sub)}">
+              <span>${esc(sub)}</span>
+              <span class="mapp-ws-cat-count">${countForSub(g.group, sub)}<span class="mapp-menu-chev">›</span></span>
             </button>`).join("") : '<p class="mapp-ws-empty">소분류 없음</p>'}</div>`).join("") : `<p class="mapp-ws-empty">${hasCategories ? "조회 가능한 자산이 없습니다." : "등록된 분류가 없습니다."}</p>`}
       </div>
       ${addFabHtml()}`;
@@ -1078,27 +1077,26 @@
     return statusFilter === "all" ? !0 : a.status === statusFilter;
   }
   // App(L)_dc_03 9·10번: 소분류 선택 버튼과 같은 대분류 소분류 선택 시트. 후보는 허브 분류 트리의 현재 대분류와 같다.
-  function subSwitchCandidates(sub) {
-    const cat = window.DATA.categories.find(c => c.sub === sub);
-    return cat ? (categoryTree().find(g => g.group === cat.group)?.subs || []) : [];
+  function subSwitchCandidates(group) {
+    return categoryTree().find(g => g.group === group)?.subs || [];
   }
-  function subSwitchButtonHtml(sub) {
-    return subSwitchCandidates(sub).length > 1 ? `<button type="button" class="mapp-sub-switch" data-sub-switch-open aria-haspopup="dialog"><span>${esc(sub)}</span>${CHEV_DOWN}</button>` : `<div class="mapp-sub-switch is-static"><span>${esc(sub)}</span></div>`;
+  function subSwitchButtonHtml(group, sub) {
+    return subSwitchCandidates(group).length > 1 ? `<button type="button" class="mapp-sub-switch" data-sub-switch-open aria-haspopup="dialog"><span>${esc(sub)}</span>${CHEV_DOWN}</button>` : `<div class="mapp-sub-switch is-static"><span>${esc(sub)}</span></div>`;
   }
-  function openSubSwitchSheet(current, onPick) {
+  function openSubSwitchSheet(group, current, onPick) {
     const back = mappOverlay("mapp-sheet-back", 120);
     back.innerHTML = `<div class="mapp-sheet mapp-sub-switch-sheet" role="dialog" aria-modal="true" aria-label="소분류 선택">
-      <div class="mapp-sub-switch-list">${subSwitchCandidates(current).map(sub => `<button type="button" class="${sub === current ? "on" : ""}" data-sub-switch-pick="${esc(sub)}" aria-pressed="${sub === current}">${esc(sub)}</button>`).join("")}</div></div>`;
+      <div class="mapp-sub-switch-list">${subSwitchCandidates(group).map(sub => `<button type="button" class="${sub === current ? "on" : ""}" data-sub-switch-pick="${esc(sub)}" aria-pressed="${sub === current}">${esc(sub)}</button>`).join("")}</div></div>`;
     const close = () => back.remove();
     back.onclick = e => { e.target === back && close(); };
     back.querySelectorAll("[data-sub-switch-pick]").forEach(b => b.onclick = () => { close(); onPick(b.dataset.subSwitchPick); });
     return back;
   }
-  function subDetailScreenHtml(sub, statusFilter, popupFilters) {
-    const cat = window.DATA.categories.find(c => c.sub === sub) || {},
+  function subDetailScreenHtml(group, sub, statusFilter, popupFilters) {
+    const cat = window.DATA.categories.find(c => c.group === group && c.sub === sub) || {},
       type = cat.type || "individual",
       searchPlaceholder = "품목명/고유관리번호",
-      subItems = collectLeaderItems().filter(x => x.asset.sub === sub),
+      subItems = collectLeaderItems().filter(x => x.asset.group === group && x.asset.sub === sub),
       filterGroups = MappAssetFilter.config(cat, "leader"),
       popupActive = MappAssetFilter.count(popupFilters) > 0,
       items = sortItems(subItems.filter(x => popupActive ? MappAssetFilter.matches(x.asset, popupFilters) : matchesStatus(x.asset, type, statusFilter))),
@@ -1111,12 +1109,12 @@
       </div>
       <div class="mapp-body">
         ${MappAssetFilter.appliedHtml(popupFilters, filterGroups)}
-        ${subSwitchButtonHtml(sub)}
+        ${subSwitchButtonHtml(cat.group, sub)}
         ${subItems.length ? `<div class="mapp-search"><input type="text" data-mapp-search placeholder="${searchPlaceholder}"></div>` : ""}
         <div class="mapp-count"${items.length ? "" : " hidden"}>전체 <b data-leader-result-count>${items.length}</b></div>
         ${items.length ? `<div class="mapp-card-list">${items.map(x => assetCardHtml(x)).join("")}</div><p class="mapp-ws-empty" data-mapp-empty hidden>결과가 없습니다.</p>` : `<p class="mapp-ws-empty" data-mapp-empty>${emptyMsg}</p>`}
       </div>
-      ${addFabHtml(sub)}`;
+      ${addFabHtml(cat)}`;
   }
   function canManage(a) { return window.AssetAccess.canState(a,ME); }
   function canEditInfo(a) { return window.AssetAccess.canInfo(a,ME); }
@@ -1628,7 +1626,7 @@
         const worksiteId = f.picked === "worksite" ? window.TargetPicker.worksiteIdFor(f.draft.worksite, f.worksiteId) : null;
         if ((f.picked === "worksite" && !MappWorksitePicker.valid({worksite:f.draft.worksite,worksiteId})) ||
             (!fixed && f.picked === "employee" && !MappMemberPicker.valid({employee:f.draft.employee, employeeId})) ||
-            targets.some(a => !canAssignDirectly(a) || f.categories.get(a.id) !== a.sub)) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
+            targets.some(a => !canAssignDirectly(a) || f.categories.get(a.id) !== window.MappLinks.categoryKey(a))) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
         const who = f.draft[f.picked];
         targets.forEach(a => {
           const record = f.picked === "employee" ? { employee: who, employeeId, worksite: null, since: f.dateIso } : { employee: null, worksite: who, worksiteId, since: f.dateIso };
@@ -1832,7 +1830,7 @@
         },
         menuScroll: 0,
         hubScroll: 0,
-        sub: null,
+        subGroup: null, sub: null,
         statusFilter: "all",
         popupFilters: MappAssetFilter.empty(),
         subSearch: "",
@@ -1865,7 +1863,7 @@
         AssetShare.showAccessError(true);
         return;
       }
-      state.screen = target==='sub-detail' && !window.DATA.categories.some(c=>c.sub===state.sub && catViewPermission(c)) ? 'assets' : target;
+      state.screen = target==='sub-detail' && !window.DATA.categories.some(c=>c.group===state.subGroup && c.sub===state.sub && catViewPermission(c)) ? 'assets' : target;
       draw();
       toast(problem==='manage-lost'?MappAssetForm.denied:MappAssetForm.settings);
     }
@@ -1879,7 +1877,7 @@
       if (state.screen === "asset-plan-guide" && planAllows("Pro")) state.screen = "asset-feature";
       ["plan-features", "asset-feature", "asset-plan-guide"].includes(state.screen) && !canConfigureFeatures() && (state.screen = "menu");
       const showTabBar = state.screen === "menu",
-        screenHtml = state.screen === "menu" ? menuScreenHtml(state.menuExpanded) : state.screen === "member-profile" ? directoryProfileScreenHtml("member", state) : state.screen === "worksite-profile" ? directoryProfileScreenHtml("worksite", state) : state.screen === "directory-member-assets" ? directoryMemberAssetsScreenHtml(state) : state.screen === "directory-worksite-assets" ? directoryWorksiteAssetsScreenHtml(state) : state.screen === "plan-features" ? planFeaturesScreenHtml() : state.screen === "asset-plan-guide" ? assetPlanGuideHtml() : state.screen === "asset-feature" ? assetFeatureScreenHtml() : state.screen === "sub-detail" ? subDetailScreenHtml(state.sub, state.statusFilter, state.popupFilters) : state.screen === "asset-detail" ? leaderAssetDetailHtml(assets.find(a => a.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-history" ? historyScreenHtml(assets.find(a => a.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-add" ? assetAddScreenHtml(state.addDraft) : state.screen === "asset-add-category" ? assetAddCategoryScreenHtml(state.addDraft) : state.screen === "asset-add-tags" ? assetAddTagManageScreenHtml(state.tagManageDraft) : assetsScreenHtml(state);
+        screenHtml = state.screen === "menu" ? menuScreenHtml(state.menuExpanded) : state.screen === "member-profile" ? directoryProfileScreenHtml("member", state) : state.screen === "worksite-profile" ? directoryProfileScreenHtml("worksite", state) : state.screen === "directory-member-assets" ? directoryMemberAssetsScreenHtml(state) : state.screen === "directory-worksite-assets" ? directoryWorksiteAssetsScreenHtml(state) : state.screen === "plan-features" ? planFeaturesScreenHtml() : state.screen === "asset-plan-guide" ? assetPlanGuideHtml() : state.screen === "asset-feature" ? assetFeatureScreenHtml() : state.screen === "sub-detail" ? subDetailScreenHtml(state.subGroup, state.sub, state.statusFilter, state.popupFilters) : state.screen === "asset-detail" ? leaderAssetDetailHtml(assets.find(a => a.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-history" ? historyScreenHtml(assets.find(a => a.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-add" ? assetAddScreenHtml(state.addDraft) : state.screen === "asset-add-category" ? assetAddCategoryScreenHtml(state.addDraft) : state.screen === "asset-add-tags" ? assetAddTagManageScreenHtml(state.tagManageDraft) : assetsScreenHtml(state);
       root.innerHTML = `
         <div class="mapp-stage">
           <div class="mapp-phone">
@@ -1927,7 +1925,7 @@
         } else if (state.screen === "asset-history") state.screen = "asset-detail";else if (state.screen === "asset-detail") {
           state.screen = state.directoryDetailFrom || "sub-detail", delete state.directoryDetailFrom, state.detailTarget = null, draw(), root.querySelector(".mapp-screen").scrollTop = state.listScroll;
           return;
-        } else state.screen === "sub-detail" ? (state.screen = "assets", state.sub = null, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "") : state.screen = "menu";
+        } else state.screen === "sub-detail" ? (state.screen = "assets", state.subGroup = null, state.sub = null, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "") : state.screen = "menu";
         draw();
         if (state.screen === "assets") root.querySelector(".mapp-screen").scrollTop = state.hubScroll;
       });
@@ -1939,19 +1937,19 @@
       }), root.querySelectorAll("[data-mapp-tab]").forEach(b => b.onclick = () => {
         b.dataset.mappTab === "menu" && (state.screen = "menu", draw());
       }), root.querySelectorAll("[data-sub-switch-open]").forEach(b => b.onclick = () => {
-        openSubSwitchSheet(state.sub, sub => {
+        openSubSwitchSheet(state.subGroup, state.sub, sub => {
           if (sub === state.sub) return;
           state.sub = sub, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", state.listScroll = 0, draw(), root.querySelector(".mapp-screen").scrollTop = 0;
         });
       }), root.querySelectorAll("[data-sub-open]").forEach(b => b.onclick = () => {
         state.hubScroll = root.querySelector(".mapp-screen").scrollTop;
-        state.screen = "sub-detail", state.sub = b.dataset.sub, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", draw();
+        state.screen = "sub-detail", state.subGroup = b.dataset.group, state.sub = b.dataset.sub, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", draw();
       }), root.querySelectorAll("[data-asset-plus-open]").forEach(b => b.onclick = () => {
-        const currentCategory = state.screen === "sub-detail" && window.DATA.categories.find(c => c.sub === state.sub) || null;
+        const currentCategory = state.screen === "sub-detail" && window.DATA.categories.find(c => c.group === state.subGroup && c.sub === state.sub) || null;
         openPlusSheet(() => {
           if (!hasAssetManagePermission()) return;
           state.addOrigin = state.screen, state.addDraft = emptyAddDraft(currentCategory), state.addDraft._presetCategory = state.addDraft.category, state.screen = "asset-add", draw();
-        }, () => openMultiAssignPage(currentCategory ? currentCategory.sub : "", () => draw()), currentCategory);
+        }, () => openMultiAssignPage(currentCategory, () => draw()), currentCategory);
       }), root.querySelectorAll("[data-tree-collapse]").forEach(b => b.onclick = () => {
         const body = b.nextElementSibling,
           expanded = b.getAttribute("aria-expanded") === "true";
@@ -1963,7 +1961,7 @@
       MappAssetFilter.wireApplied(root, state.popupFilters, applyPopup);
       const filterBtn = root.querySelector("[data-mapp-filter-open]");
       filterBtn && (filterBtn.onclick = () => MappAssetFilter.open({
-        category: window.DATA.categories.find(c => c.sub === state.sub) || {},
+        category: window.DATA.categories.find(c => c.group === state.subGroup && c.sub === state.sub) || {},
         mode: "leader",
         filters: state.popupFilters,
         onApply: applyPopup
@@ -2275,7 +2273,7 @@
           if (draft.editingId) {
             const asset2 = assets.find(a => a.id === draft.editingId),
               moved = asset2.group + "|" + asset2.sub !== draft.category;
-            applyAssetEdit(asset2, draft), window.AssetProducts.reconcile(), state.sub = asset2.sub, moved && state.detailTarget && (state.directoryCategory = {
+            applyAssetEdit(asset2, draft), window.AssetProducts.reconcile(), state.subGroup = asset2.group, state.sub = asset2.sub, moved && state.detailTarget && (state.directoryCategory = {
               group: asset2.group,
               sub: asset2.sub
             }, state.directorySearch = ""), moved && (state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", state.listScroll = 0), state.addDraft = null, state.addOrigin = null, state.screen = "asset-detail", draw(), toast("저장되었습니다.");
@@ -2308,7 +2306,7 @@
             else toast(MappAssetForm.retry);
             return;
           }
-          state.screen = "sub-detail", state.sub = cat.sub, state.addDraft = null, state.addOrigin = null, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", draw();
+          state.screen = "sub-detail", state.subGroup = cat.group, state.sub = cat.sub, state.addDraft = null, state.addOrigin = null, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", draw();
           const addedCard = root.querySelector(`[data-asset-id="${asset.id}"]`);
           addedCard && (addedCard.scrollIntoView({
             block: "nearest"

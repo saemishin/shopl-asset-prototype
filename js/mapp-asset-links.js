@@ -140,46 +140,117 @@
     if (r.employeeId) return window.TargetPicker.available(r.employee, r.employeeId);
     return !["retired", "resigned", "inactive"].includes(window.DATA.targetStatuses?.[type]?.[name]);
   };
-  // 앱 공통06 분류 선택 팝업(조회용 소분류 복수 선택)
+  const emptyListIcon = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M7 11h42v7H7zM7 25h30M7 25v7h24M7 39h22M7 39v7h24"/><circle cx="46" cy="39" r="10"/><path d="m42 35 8 8m0-8-8 8"/></svg>';
+  // 앱 공통06. 같은 소분류명이 다른 대분류에도 있을 수 있다.
+  const categoryKey = c => JSON.stringify([c.group, c.sub]);
   function openSubSelect(cats, current, onApply) {
-    const groups = [], sel = new Set(current || []);
-    cats.forEach(c => { let g = groups.find(x => x.name === c.group); g || groups.push(g = { name: c.group, items: [] }), g.items.push(c); });
-    let q = "";
-    const originalCats=cats.slice(), originalGroups=groups.map(g=>({...g,items:g.items.slice()}));
-    const p = overlay("mapp-fullpage-back", 160);
-    p.innerHTML = `<div class="mapp-add-category-popup">
-      <div class="mapp-topbar mapp-add-category-head"><span class="mapp-topbar-title">분류</span><button type="button" class="mapp-add-category-close" data-sp-close aria-label="닫기">×</button></div>
-      <div class="mapp-add-category-body" data-sp-body></div>
-      <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-sp-apply${cats.length ? "" : " disabled"}>적용</button></div></div>`;
-    const body = p.querySelector("[data-sp-body]");
-    const visible = () => groups.map(g => ({ g, items: !q || g.name.toLowerCase().includes(q) ? g.items : g.items.filter(c => c.sub.toLowerCase().includes(q)) })).filter(x => x.items.length);
-    const state = items => { const n = items.filter(c => sel.has(c.sub)).length; return n === 0 ? "" : n === items.length ? "on" : "mixed"; };
-    const box = (st, attr) => `<input type="checkbox" ${attr}${st === "on" ? " checked" : ""} data-mixed="${st === "mixed" ? 1 : 0}">`;
-    function draw() {
-      p.querySelector("[data-sp-apply]").disabled=!cats.length;
-      if (!cats.length) { body.innerHTML = '<p class="muted mapp-pick-empty">선택할 수 있는 분류가 없습니다.</p>'; return; }
-      const v = visible(), all = v.flatMap(x => x.items);
-      body.innerHTML = `<div class="mapp-directory-search"><input type="search" data-sp-q placeholder="검색" aria-label="분류 검색" autocomplete="off" value="${esc(q)}"></div>
-        ${all.length ? `<div class="mapp-cat-tools"><label class="mapp-cat-row">${box(state(all), "data-sp-all")}<span>전체</span></label><button type="button" class="mapp-cat-reset" data-sp-reset>초기화</button></div>
-        ${v.map(({ g, items }, gi) => `<section class="mapp-cat-group"><label class="mapp-cat-row mapp-cat-head">${box(state(items), `data-sp-group="${gi}"`)}<span>${esc(g.name)}</span></label>${items.map(c => `<label class="mapp-cat-row mapp-cat-sub">${box(sel.has(c.sub) ? "on" : "", `data-sp-sub="${esc(c.sub)}"`)}<span>${esc(c.sub)}</span></label>`).join("")}</section>`).join("")}` : '<p class="muted mapp-pick-empty">결과가 없습니다.</p>'}`;
-      body.querySelectorAll('[data-mixed="1"]').forEach(x => x.indeterminate = true);
-      const input = body.querySelector("[data-sp-q]");
-      input.oninput = e => { q = e.target.value.trim().toLowerCase(), draw(); const n = body.querySelector("[data-sp-q]"); n.focus(), n.setSelectionRange(n.value.length, n.value.length); };
-      const toggle = (items, on) => items.forEach(c => on ? sel.add(c.sub) : sel.delete(c.sub));
-      body.querySelector("[data-sp-all]")?.addEventListener("change", e => { toggle(all, e.target.checked), draw(); });
-      body.querySelectorAll("[data-sp-group]").forEach(x => x.onchange = () => { toggle(v[+x.dataset.spGroup].items, x.checked), draw(); });
-      body.querySelectorAll("[data-sp-sub]").forEach(x => x.onchange = () => { x.checked ? sel.add(x.dataset.spSub) : sel.delete(x.dataset.spSub), draw(); });
-      body.querySelector("[data-sp-reset]")?.addEventListener("click", () => { sel.clear(), draw(); });
+    const groups = new Map();
+    for (const c of cats) {
+      if (!groups.has(c.group)) groups.set(c.group, []);
+      groups.get(c.group).push(c);
     }
+    const selected = new Set(current.map(categoryKey));
+    const p = overlay("mapp-fullpage-back sub-picker", 160);
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "분류");
+    p.innerHTML = `
+      <div class="mapp-fullpage-head"><span class="mapp-fullpage-head-title">분류</span><button type="button" class="mapp-add-category-close" data-sp-close aria-label="닫기">×</button></div>
+      <div data-sp-tools>
+        <label class="pk-query"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input type="search" data-sp-q placeholder="검색" aria-label="분류 검색" autocomplete="off"></label>
+        <label class="mapp-pick-row sp-all"><input type="checkbox" data-sp-all>전체 선택</label>
+      </div>
+      <div data-sp-body>
+        ${[...groups].map(([name, items], i) => `<section>
+          <div class="sp-head">
+            <label class="mapp-pick-row"><input type="checkbox" data-sp-group="${i}"><span>${esc(name)}</span></label>
+            <button type="button" data-sp-fold aria-expanded="true" aria-label="${esc(name)} 접기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg></button>
+          </div>
+          <div class="sp-children">${items.map(c => `<label class="mapp-pick-row"><input type="checkbox" data-sp-sub="${esc(c.sub)}"><span>${esc(c.sub)}</span></label>`).join("")}</div>
+        </section>`).join("")}
+        <div class="pk-empty" role="status">${emptyListIcon}<span></span></div>
+      </div>
+      <button type="button" class="pk-apply" data-sp-apply>적용</button>`;
+    const input = p.querySelector("[data-sp-q]"), all = p.querySelector("[data-sp-all]");
+    const body = p.querySelector("[data-sp-body]"), apply = p.querySelector("[data-sp-apply]");
+    const empty = body.querySelector(".pk-empty"), sections = body.querySelectorAll("section");
+    const collapsed = new Set(), searchCollapsed = new Set();
+    let noCategories = !cats.length;
+    const rows = [...groups].map(([name, items], i) => {
+      const section = sections[i];
+      const check = section.querySelector("[data-sp-group]"), fold = section.querySelector("[data-sp-fold]");
+      const children = section.querySelector(".sp-children");
+      const options = [...children.querySelectorAll("input")].map((box, j) => {
+        const key = categoryKey(items[j]);
+        const option = { key, box, text: items[j].sub.toLowerCase() };
+        box.onchange = () => toggle([option], box.checked);
+        return option;
+      });
+      return { name, section, check, fold, children, options };
+    });
+    function toggle(options, on) {
+      for (const { key } of options) on ? selected.add(key) : selected.delete(key);
+      draw();
+    }
+    function draw() {
+      const query = input.value.trim().toLowerCase();
+      const folded = query ? searchCollapsed : collapsed;
+      const results = [];
+      p.querySelector("[data-sp-tools]").hidden = noCategories;
+      apply.disabled = noCategories;
+      for (const { name, section, check, fold, children, options } of rows) {
+        const whole = name.toLowerCase().includes(query);
+        const matches = noCategories ? [] : options.filter(o => whole || o.text.includes(query));
+        section.hidden = !matches.length;
+        if (section.hidden) continue;
+        results.push(...matches);
+        for (const o of options) {
+          o.box.parentElement.hidden = !whole && !o.text.includes(query);
+          o.box.checked = selected.has(o.key);
+        }
+        check.checked = matches.every(o => o.box.checked);
+        check.onchange = () => toggle(matches, check.checked);
+        children.hidden = folded.has(name);
+        fold.setAttribute("aria-expanded", String(!children.hidden));
+        fold.setAttribute("aria-label", name + (children.hidden ? " 펼치기" : " 접기"));
+        fold.onclick = () => { children.hidden ? folded.delete(name) : folded.add(name); draw(); };
+      }
+      all.disabled = !results.length;
+      all.checked = !all.disabled && results.every(o => o.box.checked);
+      all.onchange = () => toggle(results, all.checked);
+      empty.hidden = !!results.length;
+      if (!empty.hidden) empty.querySelector("span").textContent = noCategories ? "선택할 수 있는 분류가 없습니다." : "결과가 없습니다.";
+    }
+    input.oninput = () => { searchCollapsed.clear(); body.scrollTop = 0; draw(); };
     p.querySelector("[data-sp-close]").onclick = () => p.remove();
-    p.querySelector("[data-sp-apply]").onclick = () => { const subs = sel.size === cats.length ? [] : cats.filter(c => sel.has(c.sub)).map(c => c.sub); p.remove(), onApply(subs); };
-    window.MobileCases?.fixture(p,'분류 선택','App 공통06',[
-      ['none','선택 없음','1~5번',()=>{sel.clear();q='';draw();}],
-      ['partial','부분 선택 · 중간 체크','2·4번',()=>{sel.clear();const g=groups.find(g=>g.items.length>1);if(g)sel.add(g.items[0].sub);q='';draw();}],
-      ['all','전체 선택','2·4번',()=>{cats.forEach(c=>sel.add(c.sub));q='';draw();}],
-      ['search-none','검색 결과 없음','1번',()=>{q='검색결과없는조건';draw();}],
-      ['candidates-none','선택 가능한 분류 없음','4·5번',()=>{cats=[];groups.splice(0);sel.clear();draw();}]
-    ],()=>{cats=originalCats.slice();groups.splice(0,groups.length,...originalGroups);sel.clear();current.forEach(s=>sel.add(s));q='';draw();});
+    apply.onclick = () => {
+      if (apply.disabled) return;
+      const result = cats.filter(c => selected.has(categoryKey(c)));
+      p.remove();
+      onApply(result.length === cats.length ? [] : result);
+    };
+    function reset(example = "default") {
+      noCategories = !cats.length || example === "candidates-none";
+      selected.clear();
+      collapsed.clear();
+      searchCollapsed.clear();
+      input.value = example === "search-none" ? "검색결과없는조건" : "";
+      body.scrollTop = 0;
+      const group = rows.find(r => r.options.length > 1);
+      if (example === "partial" && group) selected.add(group.options[0].key);
+      if (example === "folded" && rows.length) collapsed.add(rows[0].name);
+      if (example === "all") cats.forEach(c => selected.add(categoryKey(c)));
+      if (example === "default") current.forEach(c => selected.add(categoryKey(c)));
+      draw();
+    }
+    window.MobileCases?.fixture(p, "분류 선택", "App 공통06", [
+      ["none", "선택 없음", "2·4·5번", () => reset("none"), !cats.length],
+      ["partial", "소분류 일부 선택", "2·4번", () => reset("partial"), !rows.some(r => r.options.length > 1)],
+      ["all", "전체 선택", "2·4번", () => reset("all"), !cats.length],
+      ["folded", "대분류 접힘", "3번", () => reset("folded"), !cats.length],
+      ["search-none", "검색 결과 없음", "1·2·5번", () => reset("search-none"), !cats.length],
+      ["candidates-none", "선택 가능한 분류 없음", "4·5번", () => reset("candidates-none")]
+    ], () => reset());
     draw();
   }
   // 공통05. 분류와 검색어는 화면 안에서만 사용한다. 자산의 선택 순서와 선택 당시 소분류는 저장까지 보존한다.
@@ -236,16 +307,17 @@
     }
     function draw() {
       const query = input.value.trim().toLowerCase();
-      chip.textContent = subs.length ? subs[0] + (subs.length > 1 ? " +" + (subs.length - 1) : "") : "전체";
+      chip.textContent = subs.length ? subs[0].sub + (subs.length > 1 ? " +" + (subs.length - 1) : "") : "전체";
       chip.parentElement.setAttribute("aria-label", "분류 선택, " + chip.textContent);
       const pool = fixtureEmpty ? [] : candidates();
-      matches = pool.filter(a => (!subs.length || subs.includes(a.sub)) &&
+      const keys = new Set(subs.map(categoryKey));
+      matches = pool.filter(a => (!keys.size || keys.has(categoryKey(a))) &&
         (!query || [a.product, a.assetNo].some(value => String(value || "").toLowerCase().includes(query)))).sort(byName);
       offset = 0;
       scroll.scrollTop = 0;
       list.replaceChildren();
       if (!matches.length) {
-        list.innerHTML = `<div class="pk-empty" role="status"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M7 11h42v7H7zM7 25h30M7 25v7h24M7 39h22M7 39v7h24"/><circle cx="46" cy="39" r="10"/><path d="m42 35 8 8m0-8-8 8"/></svg>${pool.length ? "결과가 없습니다." : "배정할 수 있는 자산이 없습니다."}</div>`;
+        list.innerHTML = `<div class="pk-empty" role="status">${emptyListIcon}${pool.length ? "결과가 없습니다." : "배정할 수 있는 자산이 없습니다."}</div>`;
       }
       nextPage();
     }
@@ -256,7 +328,7 @@
       const box = e.target.closest("[data-pk-id]");
       if (!box) return;
       const id = box.dataset.pkId;
-      if (box.checked && selection.size < limit) selection.set(id, matches.find(a => a.id === id).sub);
+      if (box.checked && selection.size < limit) selection.set(id, categoryKey(matches.find(a => a.id === id)));
       if (!box.checked) selection.delete(id);
       update();
     };
@@ -278,7 +350,7 @@
       draw();
       const count = { one: 1, several: 3, limit }[example];
       if (count) {
-        matches.slice(0, Math.min(count, limit)).forEach(a => selection.set(a.id, a.sub));
+        matches.slice(0, Math.min(count, limit)).forEach(a => selection.set(a.id, categoryKey(a)));
         update();
       }
     }
@@ -574,5 +646,5 @@
       peer._activityLog = history;
     }
   }
-  window.MappLinks = { openLinkedDetail, currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, detachAll };
+  window.MappLinks = { categoryKey, openLinkedDetail, currentCardHtml, openAssetPick, openSubSelect, assetSummaryHtml, sectionHtml, wire, createChoice, returnReview, runReassign, runReturn, prune, detachAll };
 })();
