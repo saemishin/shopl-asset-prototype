@@ -1,42 +1,49 @@
-.mapp-fullpage-back.member-picker { display:flex; flex-direction:column; overflow:hidden; background:#f6f6f6; color:#222; }
-.member-picker [hidden] { display:none !important; }
-.member-picker button { cursor:pointer; border:0; background:none; color:inherit; padding:0; }
-.member-picker svg { display:block; width:24px; height:24px; }
-.member-picker header { display:flex; align-items:center; height:56px; padding:0 10px 0 16px; flex:none; }
-.member-picker header h2 { flex:1; margin:0; font-size:18px; font-weight:600; }
-.member-picker header button { display:grid; place-items:center; height:44px; width:40px; position:relative; }
-.member-picker header .active::after { content:""; position:absolute; top:9px; right:5px; width:8px; height:8px; border-radius:50%; background:#ff6a6a; }
-.member-picker .mp-chips { display:flex; gap:8px; flex:none; padding:0 16px 16px; overflow-x:auto; }
-.member-picker .mp-chips span,.member-picker .mp-chips > button { display:flex; align-items:center; flex:none; height:24px; padding:0 8px; gap:6px; background:white; border-radius:8px; color:#686868; font-size:13px; white-space:nowrap; }
-.member-picker .mp-chips > button { padding:4px; }
-.member-picker .mp-chips svg { width:16px; height:16px; }
-.member-picker .mp-chips span button { width:16px; height:24px; font-size:18px; color:#b6b6b6; }
-.member-picker .mp-body { display:flex; flex-direction:column; flex:1; min-height:0; background:white; border-radius:20px 20px 0 0; }
-.member-picker form { flex:none; display:flex; align-items:center; gap:4px; margin:20px 20px 16px; border:1px solid #e9e9e9; border-radius:10px; padding:0 10px; height:40px; }
-.member-picker form:focus-within { border-color:#888; }
-.member-picker form svg { width:16px; height:16px; color:#bcbcbc; }
-.member-picker form .picker-search { min-width:0; width:100%; flex:1; height:36px; padding:0; border:none; outline:0; background:white; margin:0; font-size:14px; }
-.member-picker input::placeholder { color:#bababa; }
-.member-picker input::-webkit-search-cancel-button { display:none; }
-.member-picker form button { width:18px; height:18px; border-radius:50%; background:#f1f1f1; color:#929292; line-height:16px; }
-.member-picker [data-list] { overflow-y:auto; overscroll-behavior:contain; min-height:0; flex:1; padding:0 20px 20px; }
-.member-picker .picker-member-row { display:flex; align-items:center; gap:8px; text-align:left; width:100%; min-height:56px; padding:8px 4px; }
-.member-picker .picker-member-row:hover { background:#fafafa; }
-.member-picker .picker-member-info { display:flex; min-width:0; flex-direction:column; gap:2px; }
-.member-picker .picker-member-info > * { white-space:normal; overflow:visible; overflow-wrap:anywhere; font-weight:400; color:#797979; font-size:14px; line-height:18px; }
-.member-picker .picker-member-info b { color:#222; font-size:16px; line-height:20px; }
-.member-picker .picker-avatar { display:grid; place-items:center; width:40px; height:40px; background:#f1f4f5; color:#b0b9bf; border-radius:50%; overflow:hidden; }
-.member-picker .picker-avatar > * { width:100%; height:100%; object-fit:cover; stroke-width:.45; stroke-dasharray:1; }
-.member-picker .picker-role-icon { right:-1px; bottom:-1px; width:16px; height:16px; border:1px solid white; }
-.member-picker .picker-role-icon svg { width:11px; height:11px; }
-.member-picker .picker-role-icon.admin { background:#ffaf0a; }
-.member-picker .picker-role-icon.leader { background:#344455; }
-.member-picker .mp-none,.member-picker .mp-empty { text-align:center; display:flex; flex-direction:column; align-items:center; }
-.member-picker .mp-none { padding-top:72px; gap:16px; font-size:15px; color:#b2b2b2; }
-.member-picker .picker-avatar img { transform:scale(1.43); transform-origin:38% 35%; }
-.member-picker .mp-none svg { width:60px; height:60px; }
-.member-picker .mp-empty { overflow:auto; padding:0 28px 20px; }
-.member-picker .mp-empty svg { box-sizing:border-box; width:136px; height:136px; padding:24px; background:#f1f1f1; color:#d8d8d8; border-radius:50%; }
-.member-picker .mp-empty h3 { font-size:17px; margin:20px 0 8px; }
-.member-picker .mp-empty p { font-size:14px; line-height:20px; margin:0; color:#454545; word-break:keep-all; }
-.member-picker .mp-empty button { margin-top:56px; border:1px solid #656565; padding:8px 12px; border-radius:20px; font-size:13px; }
+.mapp-fullpage-back.mapp-target-picker { display:flex; flex-direction:column; overflow:hidden; background:#f6f6f6; color:#222; }
+.mapp-target-picker [hidden] { display:none !important; }
+.mapp-target-picker button { cursor:pointer; border:0; background:none; color:inherit; padding:0; }
+.mapp-target-picker svg { display:block; width:24px; height:24px; }
+.mapp-target-picker header { display:flex; align-items:center; height:56px; padding:0 10px 0 16px; flex:none; }
+.mapp-target-picker header h2 { flex:1; margin:0; font-size:18px; font-weight:600; }
+.mapp-target-picker header button { display:grid; place-items:center; height:44px; width:40px; position:relative; }
+.mapp-target-picker header .active::after { content:""; position:absolute; top:9px; right:5px; width:8px; height:8px; border-radius:50%; background:#ff6a6a; }
+.mapp-target-picker .mp-chips { display:flex; gap:8px; flex:none; padding:0 16px 16px; overflow-x:auto; }
+.mapp-target-picker .mp-chips span,.mapp-target-picker .mp-chips > button { display:flex; align-items:center; flex:none; height:24px; padding:0 8px; gap:6px; background:white; border-radius:8px; color:#686868; font-size:13px; white-space:nowrap; }
+.mapp-target-picker .mp-chips > button { padding:4px; }
+.mapp-target-picker .mp-chips svg { width:16px; height:16px; }
+.mapp-target-picker .mp-chips span button { width:16px; height:24px; font-size:18px; color:#b6b6b6; }
+.mapp-target-picker .mp-body { display:flex; flex-direction:column; flex:1; min-height:0; background:white; border-radius:20px 20px 0 0; }
+.mapp-target-picker form { flex:none; display:flex; align-items:center; gap:4px; margin:20px 20px 16px; border:1px solid #e9e9e9; border-radius:10px; padding:0 10px; height:40px; }
+.mapp-target-picker form:focus-within { border-color:#888; }
+.mapp-target-picker form svg { width:16px; height:16px; color:#bcbcbc; }
+.mapp-target-picker form .picker-search { min-width:0; width:100%; flex:1; height:36px; padding:0; border:none; outline:0; background:white; margin:0; font-size:14px; }
+.mapp-target-picker input::placeholder { color:#bababa; }
+.mapp-target-picker input::-webkit-search-cancel-button { display:none; }
+.mapp-target-picker form button { width:18px; height:18px; border-radius:50%; background:#f1f1f1; color:#929292; line-height:16px; }
+.mapp-target-picker [data-list] { overflow-y:auto; overscroll-behavior:contain; min-height:0; flex:1; padding:0 20px 20px; }
+.mapp-target-picker .picker-member-row { display:flex; align-items:center; gap:8px; text-align:left; width:100%; min-height:56px; padding:8px 4px; }
+.mapp-target-picker .picker-member-row:hover { background:#fafafa; }
+.mapp-target-picker .picker-member-info { display:flex; min-width:0; flex-direction:column; gap:2px; }
+.mapp-target-picker .picker-member-info > * { white-space:normal; overflow:visible; overflow-wrap:anywhere; font-weight:400; color:#797979; font-size:14px; line-height:18px; }
+.mapp-target-picker .picker-member-info b { color:#222; font-size:16px; line-height:20px; }
+.mapp-target-picker .picker-avatar { display:grid; place-items:center; width:40px; height:40px; background:#f1f4f5; color:#b0b9bf; border-radius:50%; overflow:hidden; }
+.mapp-target-picker .picker-avatar > * { width:100%; height:100%; object-fit:cover; stroke-width:.45; stroke-dasharray:1; }
+.mapp-target-picker .picker-role-icon { right:-1px; bottom:-1px; width:16px; height:16px; border:1px solid white; }
+.mapp-target-picker .picker-role-icon svg { width:11px; height:11px; }
+.mapp-target-picker .picker-role-icon.admin { background:#ffaf0a; }
+.mapp-target-picker .picker-role-icon.leader { background:#344455; }
+.mapp-target-picker .mp-none,.mapp-target-picker .mp-empty { text-align:center; display:flex; flex-direction:column; align-items:center; }
+.mapp-target-picker .mp-none { padding-top:72px; gap:16px; font-size:15px; color:#b2b2b2; }
+.mapp-target-picker .picker-avatar img { transform:scale(1.43); transform-origin:38% 35%; }
+.mapp-target-picker .mp-none svg { width:60px; height:60px; }
+.mapp-target-picker .mp-empty { overflow:auto; padding:0 28px 20px; }
+.mapp-target-picker .mp-empty svg { box-sizing:border-box; width:136px; height:136px; padding:24px; background:#f1f1f1; color:#d8d8d8; border-radius:50%; }
+.mapp-target-picker .mp-empty h3 { font-size:17px; margin:20px 0 8px; }
+.mapp-target-picker .mp-empty p { font-size:14px; line-height:20px; margin:0; color:#454545; word-break:keep-all; }
+.mapp-target-picker .mp-empty button { margin-top:56px; border:1px solid #656565; padding:8px 12px; border-radius:20px; font-size:13px; }
+
+/* 공통04 근무지 선택 */
+.worksite-picker .mapp-picker-ws-row { display:flex; flex-direction:column; gap:4px; min-height:57px; padding:8px 4px; overflow-wrap:anywhere; }
+.worksite-picker .ws-fixed { font-size:12px; line-height:16px; font-weight:600; }
+.worksite-picker .ws-label { font-size:16px; line-height:21px; font-weight:400; }
+.worksite-picker .ws-detail { display:flex; width:100%; gap:12px; justify-content:space-between; font-size:12px; line-height:16px; color:var(--text-mut); }
+.worksite-picker .ws-km { flex:none; }

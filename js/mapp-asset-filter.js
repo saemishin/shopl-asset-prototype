@@ -122,6 +122,7 @@
     mode,
     filters,
     customGroups,
+    picker,
     owner,
     onApply
   }) {
@@ -203,8 +204,9 @@
     }
     const originalGroups=groups.map(g=>({...g,options:g.options.map(o=>({...o}))})),originalDraft=JSON.parse(JSON.stringify(draft));
     if (customGroups) window.MobileCases?.attach(popup, {
-      id:'mobile-member-filters', title:'구성원 필터', reference:'App 공통03 · 1-1번',
-      summary:'확인 후 구성원 목록에 적용합니다.', sections:[],
+      id:'mobile-'+picker+'-filters', title:picker==='worksite'?'근무지 필터':'구성원 필터',
+      reference:(picker==='worksite'?'App 공통04':'App 공통03')+' · 1-1번',
+      summary:'확인 후 목록에 적용합니다.', sections:[],
       reset(){ draft=normalize(filters,groups); selected=null; draw(); }
     });
     else window.MobileCases?.attach(popup,{

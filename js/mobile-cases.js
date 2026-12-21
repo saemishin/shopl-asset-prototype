@@ -42,6 +42,20 @@
     ['member-excluded','제외 조건 적용 후 후보 없음','Case 3-2',()=>run('excluded')],
     ['member-noresult','검색 결과 없음','Case 3-2',()=>run('search')]
   ],()=>run(''));
+  api.worksitePicker=(root,run)=>api.fixture(root,'근무지 선택',common(4),[
+    ['ws-filter','필터 적용 · 도시 2개와 도·근무지 그룹','1-1·1-2번',()=>run('filter')],
+    ['ws-region-off','근무지 그룹 미사용','1-1번',()=>run('region-off')],
+    ['ws-detail','상세주소 검색 · 기획동','2번',()=>run('detail')],
+    ['ws-android','Android · 최근 즐겨찾기와 상세주소','3번',()=>run('android')],
+    ['ws-ios','iOS · 즐겨찾기 내 거리순과 기본 주소','3번',()=>run('ios')],
+    ['ws-no-location','현재 위치 없음 · 거리 생략','3번',()=>run('no-location')],
+    ['ws-twins','같은 이름 · 본사 두 곳','3번',()=>run('twins')],
+    ['ws-pages','20곳씩 추가 조회','3번',()=>run('pages')],
+    ['ws-scope','조회 범위 · 강남구만','3번',()=>run('scope')],
+    ['ws-unregistered','등록된 근무지 없음','Case 3-1',()=>run('unregistered')],
+    ['ws-excluded','제외 조건 적용 후 후보 없음','Case 3-2',()=>run('excluded')],
+    ['ws-noresult','검색 결과 없음','Case 3-2',()=>run('search')]
+  ],()=>run(''));
   api.calendar=(root,{title,monthly,limited,choose,today,currentMonth,reset,week,jump})=>{
     const rows=[['date-empty','선택 전 · 확인 비활성','3·5번',()=>choose('')]];
     if (monthly) {

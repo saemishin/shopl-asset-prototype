@@ -136,6 +136,7 @@
   }
   const targetActive = r => {
     const type = r.employee ? "employee" : "worksite", name = r.employee || r.worksite;
+    if (r.worksite) return window.MappWorksitePicker.valid(r);
     if (r.employeeId) return window.TargetPicker.available(r.employee, r.employeeId);
     return !["retired", "resigned", "inactive"].includes(window.DATA.targetStatuses?.[type]?.[name]);
   };
@@ -385,7 +386,7 @@
         return;
       }
 
-      const record = { employee: r.employee || null, ...(r.employeeId ? {employeeId:r.employeeId} : {}), worksite: r.worksite || null, since: f.dateIso };
+      const record = { employee: r.employee || null, ...(r.employeeId ? {employeeId:r.employeeId} : {}), worksite: r.worksite || null, ...(r.worksiteId ? {worksiteId:r.worksiteId} : {}), since: f.dateIso };
       try {
         commitLinkBatch(a, existing, fresh, record, ctx.log);
       } catch (error) {
