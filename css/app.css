@@ -2058,6 +2058,31 @@ button.dthumb:hover { filter: brightness(0.94); }
 .mapp-filter-footer { flex-shrink: 0; display: flex; gap: 10px; padding: 12px 10px 20px; background: #fff; }
 .mapp-filter-footer button { flex: 1; border-radius: 999px; min-height: 46px; font-size: 16px; background: #e0e0e0; }
 .mapp-filter-footer [data-filter-confirm] { background: #3297ff; color: #fff; }
+/* 앱 공통07 소분류 필터 */
+[data-subcategory-filter] .mapp-filter-rail { width: 65px; padding-top: 11px; }
+[data-subcategory-filter] .mapp-filter-rail button { position: relative; min-height: 44px; margin-bottom: 10px; border-radius: 10px; }
+[data-subcategory-filter] .mapp-filter-rail .has-value::after { content: ""; position: absolute; top: 8px; right: 13px; width: 6px; height: 6px; border-radius: 50%; background: #ff5e5e; border: 1px solid white; }
+[data-subcategory-filter] .mapp-filter-category-icon.has-value::after { background: #ff5e5e; border-width: 1px; top: 0; right: 0; }
+[data-subcategory-filter] .has-value + .mapp-filter-category-text strong { color: #3297ff; }
+[data-subcategory-filter] .mapp-filter-category { gap: 20px; padding-left: 20px; }
+[data-subcategory-filter] .mapp-filter-category-text { padding: 20px 0; }
+[data-subcategory-filter] .mapp-filter-options-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+[data-subcategory-filter] h3 { display: flex; align-items: center; justify-content: space-between; flex: none; margin: 0; height: 58px; padding: 6px 6px 0 20px; }
+[data-filter-search-toggle] { display: grid; place-items: center; width: 44px; height: 44px; font-size: 21px; }
+[data-filter-search-toggle] svg { width: 17px; height: 17px; }
+[data-subcategory-filter] .mapp-directory-search { background: white; border: 0; margin: 0 10px 10px; gap: 4px; }
+[data-subcategory-filter] .mapp-directory-search svg { width: 14px; height: 14px; color: var(--text-mut); }
+[data-subcategory-filter] .mapp-filter-no-options svg { display: block; margin: 0 auto 12px; width: 56px; height: 56px; color: #ccc; stroke-width: .7; }
+[data-subcategory-filter] .mapp-directory-search:focus-within { outline: 1px solid #3297ff; }
+[data-subcategory-filter] input[type=search]::-webkit-search-cancel-button { -webkit-appearance: auto; }
+[data-subcategory-filter] [data-filter-options] { overflow-y: auto; overscroll-behavior: contain; padding: 0 20px; }
+[data-subcategory-filter] .mapp-filter-option { gap: 8px; padding: 16px 0; line-height: 20px; }
+[data-subcategory-filter] .mapp-filter-option input { margin: 0; width: 16px; height: 16px; }
+[data-subcategory-filter] .mapp-filter-no-options { text-align: center; margin: 60px auto; }
+[data-subcategory-filter] .mapp-filter-footer { padding: 0 10px 10px; background: linear-gradient(to right, white 65px, #f7f7f7 65px); }
+[data-subcategory-filter]:has(.mapp-filter-overview) .mapp-filter-footer { background: white; }
+[data-subcategory-filter] .mapp-filter-footer button { min-height: 50px; }
+
 
 /* 리더모드 자산 추가 — 허브/소분류 상세의 권한 기반 FAB와 모바일 단일 컬럼 등록 페이지. */
 .mapp-asset-add-fab {
@@ -3068,11 +3093,11 @@ body.history-capture #prototype-qa { display: none; }
 .pk-query input::placeholder { color: #9a9a9a; }
 .asset-picker .mapp-pick-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .mapp-pick-row { cursor: pointer; font-size: 14px; }
-.mapp-pick-row input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0 2px; border: 0; border-radius: 4px; display: grid; place-items: center; background: #ddd; cursor: inherit; }
-.mapp-pick-row input::before { content: ""; width: 9px; height: 5px; border: solid white; border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
-.mapp-pick-row input:checked { background: #3299fe; }
-.mapp-pick-row input:disabled { background: #eaeaea; }
-@media (forced-colors: active) { .mapp-pick-row input { appearance: auto; } .mapp-pick-row input::before { display: none; } }
+:is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0 2px; border: 0; border-radius: 4px; display: grid; place-items: center; background: #ddd; cursor: inherit; }
+:is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input::before { content: ""; width: 9px; height: 5px; border: solid white; border-width: 0 0 1.6px 1.6px; transform: translateY(-1px) rotate(-45deg); }
+:is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input:checked { background: #3299fe; }
+:is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input:disabled { background: #eaeaea; }
+@media (forced-colors: active) { :is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input { appearance: auto; } :is(.mapp-pick-row, [data-subcategory-filter] .mapp-filter-option) input::before { display: none; } }
 .mapp-pick-row:has(input:disabled) { cursor: default; }
 .pk-card { flex: 1; min-width: 0; gap: 12px; background: white; border-radius: 16px; padding: 10px 12px; }
 .pk-info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }

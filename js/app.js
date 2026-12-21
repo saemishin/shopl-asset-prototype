@@ -361,20 +361,21 @@
       });
     }), items;
   }
-  const CATEGORY_ORDER = new Map(window.DATA.categories.map((c, i) => [c.sub, i]));
-  function subOrder(sub) {
-    return CATEGORY_ORDER.has(sub) ? CATEGORY_ORDER.get(sub) : 999;
+  const { categoryKey } = window.MappLinks;
+  const CATEGORY_ORDER = new Map(window.DATA.categories.map((c, i) => [categoryKey(c), i]));
+  function subOrder(asset) {
+    return CATEGORY_ORDER.get(categoryKey(asset)) ?? 999;
   }
   function sortItems(items) {
     return [...items].sort((p, q) => {
-      const bySub = subOrder(p.asset.sub) - subOrder(q.asset.sub);
+      const bySub = subOrder(p.asset) - subOrder(q.asset);
       return bySub || p.asset.product.localeCompare(q.asset.product, "ko") || (p.asset.assetNo || "").localeCompare(q.asset.assetNo || "", "ko");
     });
   }
-  function assignedItemsForWorksite(ws, sub) {
+  function assignedItemsForWorksite(ws, group, sub) {
     const items = [];
     for (const asset of assets) {
-      if (asset.deleted_at || (sub && asset.sub !== sub)) continue;
+      if (asset.deleted_at || (sub && (asset.group !== group || asset.sub !== sub))) continue;
       const record = asset.assignments?.find(x => MappWorksitePicker.same(x,ws));
       if (record) items.push({ since: record.since, qty: 1, asset });
     }
@@ -384,16 +385,14 @@
     return sortItems(items.filter(item => hasViewPermission(item.asset)));
   }
   function groupItemsBySub(items) {
-    const order = [],
-      map = {};
-    return items.forEach(x => {
-      const s = x.asset.sub;
-      map[s] || (map[s] = [], order.push(s)), map[s].push(x);
-    }), order.map(sub => ({
-      sub,
-      group: map[sub][0].asset.group,
-      items: map[sub]
-    }));
+    const sections = new Map();
+    for (const item of items) {
+      const { group, sub } = item.asset;
+      const key = categoryKey(item.asset);
+      if (!sections.has(key)) sections.set(key, {group, sub, items: []});
+      sections.get(key).items.push(item);
+    }
+    return [...sections.values()];
   }
   function collectWorksiteGroups(name) {
     const {
@@ -488,7 +487,7 @@
     CHEV_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
   function worksiteCategoryTreeHtml(wsName, items) {
     return groupItemsBySub(items).map(sec => `
-      <button type="button" class="mapp-ws-cat-row" data-ws-cat-open data-ws="${wsName}" data-sub="${sec.sub}">
+      <button type="button" class="mapp-ws-cat-row" data-ws-cat-open data-ws="${esc(wsName)}" data-group="${esc(sec.group)}" data-sub="${esc(sec.sub)}">
         <span class="mapp-category-path"><span>${esc(sec.group)}</span><span class="mapp-cat-sep">›</span><span>${esc(sec.sub)}</span></span>
         <span class="mapp-ws-cat-count">${sec.items.length}<span class="mapp-menu-chev">›</span></span>
       </button>`).join("");
@@ -527,9 +526,8 @@
         <p class="mapp-empty" data-mapp-ws-empty hidden>결과가 없습니다.</p>` : '<p class="mapp-empty">표시할 목록이 없습니다.</p>'}
       </div>`;
   }
-  function worksiteDetailScreenHtml(ws, sub, items, filters) {
-    const cat = window.DATA.categories.find(c => c.sub === sub) || {},
-      group = cat.group || "",
+  function worksiteDetailScreenHtml(ws, group, sub, items, filters) {
+    const cat = window.AssetExtra.category({group, sub}) || {},
       searchPlaceholder = "품목명/고유관리번호",
       filterGroups = MappAssetFilter.config(cat, "employee"),
       filtered = items.filter(x => MappAssetFilter.matches(x.asset, filters));
@@ -1221,7 +1219,7 @@
       const items = sortItems(collectMyItems(ME)),
         worksiteGroups = collectWorksiteGroups(ME),
         showTabBar = state.screen === "menu",
-        screenHtml = state.screen === "menu" ? menuScreenHtml(state.menuExpanded) : state.screen === "member-profile" ? directoryProfileScreenHtml("member", state) : state.screen === "worksite-profile" ? directoryProfileScreenHtml("worksite", state) : state.screen === "directory-member-assets" ? directoryMemberAssetsScreenHtml(state) : state.screen === "directory-worksite-assets" ? directoryWorksiteAssetsScreenHtml(state) : state.screen === "plan-features" ? planFeaturesScreenHtml() : state.screen === "asset-plan-guide" ? assetPlanGuideHtml() : state.screen === "asset-feature" ? assetFeatureScreenHtml() : state.screen === "worksite-detail" ? worksiteDetailScreenHtml(state.wsDetail, state.wsDetailSub, visibleWorksiteItems(assignedItemsForWorksite(state.wsDetail, state.wsDetailSub)), state.wsFilters) : state.screen === "asset-detail" ? assetDetailScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-parties" ? partiesScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-history" ? historyScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.assetTab === "mine" ? myAssetsScreenHtml(items) : worksiteAssetsScreenHtml(worksiteGroups);
+        screenHtml = state.screen === "menu" ? menuScreenHtml(state.menuExpanded) : state.screen === "member-profile" ? directoryProfileScreenHtml("member", state) : state.screen === "worksite-profile" ? directoryProfileScreenHtml("worksite", state) : state.screen === "directory-member-assets" ? directoryMemberAssetsScreenHtml(state) : state.screen === "directory-worksite-assets" ? directoryWorksiteAssetsScreenHtml(state) : state.screen === "plan-features" ? planFeaturesScreenHtml() : state.screen === "asset-plan-guide" ? assetPlanGuideHtml() : state.screen === "asset-feature" ? assetFeatureScreenHtml() : state.screen === "worksite-detail" ? worksiteDetailScreenHtml(state.wsDetail, state.wsDetailGroup, state.wsDetailSub, visibleWorksiteItems(assignedItemsForWorksite(state.wsDetail, state.wsDetailGroup, state.wsDetailSub)), state.wsFilters) : state.screen === "asset-detail" ? assetDetailScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-parties" ? partiesScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.screen === "asset-history" ? historyScreenHtml(assets.find(x => x.id === state.detailAssetId), state.detailTarget) : state.assetTab === "mine" ? myAssetsScreenHtml(items) : worksiteAssetsScreenHtml(worksiteGroups);
       root.innerHTML = `
         <div class="mapp-stage">
           <div class="mapp-phone">
@@ -1296,7 +1294,7 @@
         MappAssetFilter.wireApplied(root, state.wsFilters, applyFilters);
         const filterBtn = root.querySelector("[data-mapp-filter-open]");
         filterBtn && (filterBtn.onclick = () => MappAssetFilter.open({
-          category: window.DATA.categories.find(c => c.sub === state.wsDetailSub) || {},
+          category: window.AssetExtra.category({group: state.wsDetailGroup, sub: state.wsDetailSub}) || {},
           mode: "employee",
           filters: state.wsFilters,
           onApply: applyFilters
@@ -1447,7 +1445,7 @@
         wsSearchInput.addEventListener("input", applyWorksiteSearch), applyWorksiteSearch();
       }
       root.querySelectorAll("[data-ws-cat-open]").forEach(b => b.onclick = () => {
-        state.screen = "worksite-detail", state.wsDetail = b.dataset.ws, state.wsDetailSub = b.dataset.sub, state.wsFilters = MappAssetFilter.empty(), state.wsSearch = "", draw();
+        state.screen = "worksite-detail", state.wsDetail = b.dataset.ws, state.wsDetailGroup = b.dataset.group, state.wsDetailSub = b.dataset.sub, state.wsFilters = MappAssetFilter.empty(), state.wsSearch = "", draw();
       }), root.querySelectorAll("[data-cat-collapse]").forEach(b => b.onclick = () => {
         const body = b.closest(".mapp-cat-section").querySelector("[data-cat-collapsible]"),
           expanded = b.getAttribute("aria-expanded") === "true";

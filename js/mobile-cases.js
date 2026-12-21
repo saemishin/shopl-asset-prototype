@@ -363,7 +363,9 @@
       D.emptyGroups.splice(0,D.emptyGroups.length,...baseline.emptyGroups);
     }
     function listData(many){
-      const selected = state.screen === 'directory-worksite-assets' ? state.directoryCategory : null;
+      const selected = state.screen === 'directory-worksite-assets' ? state.directoryCategory
+        : state.screen === 'worksite-detail' ? {group: state.wsDetailGroup, sub: state.wsDetailSub}
+        : state.screen === 'sub-detail' ? {group: state.subGroup, sub: state.sub} : null;
       const selectedCategory = selected && D.categories.find(c=>c.group===selected.group && c.sub===selected.sub);
       restoreCategories();
       if(selectedCategory && !D.categories.some(c=>c.group===selected.group && c.sub===selected.sub)) {
