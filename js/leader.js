@@ -810,7 +810,7 @@
   // QA 패널 ?directory=retired / inactive : 퇴사 구성원·비활성 근무지 상세 케이스(App(E,L)_dc_08·09 2번)
   let DIRECTORY_CASE = new URLSearchParams(location.search).get("directory");
   let DEMO_DIRECTORY_MEMBER = DIRECTORY_CASE === "retired" ? "오세훈" : "김민수",
-    DEMO_DIRECTORY_WORKSITE = "강남점";
+    DEMO_DIRECTORY_WORKSITE = DIRECTORY_CASE === "fixed" ? "본사" : "강남점";
   const worksitePhotos = { 본사: "images/worksite-hq.png" };
   function directoryMenuHtml(kind, expanded) {
     const member = kind === "member",
@@ -928,7 +928,7 @@
       asset = directoryAssetAvailable(kind),
       otherMenus = directoryTaskMenus(kind),
       memberAssets = member && asset ? directoryItems("member") : [],
-      assetCard=asset?`<section class="mapp-directory-task-card" style="position:relative">${canAssignAny()&&!(member?DIRECTORY_CASE==="retired":DIRECTORY_CASE==="inactive")?'<button type="button" class="btn sm" data-directory-assign style="position:absolute;top:10px;right:44px;z-index:1" aria-label="자산 배정">+</button>':''}<button class="mapp-directory-fold" data-directory-fold="asset" aria-expanded="true"><strong>자산 ${member ? memberAssets.length : directoryItems("worksite").length}</strong><span>⌃</span></button><div class="mapp-directory-fold-body">${member?MemberAssetViews.recent(memberAssets, STATUS_LABEL):directoryWorksiteSummaryHtml()}</div></section>`:'',
+      assetCard=asset?`<section class="mapp-directory-task-card" style="position:relative">${canAssignFromProfile(kind)?'<button type="button" class="btn sm" data-directory-assign style="position:absolute;top:10px;right:44px;z-index:1" aria-label="자산 배정">+</button>':''}<button class="mapp-directory-fold" data-directory-fold="asset" aria-expanded="true"><strong>자산 ${member ? memberAssets.length : directoryItems("worksite").length}</strong><span>⌃</span></button><div class="mapp-directory-fold-body">${member?MemberAssetViews.recent(memberAssets, STATUS_LABEL):directoryWorksiteSummaryHtml()}</div></section>`:'',
       taskBody=otherMenus.map(([key,label])=>`<button class="mapp-directory-nav-card" data-directory-placeholder><span class="mapp-directory-task-icon ${key}">${directoryIcon(key)}</span><strong>${label}</strong></button>`).join(''),
       rows = member ? [["그룹", info.team], ["직무", "매니저"], ["직급", "Lv.3"], ["사번", info.empNo], ["휴대폰번호", info.phone]] : [["근무지 코드", WS_CODE[name]], ["주소", WS_ADDRESS[name]]];
     const worksiteInfoCards = ["추가 정보", "고급 정보"].map(label =>
@@ -1567,72 +1567,181 @@
   function canAssignDirectly(asset) {
     return asset?.status === "stock" && !asset.assignments?.length && window.AssetAccess.canState(asset, ME);
   }
-  // fixed: 구성원·근무지 상세에서 연 경우 대상을 고정한다(App(L)_dc_04 Case 2).
+  // App(L)04. 진입 경로와 무관하게 같은 ID로 대상과 저장 가능 여부를 확인한다.
+  function directTarget(kind, name, id) {
+    if (!name) return null;
+    return kind === "employee"
+      ? { employee: name, employeeId: TargetPicker.idFor(name, id), worksite: null }
+      : { employee: null, worksite: name, worksiteId: TargetPicker.worksiteIdFor(name, id) };
+  }
+  function directTargetValid(target) {
+    return !!target && MappMemberPicker.valid(target) && MappWorksitePicker.valid(target);
+  }
+  function canAssignFromProfile(kind) {
+    const current = directoryTarget(kind);
+    if (!canAssignAny() || DIRECTORY_CASE === (kind === "member" ? "retired" : "inactive")) return false;
+    return directTargetValid(directTarget(current.type, current.value));
+  }
+  function directSiteLabel(target) {
+    const code = MappWorksitePicker.code(target, WS_CODE);
+    return target.worksite + (code ? `(${code})` : "");
+  }
+  function directAvatar(target) {
+    const profile = DATA.historyProfiles?.[target.employeeId] || DATA.historyProfiles?.[target.employee];
+    const photo = profile?.canViewPhoto === false ? "" : profile?.photo || MEMBERS.find(m => m.name === target.employee)?.photo;
+    return `<span class="ma-avatar" aria-hidden="true">${photo
+      ? `<img src="${esc(photo)}" alt="">` : esc(target.employee[0])}</span>`;
+  }
+  function directCard(target) {
+    if (target.employee) {
+      const team = TargetPicker.getMember(target.employeeId)?.team || MEMBER_TEAM[target.employee] || "";
+      return `<div class="ma-fixed">${directAvatar(target)}<div><span>${esc(target.employee)}</span><small>${esc(team)}</small></div></div>`;
+    }
+    // Workplace의 Type은 조회 중인 근무지와 내 소속 관계에 따른다.
+    const mine = myWorksites(ME);
+    const same = site => site && TargetPicker.worksiteIdFor(site) === target.worksiteId;
+    const type = same(mine.fixed) ? "고정 근무지" : mine.assigned.some(same) ? "담당 근무지" : "";
+    return `<div class="ma-fixed"><div>${type ? `<small class="ma-site-type">${type}</small>` : ""}<span>${esc(directSiteLabel(target))}</span></div></div>`;
+  }
   function openMultiAssignPage(presetSub, onDone, fixed) {
-    const f = { ids: [], categories: new Map(), picked: fixed ? fixed.type : null, draft: { employee: fixed && fixed.type === "employee" ? fixed.value : null, worksite: fixed && fixed.type === "worksite" ? fixed.value : null }, dateIso: "" },
-      back = mappOverlay("mapp-fullpage-back", 95);
+    const back = mappOverlay("mapp-fullpage-back ma-page", 95);
+    const targets = { employee: null, worksite: null };
+    let kind = fixed?.type || "employee";
+    if (fixed) targets[kind] = directTarget(kind, fixed.value);
+    let ids = [], categories = new Map(), dateIso = "";
     back.innerHTML = `
       <div class="mapp-fullpage-head">
         <button type="button" class="mapp-back" data-ma-back aria-label="뒤로">←</button>
         <span class="mapp-fullpage-head-title">자산 배정</span>
       </div>
-      <div class="mapp-fullpage-body" data-ma-body></div>
-      <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-ma-save disabled>저장</button></div>`;
-    const body = back.querySelector("[data-ma-body]"),
-      saveBtn = back.querySelector("[data-ma-save]"),
-      chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected" ${openKey}><span class="perm-chip">${val}</span><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
-    function drawBody() {
-      const picked = f.ids.map(id => assets.find(a => a.id === id)).filter(Boolean),
-        assetLabel = picked.length ? `${esc(picked[0].product)}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
-      body.innerHTML = `
-        <div class="field"><label>자산</label>${chip(assetLabel, "data-ma-asset", "data-ma-asset-clear")}</div>
-        ${fixed ? `<div class="field"><label>배정 대상</label><div class="acard" style="display:flex;align-items:center;gap:8px">${fixed.type === "employee" ? `${window.pickerAvatarHtml(esc(fixed.value), avatarColor(fixed.value))}<span><strong>${esc(fixed.value)}</strong><small style="display:block;color:#8a8f98">${esc(MEMBER_TEAM[fixed.value] || "")}</small></span>` : `${IC_WS}<span><strong>${esc(fixed.value)}</strong><small style="display:block;color:#8a8f98">${esc(WS_CODE[fixed.value] || "")}</small></span>`}</div></div>` : `<div class="field">
-          <label>배정 대상</label>
-          <label class="radio-row"><input type="radio" name="ma-kind" value="employee"${f.picked === "employee" ? " checked" : ""}><span>구성원</span></label>
-          ${f.picked === "employee" ? `<div class="perm-target-wrap">${chip(f.draft.employee, "data-ma-target", "data-ma-target-clear")}</div>` : ""}
-          <label class="radio-row"><input type="radio" name="ma-kind" value="worksite"${f.picked === "worksite" ? " checked" : ""}><span>근무지</span></label>
-          ${f.picked === "worksite" ? `<div class="perm-target-wrap">${chip(f.draft.worksite, "data-ma-target", "data-ma-target-clear")}</div>` : ""}
-        </div>`}
-        <div class="field"><label>배정일</label><div class="mapp-date-wrap">${chip(f.dateIso ? window.fmtDate(f.dateIso) : "", "data-ma-date", "data-ma-date-clear")}</div></div>`;
-      body.querySelector("[data-ma-asset]").onclick = () => window.MappLinks.openAssetPick({
-        me: ME, candidates: () => assets.filter(canAssignDirectly),
-        initialIds: f.ids, initialCategories: f.categories, initialSubs: presetSub ? [presetSub] : [],
-        onApply(ids, categories) {
-          f.ids = ids;
-          f.categories = categories;
-          drawBody();
-        }
-      });
-      body.querySelectorAll('input[name="ma-kind"]').forEach(r => r.onchange = () => { f.picked = r.value, drawBody(); });
-      const t = body.querySelector("[data-ma-target]");
-      t && (t.onclick = () => f.picked === "employee" ? openMemberPickerPage(v => { f.draft.employee = v.name; f.employeeId = v.userId; drawBody(); }) : openWorksitePickerPage(v => { f.draft.worksite = v.name; f.worksiteId = v.id; drawBody(); }));
-      body.querySelector("[data-ma-date]").onclick = () => openDateSheet(f.dateIso, todayStr(), v => { f.dateIso = v, drawBody(); });
-      [["[data-ma-asset-clear]", () => { f.ids = []; f.categories.clear(); }], ["[data-ma-target-clear]", () => { f.draft[f.picked] = null; if (f.picked === "employee") f.employeeId = null; else f.worksiteId = null; }], ["[data-ma-date-clear]", () => { f.dateIso = ""; }]].forEach(([q, fn]) => {
-        const x = body.querySelector(q);
-        x && (x.onclick = e => { e.stopPropagation(), fn(), drawBody(); });
-      });
-      saveBtn.disabled = !(f.ids.length && f.picked && f.draft[f.picked] && f.dateIso);
+      <div class="mapp-fullpage-body"><div class="ma-card" data-ma-body></div></div>
+      <div class="mapp-fullpage-foot"><button type="button" data-ma-save disabled>저장</button></div>`;
+    const body = back.querySelector("[data-ma-body]");
+    const save = back.querySelector("[data-ma-save]");
+    function field(key, label, value, avatar = "") {
+      const date = key === "date";
+      const clear = value && !date;
+      return `<div class="ma-input">
+        <button type="button" class="ma-open" data-ma-${key} aria-label="${label} ${value ? esc(value) + ' 다시 선택' : '선택'}">
+          ${avatar}<span class="ma-value${value ? '' : ' ma-empty'}">${esc(value || '선택')}</span>
+          <span aria-hidden="true" class="ma-arrow${date ? ' down' : ''}"></span>
+        </button>
+        ${clear ? `<button type="button" data-ma-${key}-clear class="ma-clear" aria-label="${label} 선택 해제">${CLOSE_ICON_SM}</button>` : ""}
+      </div>`;
     }
+    function drawBody() {
+      const first = ids.length && assets.find(a => a.id === ids[0]);
+      const summary = first ? first.product + (ids.length > 1 ? ` +${ids.length - 1}` : "") : "";
+      const t = targets[kind];
+      const name = t ? t.employee || directSiteLabel(t) : "";
+      const employee = kind === "employee";
+      body.innerHTML = `
+        <div><strong>자산</strong>${field("asset", "자산", summary)}</div>
+        <div><strong>배정 대상</strong>${fixed ? directCard(t) : `
+          <div class="mapp-target-segments" role="radiogroup" aria-label="배정 대상 종류">
+            <label><input type="radio" name="ma-kind" value="employee"${employee ? " checked" : ""}><span>구성원</span></label>
+            <label><input type="radio" name="ma-kind" value="worksite"${employee ? "" : " checked"}><span>근무지</span></label>
+          </div>
+          ${field("target", employee ? "구성원" : "근무지", name, t?.employee ? directAvatar(t) : "")}`}</div>
+        <div><strong>배정일</strong>${field("date", "배정일", dateIso && window.fmtDate(dateIso))}</div>`;
+      save.disabled = !(ids.length && t && dateIso);
+    }
+    body.addEventListener("change", e => {
+      if (fixed || !e.target.matches('[name="ma-kind"]')) return;
+      kind = e.target.value;
+      drawBody();
+      body.querySelector('[name="ma-kind"]:checked').focus({preventScroll:true});
+    });
+    body.addEventListener("click", e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.hasAttribute("data-ma-asset")) {
+        MappLinks.openAssetPick({
+          me: ME, candidates: () => assets.filter(canAssignDirectly),
+          initialIds: ids, initialCategories: categories, initialSubs: presetSub ? [presetSub] : [],
+          onApply(selected, keys) { ids = selected; categories = keys; drawBody(); }
+        });
+      } else if (btn.hasAttribute("data-ma-asset-clear")) {
+        ids = []; categories.clear(); drawBody();
+        body.querySelector("[data-ma-asset]").focus();
+      } else if (btn.hasAttribute("data-ma-date")) {
+        openDateSheet(dateIso, todayStr(), v => { dateIso = v; drawBody(); });
+      } else if (!fixed && btn.hasAttribute("data-ma-target")) {
+        const type = kind;
+        const pick = type === "employee" ? openMemberPickerPage : openWorksitePickerPage;
+        pick(v => { targets[type] = directTarget(type, v.name, type === "employee" ? v.userId : v.id); drawBody(); });
+      } else if (!fixed && btn.hasAttribute("data-ma-target-clear")) {
+        targets[kind] = null; drawBody();
+        body.querySelector("[data-ma-target]").focus();
+      }
+    });
     drawBody();
     back.querySelector("[data-ma-back]").onclick = () => {
-      if (!(f.ids.length || (!fixed && f.picked) || f.dateIso)) return back.remove();
-      MappExit.confirm(() => back.remove());
+      const changed = ids.length || dateIso || (!fixed && (kind !== "employee" || targets.employee || targets.worksite));
+      if (!changed) back.remove();
+      else MappExit.confirm(() => back.remove());
     };
-    saveBtn.onclick = () => {
-      if (saveBtn.disabled) return;
-      confirmModal("배정하시겠습니까?", "", () => {
-        const targets = f.ids.map(id => assets.find(a => a.id === id));
-        const employeeId = f.picked === "employee" ? window.TargetPicker.idFor(f.draft.employee, f.employeeId) : null;
-        const worksiteId = f.picked === "worksite" ? window.TargetPicker.worksiteIdFor(f.draft.worksite, f.worksiteId) : null;
-        if ((f.picked === "worksite" && !MappWorksitePicker.valid({worksite:f.draft.worksite,worksiteId})) ||
-            (!fixed && f.picked === "employee" && !MappMemberPicker.valid({employee:f.draft.employee, employeeId})) ||
-            targets.some(a => !canAssignDirectly(a) || f.categories.get(a.id) !== window.MappLinks.categoryKey(a))) { back.remove(), toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), onDone(); return; }
-        const who = f.draft[f.picked];
-        targets.forEach(a => {
-          const record = f.picked === "employee" ? { employee: who, employeeId, worksite: null, since: f.dateIso } : { employee: null, worksite: who, worksiteId, since: f.dateIso };
-          (a.assignments || (a.assignments = [])).push(record), a.status === "stock" && (a.status = "assigned"), logActivity(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(f.dateIso) });
-        });
-        back.remove(), toast("배정되었습니다."), onDone();
+    function apply(outcome) {
+      const target = targets[kind];
+      const selected = ids.map(id => assets.find(a => a.id === id));
+      // 저장 전 전체를 검사하고 한 건이라도 실패하면 배정·이력을 만들지 않는다.
+      if (outcome === "changed" || !directTargetValid(target) || !canAssignAny() ||
+          !dateIso || dateIso > todayStr() || !selected.length ||
+          selected.some(a => !canAssignDirectly(a) || categories.get(a.id) !== MappLinks.categoryKey(a))) {
+        back.remove();
+        toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+        onDone();
+        return;
+      }
+      if (outcome === "error") {
+        toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+        save.focus();
+        return;
+      }
+      selected.forEach(a => {
+        const record = { ...target, since: dateIso };
+        (a.assignments ||= []).push(record);
+        a.status = "assigned";
+        logActivity(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(dateIso) });
+      });
+      back.remove();
+      toast("배정되었습니다.");
+      onDone();
+    }
+    save.onclick = () => {
+      if (save.disabled || back.inert) return;
+      const modal = mappOverlay("modal-back ma-confirm", 340);
+      modal.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="ma-title">
+        <strong id="ma-title">배정하시겠습니까?</strong>
+        <div><button type="button" data-cclose>취소</button><button type="button" data-cok>확인</button></div>
+      </div>`;
+      back.inert = true;
+      let outcome = "success";
+      function close() {
+        modal.remove();
+        back.inert = false;
+        save.focus();
+      }
+      const cancel = modal.querySelector("[data-cclose]");
+      const ok = modal.querySelector("[data-cok]");
+      cancel.onclick = close;
+      cancel.focus();
+      modal.onkeydown = e => {
+        if (e.key === "Escape") close();
+        if (e.key === "Tab") { e.preventDefault(); (document.activeElement === cancel ? ok : cancel).focus(); }
+      };
+      ok.onclick = () => {
+        if (!modal.isConnected || ok.disabled) return;
+        ok.disabled = true;
+        close();
+        apply(outcome);
+      };
+      window.MobileCases?.attach(modal, {
+        id:"leader-assign-confirm", title:"배정 확인", reference:"App(L)04 · 6-1번",
+        summary:"결과를 선택하고 [확인]을 누르세요. 취소하면 작성값이 유지됩니다.",
+        sections:[{ title:"배정 결과", items:[
+          ["success","정상 배정","6-1-1"], ["changed","설정 변경 · 전체 미반영","6-1-2"], ["error","시스템 오류 · 작성값 유지","6-1-3"]
+        ].map(([key,label,no])=>({id:"ma-"+key, label, reference:"Case "+no, run(){outcome=key;}})) }]
       });
     };
   }
@@ -2433,7 +2542,11 @@
         }, updateTagManageValidity2();
       }
     }
-    window.MobileCases?.bind({mode:'leader',state,draw,me:ME,directoryTarget,worksitePhotos,setDirectory(value){DIRECTORY_CASE=value;DEMO_DIRECTORY_MEMBER=value==='retired'?'오세훈':'김민수';}});
+    window.MobileCases?.bind({mode:'leader',state,draw,me:ME,directoryTarget,worksitePhotos,setDirectory(value) {
+      DIRECTORY_CASE = value;
+      DEMO_DIRECTORY_MEMBER = value === "retired" ? "오세훈" : "김민수";
+      DEMO_DIRECTORY_WORKSITE = value === "fixed" ? myWorksites(ME).fixed : "강남점";
+    }});
     window.addEventListener("storage", event => {
       ([ASSET_MGMT_FLAG_KEY, COMPANY_PLAN_KEY].includes(event.key) || event.key === null) && draw();
     }), draw();

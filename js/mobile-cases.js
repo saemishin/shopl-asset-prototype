@@ -507,6 +507,10 @@
         }
         if(directory)sections.push(group('대상 상태',[
           item('target-active','재직 구성원 / 활성 근무지',shared(member?8:9)+' · 2번',()=>{setDirectory(null);redraw();}),
+          ...(mode==='leader' && s==='worksite-profile' ? [
+            item('ma-site-fixed','본사 · 고정 근무지',ref('leader',4)+' · Case 2',()=>{setDirectory('fixed');redraw();}),
+            item('ma-site-assigned','강남점 · 담당 근무지',ref('leader',4)+' · Case 2',()=>{setDirectory(null);redraw();})
+          ] : []),
           item('target-inactive',member?'퇴사 구성원':'비활성 근무지',shared(member?8:9)+' · 2번',()=>{setDirectory(member?'retired':'inactive');redraw();})]));
         const search=document.querySelector('#app [data-mapp-search],#app [data-worksite-search],#app .mapp-directory-search input');
         if(search)sections.push(group('검색 결과',[
