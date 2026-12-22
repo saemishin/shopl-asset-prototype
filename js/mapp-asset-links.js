@@ -197,7 +197,6 @@
       const folded = query ? searchCollapsed : collapsed;
       const results = [];
       p.querySelector("[data-sp-tools]").hidden = noCategories;
-      apply.disabled = noCategories;
       for (const { name, section, check, fold, children, options } of rows) {
         const whole = name.toLowerCase().includes(query);
         const matches = noCategories ? [] : options.filter(o => whole || o.text.includes(query));
@@ -215,10 +214,14 @@
         fold.setAttribute("aria-label", name + (children.hidden ? " 펼치기" : " 접기"));
         fold.onclick = () => { children.hidden ? folded.delete(name) : folded.add(name); draw(); };
       }
-      all.disabled = !results.length;
-      all.checked = !all.disabled && results.every(o => o.box.checked);
+      const hasResults = results.length > 0;
+      all.closest(".sp-all").hidden = !hasResults;
+      all.disabled = !hasResults;
+      apply.hidden = !hasResults;
+      apply.disabled = !hasResults;
+      all.checked = hasResults && results.every(o => o.box.checked);
       all.onchange = () => toggle(results, all.checked);
-      empty.hidden = !!results.length;
+      empty.hidden = hasResults;
       if (!empty.hidden) empty.querySelector("span").textContent = noCategories ? "선택할 수 있는 분류가 없습니다." : "결과가 없습니다.";
     }
     input.oninput = () => { searchCollapsed.clear(); body.scrollTop = 0; draw(); };
