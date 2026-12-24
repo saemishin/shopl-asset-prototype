@@ -1455,9 +1455,10 @@
   }
   function showExcelRows(rows) {
     clearFileResults();
+    const registered = new Set(window.DATA.tags || []);
     bulkRegister.groups = rows.map((row,index) => {
       const id = "excel-" + index;
-      const result = {...row, status:"success", note:excelNote(row.note)};
+      const result = {...row, status:"success", note:excelNote(row.note), tags:bulkTags(row, registered).join("|")};
       for (const field of ["expiry","manufactured","purchaseDate","price"]) {
         if (!bulkFieldEnabled(result,field==="price"?"purchasePrice":field)) delete result[field];
       }
@@ -1502,12 +1503,11 @@
     const extras = window.DATA.extraFields.filter(f=>!f.deleted).map(({id,name})=>({id,name}));
     worker.postMessage({file:bulkRegister.file,method:bulkRegister.method,extras});
   }
-  function bulkTags(result) {
-    return [...new Set(String(result?.tags || "").split("|").map(tag => tag.trim().replace(/\s+/g, " ")).filter(Boolean))].slice(0, window.ASSET_TAG_MAX_COUNT || 10);
-  }
-  function bulkUnknownTags(result) {
-    const known = new Set(window.DATA.tags || []);
-    return bulkTags(result).filter(tag => !known.has(tag));
+  function bulkTags(result, registered) {
+    const tags = String(result?.tags || "").split("|")
+      .map(tag => tag.trim().replace(/\s+/g, " "))
+      .filter(tag => tag && (!registered || registered.has(tag)));
+    return [...new Set(tags)].slice(0, window.ASSET_TAG_MAX_COUNT || 10);
   }
   function bulkCategoryIsValid(value) {
     return !!value && viewableCategories().some(category => category.type === bulkRegister.type && `${category.group}/${category.sub}` === value);
@@ -1537,18 +1537,14 @@
     </div>`, document.body.appendChild(back);
     const options = back.querySelector("[data-options]"),
       renderOptions = () => {
-        const known = window.DATA.tags || [],
-          unknown = [...selected2].filter(tag => !known.includes(tag));
-        options.innerHTML = `${unknown.length ? `<div class="bulk-tag-unknown"><b>등록되지 않은 태그</b>${unknown.map(tag => `<button type="button" data-remove-unknown="${bulkEsc(tag)}">${bulkEsc(tag)} ×</button>`).join("")}</div>` : ""}
-        ${known.map((tag, index) => `<label><input type="checkbox" data-tag-index="${index}" ${selected2.has(tag) ? "checked" : selected2.size >= window.ASSET_TAG_MAX_COUNT ? "disabled" : ""}>${bulkEsc(tag)}</label>`).join("")}`, options.querySelectorAll("[data-tag-index]").forEach(input => input.onchange = () => {
+        const known = window.DATA.tags || [];
+        options.innerHTML = `${known.map((tag, index) => `<label><input type="checkbox" data-tag-index="${index}" ${selected2.has(tag) ? "checked" : selected2.size >= window.ASSET_TAG_MAX_COUNT ? "disabled" : ""}>${bulkEsc(tag)}</label>`).join("")}`, options.querySelectorAll("[data-tag-index]").forEach(input => input.onchange = () => {
           const tag = known[Number(input.dataset.tagIndex)];
           if (input.checked && selected2.size >= (window.ASSET_TAG_MAX_COUNT || 10)) {
             input.checked = !1, toast(`태그는 최대 ${window.ASSET_TAG_MAX_COUNT || 10}개까지 선택할 수 있습니다.`);
             return;
           }
           input.checked ? selected2.add(tag) : selected2.delete(tag), renderOptions();
-        }), options.querySelectorAll("[data-remove-unknown]").forEach(button => button.onclick = () => {
-          selected2.delete(button.dataset.removeUnknown), renderOptions();
         });
       };
     renderOptions(), back.querySelector("[data-manage]").onclick = () => {
@@ -1610,7 +1606,7 @@
       price && !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,5})?$/.test(price) && (errors.price = !0);
     }
     for(const f of window.DATA.extraFields.filter(f=>!f.deleted)){const cat=window.DATA.categories.find(c=>`${c.group}/${c.sub}`===result.category);if(window.AssetExtra.enabled(cat,f.id)&&String((result.extraValues||{})[f.id]||'').length>100)errors[f.id]=true;}
-    return bulkUnknownTags(result).length && (errors.tags = !0), errors;
+    return errors;
   }
   function bulkResultHasError(result, groupId) {
     return Object.keys(bulkInputErrors(result)).length > 0 || !!bulkRegister.duplicateErrors.get(groupId)?.size;
@@ -1690,7 +1686,7 @@
           max: 10,
           mode: "numeric"
         })}
-        <td><button type="button" class="bulk-pick-field ${errors.tags ? "is-error" : ""}" data-pick-tags="${group.id}" aria-invalid="${!!errors.tags}">${tagNames.length ? `${bulkEsc(tagNames[0])}${tagNames.length > 1 ? ` +${tagNames.length - 1}` : ""}` : "선택"}<span>›</span></button></td>
+        <td><button type="button" class="bulk-pick-field" data-pick-tags="${group.id}">${tagNames.length ? `${bulkEsc(tagNames[0])}${tagNames.length > 1 ? ` +${tagNames.length - 1}` : ""}` : "선택"}<span>›</span></button></td>
 
         ${inputCell("manufactured", {
           placeholder: "YYYY.MM",
