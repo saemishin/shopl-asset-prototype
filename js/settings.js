@@ -67,8 +67,6 @@
 
   function bodyHtml() {
     const leaderOn = draft.leaderMode !== "none";
-    const retained = new Set(validRecipients(savedRecipients,draft));
-    const removed = savedRecipients.filter(id=>!retained.has(id)).map(id=>byId(id).name);
     return `
       <div class="settings-card">
         <h4>자산 관리 권한</h4>
@@ -85,7 +83,6 @@
           <label class="opt child"><input type="radio" name="leader-mode" value="specific"${draft.leaderMode === "specific" ? " checked" : ""}><span>특정 리더</span></label>
           ${draft.leaderMode === "specific" ? `<div class="perm-target-wrap" style="margin-left:44px">${targetRowHtml()}</div>` : ""}
         ` : ""}
-        ${canSave() && removed.length ? `<p role="status" data-exclusions style="color:#a74316;margin-top:12px;font-size:13px">권한을 저장하면 ${removed.join(", ")} 님이 알림 수신자에서 제외됩니다.</p>` : ""}
         <div class="settings-foot">
           <button class="btn primary" data-save${canSave() ? "" : " disabled"}>저장</button>
         </div>
@@ -266,7 +263,7 @@
       ['recipients-empty','수신자 없음 · 관리자만 후보','Case 8-1',()=>sample('empty')],
       ['recipients-selected','관리자·권한 리더 수신','Case 8-2',()=>sample('selected')],
       ['recipients-both','두 영역 변경 · 개별 저장','6·9번',()=>sample('both')],
-      ['recipients-revoke','권한 회수 · 제외 대상 안내','Case 6-3',()=>sample('revoke')],
+      ['recipients-revoke','권한 회수 · 저장 시 수신자 제외','Case 6-3',()=>sample('revoke')],
       ['recipients-clear','전체 해제 · 저장 가능','Case 9-1',()=>sample('clear')],
       ['permission-error','권한 저장 실패 · 저장 클릭','Case 6-2',()=>sample('permission-error')],
       ['mail-error','수신자 저장 실패 · 저장 클릭','Case 9-2',()=>sample('mail-error')],
