@@ -215,8 +215,6 @@ input { font: inherit; }
 .bulk-errors-toggle input:checked + i::after { transform: translateX(14px); }
 .bulk-errors-toggle input:focus-visible + i { outline: 2px solid var(--primary); outline-offset: 2px; }
 .bulk-no-errors { text-align: center !important; color: var(--text-mut); padding: 30px !important; }
-.bulk-result-error { background: #fff2f2; }
-.bulk-result-error td:first-child { border-left: 3px solid var(--danger); }
 .bulk-analysis-error { min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px; color: var(--danger); }
 .bulk-analysis-error span { color: var(--text-sub); font-size: 11.5px; }
 .modal.bulk-ai-loading-modal { width: 410px; position: relative; padding: 34px 28px; }
