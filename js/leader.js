@@ -845,7 +845,8 @@
     return !a || a.deleted_at ? !1 : hasViewPermission(a) || directorySelfAsset(a, kind);
   }
   function directoryAssetAvailable(kind) {
-    return assetMgmtEnabled() ? window.DATA.categories.some(cat => catViewPermission(cat)) || assets.some(a => directorySelfAsset(a, kind)) : !1;
+    const ownProfile = kind === "member" && DEMO_DIRECTORY_MEMBER === ME;
+    return assetMgmtEnabled() && (ownProfile || window.DATA.categories.some(catViewPermission));
   }
   function directoryItems(kind) {
     const target = directoryTarget(kind),
@@ -2544,7 +2545,7 @@
     }
     window.MobileCases?.bind({mode:'leader',state,draw,me:ME,directoryTarget,worksitePhotos,setDirectory(value) {
       DIRECTORY_CASE = value;
-      DEMO_DIRECTORY_MEMBER = value === "retired" ? "오세훈" : "김민수";
+      DEMO_DIRECTORY_MEMBER = value === "retired" ? "오세훈" : value === "self" ? ME : value === "other" ? (ME === "이서연" ? "김민수" : "이서연") : "김민수";
       DEMO_DIRECTORY_WORKSITE = value === "fixed" ? myWorksites(ME).fixed : "강남점";
     }});
     window.addEventListener("storage", event => {

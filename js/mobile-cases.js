@@ -358,6 +358,25 @@
         })),event];redraw();
       })])];}
     // Each data scenario starts from a stable seed, including after an empty/permission scenario.
+    function memberProfileCase(key) {
+      restore();
+      const other = key.startsWith('other');
+      setDirectory(other ? 'other' : 'self');
+      state.directoryTab = 'info';
+      api.plan = key === 'plan' ? 'Standard' : 'Pro';
+      api.featureUse = key !== 'off';
+      api.managed = false;
+      for (const cat of D.categories) {
+        cat.view = key === 'other-view' ? '회사의 모든 구성원' : '관리자만';
+        cat.assign = cat.edit = '관리자만';
+      }
+      if (key === 'empty') {
+        for (const asset of D.assets) {
+          asset.assignments = (asset.assignments || []).filter(row => row.employee !== me);
+        }
+      }
+      redraw();
+    }
     function restoreCategories(){
       D.categories.splice(0,D.categories.length,...clone(baseline.categories));
       D.emptyGroups.splice(0,D.emptyGroups.length,...baseline.emptyGroups);
@@ -491,6 +510,17 @@
           item('switch-many','같은 대분류 후보 2개 이상',ref(mode,3)+' · Case 9-1',()=>{baseCats();redraw();}),
           item('switch-single','같은 대분류 후보가 현재 소분류 하나뿐',ref(mode,3)+' · Case 9-2',()=>{baseCats();api.managed=false;const g=D.categories.find(c=>c.sub===state.sub)?.group;D.categories.forEach(c=>{if(c.group===g)c.view=c.sub===state.sub?'회사의 모든 구성원':'관리자만';});redraw();}),
           item('switch-long','같은 대분류 소분류 다수 · 시트 스크롤',ref(mode,3)+' · 10번',()=>{baseCats();const base=D.categories.find(c=>c.sub===state.sub)||D.categories[0];for(let i=0;i<20;i++)D.categories.push({...clone(base),sub:'스크롤 확인 '+String(i+1).padStart(2,'0')});redraw();})]));
+        if (s === 'member-profile') {
+          const profile = (key,label,ref) => item('profile-'+key,label,shared(8)+' · Case '+ref,()=>memberProfileCase(key));
+          sections.unshift(group('구성원 상세 · 자산 카드 노출',[
+            profile('empty','본인 · 조회 권한 없음 · 배정 0건','1-4 · 4-2'),
+            profile('self','본인 · 조회 권한 없음 · 배정 있음','1-4 · 4-1'),
+            profile('other-view','다른 구성원 · 조회 가능','1-5'),
+            profile('other-none','다른 구성원 · 조회 권한 없음','1-6'),
+            profile('off','본인 · 자산 기능 OFF','1-7'),
+            profile('plan','본인 · 요금제 미충족','1-7')
+          ]));
+        }
         if (mode === 'leader' && (s === 'member-profile' || s === 'worksite-profile')) {
           const foldSelector = '#app [data-directory-fold="asset"]';
           if (document.querySelector(foldSelector)) {

@@ -18,6 +18,24 @@
   let saved = { leaderMode: "none", leaderTargets: [] };
   let draft = { leaderMode: "none", leaderTargets: [] };
 
+  let recipients = [], savedRecipients = [];
+  let failNext = null;
+  const byId = id => PermissionMembers.directory.find(m => m.userId === id);
+  const changed = (a,b) => a.length !== b.length || a.some(id => !b.includes(id));
+  const candidates = permission => PermissionMembers.directory.filter(m =>
+    m.account !== '계정 탈퇴' && TargetPicker.available(m.name,m.userId) &&
+    (m.role === 'admin' || (m.role === 'leader' && (permission.leaderMode === 'all' ||
+       (permission.leaderMode === 'specific' && permission.leaderTargets.includes(m.name))))));
+  function validRecipients(ids,permission) {
+    const eligible = new Set(candidates(permission).map(m=>m.userId));
+    return ids.filter(id=>eligible.has(id));
+  }
+  function fail(kind) {
+    if(failNext!==kind)return false;
+    failNext=null;
+    toast('에러가 발생하였습니다. 잠시 후 다시 시도해보세요.');
+    return true;
+  }
   function isDirty() {
     if (draft.leaderMode !== saved.leaderMode) return true;
     if (draft.leaderMode !== "specific") return false;
@@ -31,24 +49,26 @@
     return isDirty();
   }
 
-  function targetRowHtml() {
-    if (!draft.leaderTargets.length) {
-      return `<button type="button" class="perm-target-btn" data-target-open><span class="muted">선택</span><span class="chev">›</span></button>`;
+  function targetRowHtml(names = draft.leaderTargets, field = "target") {
+    if (!names.length) {
+      return `<button type="button" class="perm-target-btn" data-${field}-open><span class="muted">선택</span><span class="chev">›</span></button>`;
     }
-    const first = draft.leaderTargets[0];
-    const chip = `${first}${draft.leaderTargets.length > 1 ? `<span class="chip-more">+${draft.leaderTargets.length - 1}</span>` : ""}`;
+    const first = names[0];
+    const chip = `${first}${names.length > 1 ? `<span class="chip-more">+${(names.length - 1).toLocaleString()}</span>` : ""}`;
     return `
       <div class="perm-target-row">
-        <button type="button" class="perm-target-chips" data-target-open>
+        <button type="button" class="perm-target-chips" data-${field}-open>
           <span class="picker-avatar sm" style="background:${avatarColor(first)}">${first[0]}</span>
           <span class="perm-chip">${chip}</span>
         </button>
-        <button type="button" class="perm-target-clear" data-target-clear aria-label="선택 해제">${CLOSE_ICON}</button>
+        <button type="button" class="perm-target-clear" data-${field}-clear aria-label="선택 해제">${CLOSE_ICON}</button>
       </div>`;
   }
 
   function bodyHtml() {
     const leaderOn = draft.leaderMode !== "none";
+    const retained = new Set(validRecipients(savedRecipients,draft));
+    const removed = savedRecipients.filter(id=>!retained.has(id)).map(id=>byId(id).name);
     return `
       <div class="settings-card">
         <h4>자산 관리 권한</h4>
@@ -65,16 +85,24 @@
           <label class="opt child"><input type="radio" name="leader-mode" value="specific"${draft.leaderMode === "specific" ? " checked" : ""}><span>특정 리더</span></label>
           ${draft.leaderMode === "specific" ? `<div class="perm-target-wrap" style="margin-left:44px">${targetRowHtml()}</div>` : ""}
         ` : ""}
+        ${canSave() && removed.length ? `<p role="status" data-exclusions style="color:#a74316;margin-top:12px;font-size:13px">권한을 저장하면 ${removed.join(", ")} 님이 알림 수신자에서 제외됩니다.</p>` : ""}
+        <div class="settings-foot">
+          <button class="btn primary" data-save${canSave() ? "" : " disabled"}>저장</button>
+        </div>
       </div>
-      <div class="settings-foot">
-        <button class="btn primary" data-save${canSave() ? "" : " disabled"}>저장</button>
-      </div>`;
+      <section class="settings-card" style="margin-top:16px" aria-labelledby="recipient-heading">
+        <h4 id="recipient-heading">알림 수신자</h4>
+        <p class="hint" style="font-size:13px;line-height:1.6">구성원이 퇴사하거나 근무지가 비활성화된 후에도 배정된 자산이 남아있으면 알림이 발송됩니다. 관리자와 자산 관리 권한이 있는 리더 중에서 수신자를 선택할 수 있습니다.</p>
+        ${targetRowHtml(recipients.map(id=>byId(id).name), "recipient")}
+        <div class="settings-foot"><button class="btn primary" data-save-recipients${changed(recipients,savedRecipients) ? "" : " disabled"}>저장</button></div>
+      </section>`;
   }
 
   let navigationGuardBound = false;
   function confirmNavigation(onLeave) {
     window.confirmAssetExit("navigate", () => {
       draft = { leaderMode: saved.leaderMode, leaderTargets: [...saved.leaderTargets] };
+      recipients = [...savedRecipients];
       onLeave();
     });
   }
@@ -88,7 +116,7 @@
       const destination = new URL(link.href, window.location.href);
       if (!['http:', 'https:'].includes(destination.protocol)) return;
       if (destination.origin === window.location.origin && destination.pathname === window.location.pathname && destination.search === window.location.search) return;
-      if (!isDirty()) return;
+      if (!isDirty() && !changed(recipients,savedRecipients)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       confirmNavigation(() => window.location.assign(destination.href));
@@ -135,18 +163,113 @@
     const clearBtn = body.querySelector("[data-target-clear]");
     if (clearBtn) clearBtn.onclick = () => { draft.leaderTargets = []; renderBody(); };
 
+    body.querySelector('[data-recipient-open]').onclick = () => openRecipients(candidates(saved));
+    const clear = body.querySelector('[data-recipient-clear]');
+    if(clear) clear.onclick = () => { recipients=[]; renderBody(); };
+    body.querySelector('[data-save-recipients]').onclick = () => {
+      if(!changed(recipients,savedRecipients) || fail('recipients'))return;
+      recipients = validRecipients(recipients,saved);
+      savedRecipients = [...recipients];
+      toast("저장되었습니다.");
+      renderBody();
+    };
     const saveBtn = body.querySelector("[data-save]");
     saveBtn.onclick = () => {
-      if (saveBtn.disabled) return;
+      if (saveBtn.disabled || fail("permission")) return;
+      savedRecipients = validRecipients(savedRecipients,draft);
+      recipients = validRecipients(recipients,draft);
       saved = { leaderMode: draft.leaderMode, leaderTargets: [...draft.leaderTargets] };
       toast("저장되었습니다.");
       renderBody();
     };
   }
 
+  function openRecipients(people) {
+    const selected = new Set(recipients);
+    const root = document.createElement('div');
+    root.className='modal-back';
+    root.innerHTML=`<div class="modal picker-modal" role="dialog" aria-modal="true" aria-label="알림 수신자" style="width:680px">
+      <h3>알림 수신자</h3>
+      <div class="picker-split">
+        <div class="picker-split-left">
+          <input type="search" class="picker-search" placeholder="이름 검색" aria-label="이름 검색">
+          <div class="picker-toolbar"><label class="picker-check"><input type="checkbox" data-select-all>전체 선택</label>
+          <span class="right">전체 <b data-total></b></span></div>
+          <div class="picker-memberlist" data-list></div>
+        </div>
+        <div class="picker-split-right">
+          <div class="picker-selected-head"><span>선택됨 <b data-count></b></span></div>
+          <div class="picker-selected-list" data-selected-list></div>
+        </div>
+      </div>
+      <div class="foot"><button class="btn" data-close>취소</button><button class="btn primary" data-ok>적용</button></div>
+    </div>`;
+    document.body.append(root);
+    const el = q => root.querySelector(q);
+    const query=el('input[type=search]'), all=el('[data-select-all]'), ok=el('[data-ok]');
+    const matches=()=>people.filter(m=>m.name.includes(query.value.trim()));
+    function refresh(){
+      const rows=matches();
+      const chosen=rows.filter(m=>selected.has(m.userId));
+      all.disabled=!rows.length;
+      all.checked=!!rows.length && chosen.length===rows.length;
+      all.indeterminate=!!chosen.length && !all.checked;
+      el('[data-total]').textContent=rows.length.toLocaleString();
+      el('[data-count]').textContent=selected.size.toLocaleString();
+      ok.disabled=!changed([...selected],recipients);
+      el('[data-list]').innerHTML=rows.map(m=>`<label class="picker-member-row">
+        <input type="checkbox" data-member="${m.userId}" ${selected.has(m.userId)?'checked':''}>
+        ${window.pickerAvatarHtml(m.name,avatarColor(m.name),m.role==='admin'?'관리자':'리더')}
+        <span class="picker-member-info"><b>${m.name}</b><span>${m.team} · ${m.role==='admin'?'관리자':'리더'}</span></span>
+      </label>`).join('')||'<p class="muted" style="padding:16px">검색 결과가 없습니다.</p>';
+      el('[data-selected-list]').innerHTML=[...selected].map(id=>`<div class="picker-selected-row">
+        <span class="picker-avatar sm" style="background:${avatarColor(byId(id).name)}">${byId(id).name[0]}</span>
+        <span>${byId(id).name}</span><button class="picker-selected-remove" data-remove="${id}" aria-label="${byId(id).name} 제거">${CLOSE_ICON}</button>
+      </div>`).join('')||'<p class="muted" style="padding:16px">선택된 인원이 없습니다.</p>';
+    }
+    function select(id,on){ if(on)selected.add(id);else selected.delete(id); }
+    query.oninput=refresh;
+    all.onchange=()=>{matches().forEach(m=>select(m.userId,all.checked));refresh();};
+    el('[data-list]').onchange=e=>{if(e.target.dataset.member){select(e.target.dataset.member,e.target.checked);refresh();}};
+    el('[data-selected-list]').onclick=e=>{const button=e.target.closest('[data-remove]');if(button){selected.delete(button.dataset.remove);refresh();}};
+    el('[data-close]').onclick=()=>{root.remove();document.querySelector('[data-recipient-open]').focus();};
+    ok.onclick=()=>{recipients=[...selected];root.remove();renderBody();document.querySelector('[data-recipient-open]').focus();};
+    const search=value=>{query.value=value;refresh();};
+    const reset=()=>{selected.clear();recipients.forEach(id=>selected.add(id));search('');};
+    window.DashboardCases?.attach(root,{title:'알림 수신자',reference:'Web26 · 8-1번',handlesSearch:true,handlesSelection:true,reset,cases:[
+      ['recipient-search','후보 이름 검색','8-1번',()=>search(people[0]?.name || '')],
+      ['recipient-none','검색 결과 없음','8-1번',()=>search('없는 구성원')],
+      ['recipient-clear','모두 해제','8-1번',()=>{selected.clear();search('');}],
+      ['recipient-all','후보 전체 선택','8-1번',()=>{people.forEach(m=>selected.add(m.userId));search('');}],
+      ['recipient-same','기존 선택 유지 · 적용 비활성','8-1번',reset]
+    ]});
+    refresh();query.focus();
+  }
+
   if(window.PrototypeCases){
-    const apply=key=>{draft={leaderMode:key,leaderTargets:key==='specific'?['이서연']:[]};renderBody();};
-    window.PrototypeCases.fixture({id:'asset-settings',title:'설정 > 자산 관리',reference:'Web26',matches:()=>true,reset:()=>{draft={leaderMode:saved.leaderMode,leaderTargets:[...saved.leaderTargets]};renderBody();},cases:[
+    const restore=()=>{draft=structuredClone(saved);recipients=[...savedRecipients];failNext=null;renderBody();};
+    const apply=key=>{draft={leaderMode:key,leaderTargets:key==='specific'?['이서연']:[]};failNext=null;renderBody();};
+    const sample=key=>{
+      const leader=['selected','revoke','clear'].includes(key);
+      saved={leaderMode:leader?'specific':'none',leaderTargets:leader?['이서연']:[]};
+      savedRecipients=leader?['staff-01','staff-02']:[];
+      restore();
+      if(key==='revoke')draft={leaderMode:'none',leaderTargets:[]};
+      if(key==='clear')recipients=[];
+      if(['both','permission-error','mail-error'].includes(key)){
+        draft.leaderMode='all';recipients=['staff-01'];
+        if(key!=='both')failNext=key==='permission-error'?'permission':'recipients';
+      }
+      renderBody();
+    };
+    window.PrototypeCases.fixture({id:'asset-settings',title:'설정 > 자산 관리',reference:'Web26',matches:()=>true,reset:restore,cases:[
+      ['recipients-empty','수신자 없음 · 관리자만 후보','Case 8-1',()=>sample('empty')],
+      ['recipients-selected','관리자·권한 리더 수신','Case 8-2',()=>sample('selected')],
+      ['recipients-both','두 영역 변경 · 개별 저장','6·9번',()=>sample('both')],
+      ['recipients-revoke','권한 회수 · 제외 대상 안내','Case 6-3',()=>sample('revoke')],
+      ['recipients-clear','전체 해제 · 저장 가능','Case 9-1',()=>sample('clear')],
+      ['permission-error','권한 저장 실패 · 저장 클릭','Case 6-2',()=>sample('permission-error')],
+      ['mail-error','수신자 저장 실패 · 저장 클릭','Case 9-2',()=>sample('mail-error')],
       ['none','관리자만','4·5번',()=>apply('none')],['all','모든 리더 포함','5-1번',()=>apply('all')],['specific','특정 리더 선택 완료','5-2번',()=>apply('specific')],['empty','특정 리더 선택 없음·저장 비활성','5-2·6번',()=>{draft={leaderMode:'specific',leaderTargets:[]};renderBody();}]
     ]});
   }
