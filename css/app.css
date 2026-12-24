@@ -206,9 +206,6 @@ input { font: inherit; }
 .bulk-tag-options { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
 .bulk-tag-options label { display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 5px; cursor: pointer; }
 .bulk-tag-options label:hover { background: var(--primary-weak); }
-.bulk-tag-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 8px 0 12px; }
-.bulk-tag-unknown b { width: 100%; color: var(--danger); font-size: 11px; }
-.bulk-tag-unknown button { border: 1px solid var(--danger); border-radius: 5px; color: var(--danger); padding: 4px 7px; font-size: 11px; }
 .bulk-tag-manage-button { margin-right: auto; }
 .bulk-errors-toggle { display: flex; align-items: center; gap: 9px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .bulk-errors-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
