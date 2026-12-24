@@ -143,12 +143,16 @@
   const emptyListIcon = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M7 11h42v7H7zM7 25h30M7 25v7h24M7 39h22M7 39v7h24"/><circle cx="46" cy="39" r="10"/><path d="m42 35 8 8m0-8-8 8"/></svg>';
   // 앱 공통06. 같은 소분류명이 다른 대분류에도 있을 수 있다.
   const categoryKey = c => JSON.stringify([c.group, c.sub]);
-  function openSubSelect(cats, current, onApply) {
+  function groupCategories(cats) {
     const groups = new Map();
     for (const c of cats) {
       if (!groups.has(c.group)) groups.set(c.group, []);
       groups.get(c.group).push(c);
     }
+    return groups;
+  }
+  function openSubSelect(cats, current, onApply) {
+    const groups = groupCategories(cats);
     const selected = new Set(current.map(categoryKey));
     const p = overlay("mapp-fullpage-back sub-picker", 160);
     p.setAttribute("role", "dialog");
@@ -261,6 +265,7 @@
       limit = Infinity, showStatus = false, onApply }) {
     const pageSize = 20;
     const cats = window.DATA.categories.filter(c => window.AssetAccess.scope(c, "view", me) && window.AssetAccess.scope(c, "assign", me));
+    const groups = [...groupCategories(cats)];
     const selection = new Map();
     const p = overlay("mapp-fullpage-back asset-picker", 150);
     p.setAttribute("role", "dialog");
@@ -272,9 +277,11 @@
       </header>
       <div class="pk-filter">
         <strong>분류</strong>
-        <div>
-          <button type="button" aria-label="분류 초기화" data-pk-reset><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M20 11a8 8 0 1 0-2 7"/></svg></button>
-          <button type="button" aria-label="분류 선택" data-pk-sub><span data-pk-sub-label></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+        <div data-pk-filters>
+          <button type="button" aria-label="분류 초기화" data-pk-reset hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M20 11a8 8 0 1 0-2 7"/></svg></button>
+          ${groups.map(([name]) => `<button type="button" data-pk-sub="${esc(name)}" aria-haspopup="dialog">
+            <span data-pk-sub-label></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+          </button>`).join("")}
         </div>
       </div>
       <div class="mapp-fullpage-body">
@@ -284,7 +291,8 @@
       </div>
       <button type="button" class="pk-apply" data-pk-apply disabled>적용</button>`;
     const list = p.querySelector("[data-pk-list]"), input = p.querySelector("[data-pk-q]");
-    const apply = p.querySelector("[data-pk-apply]"), chip = p.querySelector("[data-pk-sub-label]");
+    const apply = p.querySelector("[data-pk-apply]"), filters = p.querySelector("[data-pk-filters]");
+    const resetFilter = filters.querySelector("[data-pk-reset]"), chips = filters.querySelectorAll("[data-pk-sub]");
     const scroll = p.querySelector(".mapp-fullpage-body");
     let subs, fixtureEmpty, matches, offset;
     function update() {
@@ -308,10 +316,24 @@
         </span></label>`).join(""));
       update();
     }
+    // 칩과 팝업 모두 분류 관리 순서로 표시한다. 필터는 모든 대분류에서 함께 적용한다.
+    function setFilter(values) {
+      subs = values;
+      const keys = new Set(subs.map(categoryKey));
+      resetFilter.hidden = !keys.size;
+      filters.scrollLeft = 0;
+      groups.forEach(([name, items], i) => {
+        const selected = items.filter(c => keys.has(categoryKey(c)));
+        const label = selected.length ? selected[0].sub + (selected.length > 1 ? "+" + (selected.length - 1) : "") : name;
+        const chip = chips[i];
+        chip.querySelector("[data-pk-sub-label]").textContent = label;
+        chip.classList.toggle("is-selected", !!selected.length);
+        chip.setAttribute("aria-label", name + " 분류 선택, " + (selected.length ? selected.map(c => c.sub).join(", ") : "미선택"));
+      });
+      draw();
+    }
     function draw() {
       const query = input.value.trim().toLowerCase();
-      chip.textContent = subs.length ? subs[0].sub + (subs.length > 1 ? " +" + (subs.length - 1) : "") : "전체";
-      chip.parentElement.setAttribute("aria-label", "분류 선택, " + chip.textContent);
       const pool = fixtureEmpty ? [] : candidates();
       const keys = new Set(subs.map(categoryKey));
       matches = pool.filter(a => (!keys.size || keys.has(categoryKey(a))) &&
@@ -335,8 +357,8 @@
       if (!box.checked) selection.delete(id);
       update();
     };
-    p.querySelector("[data-pk-sub]").onclick = () => openSubSelect(cats, subs, v => { subs = v; draw(); });
-    p.querySelector("[data-pk-reset]").onclick = () => { subs = []; draw(); };
+    chips.forEach(chip => chip.onclick = () => openSubSelect(cats, subs, setFilter));
+    resetFilter.onclick = () => setFilter([]);
     input.oninput = draw;
     p.querySelector("[data-pk-back]").onclick = () => p.remove();
     apply.onclick = () => {
@@ -344,13 +366,22 @@
       p.remove();
       onApply([...selection.keys()], selection);
     };
+    const sampleSub = cats.find(c => c.sub === "노트북") || cats[0];
+    // 전체 선택으로 정규화되지 않도록 예시에서도 한 항목 이상은 남긴다.
+    const sampleGroup = groups.find(([, items]) => items.length >= 2);
+    const sampleMultiple = [];
+    if (sampleGroup) {
+      const secondGroup = groups.find(([name]) => name !== sampleGroup[0]);
+      const sample = [...sampleGroup[1].slice(0, 3), ...(secondGroup?.[1].slice(0, 2) || [])];
+      sampleMultiple.push(...sample.slice(0, cats.length - 1));
+    }
     function reset(example = "default") {
       fixtureEmpty = example === "empty";
       input.value = example === "search-none" ? "검색결과없는조건" : "";
-      subs = example === "default" ? [...initialSubs] : [];
       selection.clear();
       if (example === "default") initialIds.forEach(id => selection.set(id, initialCategories.get(id)));
-      draw();
+      const presets = { default: initialSubs, "filter-one": [sampleSub], "filter-multiple": sampleMultiple };
+      setFilter(presets[example] || []);
       const count = { one: 1, several: 3, limit }[example];
       if (count) {
         matches.slice(0, Math.min(count, limit)).forEach(a => selection.set(a.id, categoryKey(a)));
@@ -360,6 +391,9 @@
     reset();
     const available = candidates().length;
     window.MobileCases?.fixture(p, "자산 선택", "App 공통05", [
+      ["filter-all", "분류 · 전체 조회", "Case 2-1", () => reset("filter-all")],
+      ["filter-one", "분류 · 소분류 1개", "Case 2-2", () => reset("filter-one"), cats.length < 2],
+      ["filter-multiple", "분류 · 같은 대분류에서 2개 이상", "Case 2-3", () => reset("filter-multiple"), sampleMultiple.length < 2],
       ["none", "선택 없음", "4·5번", () => reset("none")],
       ["one", "한 개 선택", "4·5번", () => reset("one"), !available || !limit],
       ["several", "복수 선택", "4·5번", () => reset("several"), Math.min(limit, available) < 2],
