@@ -4,19 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>기능 설정 — Shopl 프로토타입</title>
-<link rel="stylesheet" href="css/app.css?v=20261217web13">
+<link rel="stylesheet" href="css/app.css?v=20261229asset02">
 </head>
 <body>
 <div class="app" id="app"></div>
-<script src="js/shell.js?v=20261103feature29"></script>
+<script src="js/shell.js?v=20261229asset02"></script>
 <script src="js/data.js?v=20261216aiscope"></script>
 <script src="js/qa-panel.js?v=20261216aiscope"></script>
-<script src="js/case-scenarios.js?v=20261104cases-final"></script>
+<script src="js/case-scenarios.js?v=20261229asset02"></script>
 <script src="js/dashboard-cases.js?v=20261209dc12"></script>
-<script src="js/feature-settings.js?v=20261127web29"></script>
+<script src="js/feature-settings.js?v=20261229asset02"></script>
 <script>
   Shell.mount({ active: "features", title: "기능 설정" });
   FeatureSettingsScreen.render();
+</script>
+<script>
+  // 검토 링크에서도 같은 시나리오 패널을 사용한다.
+  document.addEventListener('DOMContentLoaded', () => {
+    const review = new URLSearchParams(location.search).get('review');
+    if (!['trial', 'trial-off', 'on', 'off'].includes(review)) return;
+    const panel = document.getElementById('case-scenarios');
+    panel?.querySelector('[data-case-id="' + review + '"]')?.click();
+    panel?.querySelector('[data-panel-toggle][aria-expanded="true"]')?.click();
+  }, {once:true});
 </script>
 </body>
 </html>
