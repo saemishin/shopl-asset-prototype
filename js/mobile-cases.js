@@ -1,4 +1,4 @@
-/* 앱 리더·직원 디자인 검토용. URL 이동·팝업 열기·Toast 시연 없이 현재 화면의 메모리만 변경한다. */
+/* 앱 리더·직원 디자인 검토용. 자산 상세 조회 실패는 현재 화면에서 공통 오류 Toast로 확인한다. */
 (() => {
   const D=window.DATA, clone=x=>JSON.parse(JSON.stringify(x)), attached=new WeakMap(), activeByRoot=new WeakMap();
   const baseline=clone({assets:D.assets,categories:D.categories,emptyGroups:D.emptyGroups,links:D.links,tags:D.tags,extraFields:D.extraFields});
@@ -74,13 +74,26 @@
   const ref=(mode,n)=>`App(${mode==='leader'?'L':'E'})${String(n).padStart(2,'0')}`;
   const common=n=>`App 공통${String(n).padStart(2,'0')}`;
   const shared=n=>`App(E,L)${String(n).padStart(2,'0')}`;
-  api.bind=({mode,state,draw,me,setDirectory,directoryTarget,worksites,worksitePhotos})=>{
+  api.bind=({mode,state,draw,toast,me,setDirectory,directoryTarget,worksites,worksitePhotos})=>{
     const defaultWorksitePhotos = {...worksitePhotos};
     let originalHistoryTarget;
+    const detailError=()=>toast('에러가 발생하였습니다. 잠시 후 다시 시도해보세요.');
+    // 목록에서 다음 상세 진입 한 번만 실패시킨다. 목록을 다시 그리지 않아 검색 조건과 스크롤이 유지된다.
+    const initialFailure='detail-first-fail';
+    let pendingList=null;
+    api.failDetailOnce=()=>{
+      if(provider.active!==initialFailure || !pendingList?.isConnected)return false;
+      pendingList=null;
+      provider.active='default';
+      detailError();
+      window.PrototypeCases.refresh();
+      return true;
+    };
     const asset=()=>D.assets.find(a=>a.id===state.detailAssetId);
     const tab=()=>state.screen==='asset-detail'?(document.querySelector('#app [data-detail-tab].active')?.dataset.detailTab||'assignment'):null;
     function redraw(){const selectedTab=tab();draw();if(selectedTab)document.querySelector('#app [data-detail-tab="'+selectedTab+'"]')?.click();window.PrototypeCases.refresh();}
     function reset(){
+      pendingList=null;
       AssetThumbnail.failedOnce.clear();
       if (worksitePhotos) {
         for (const site of Object.keys(worksitePhotos)) delete worksitePhotos[site];
@@ -215,7 +228,7 @@
           if(d.editingId) d.note='<p>인수 시 외관 확인 완료</p>';
           else if(!AssetProducts.matches(d.productId,d.product,D.categories.find(c=>c.group+'|'+c.sub===d.category))){
             const selected=D.categories.find(c=>c.group+'|'+c.sub===d.category);
-            const pick=AssetProducts.search('',selected)[0];
+            const pick=AssetProducts.search('',selected).find(p=>p.id!==d.rejectedProductId);
             if(pick){d.category=pick.group+'|'+pick.sub;d.productId=pick.id;d.product=pick.name;}
           }
         }
@@ -298,7 +311,8 @@
           item('form-view-lost','조회 권한 상실',shared(1)+' · 14-6번',()=>arm('view-lost'))
         ]:[item('form-manage-lost','자산 관리 권한 상실',shared(1)+' · 14-4번',()=>arm('manage-lost'))]),
         item('form-category-lost','소분류 삭제',shared(1)+' · 14-5번',()=>arm('category-lost')),
-        item('form-save-error','일시 오류 · 재시도',shared(1)+' · 14-7번',()=>arm('error'))
+        item('form-save-error','일시 오류 · 재시도',shared(1)+' · 14-7번',()=>arm('error')),
+        ...(!d.editingId ? [item('form-product-lost','저장 시 품목 삭제 · 다시 선택',shared(1)+' · Case 14-9',()=>arm('product-lost'))] : [])
       ])];
     }
     api.formCases=formCases;
@@ -431,10 +445,16 @@
       summary:'현재 화면에서 확인할 조건을 선택하세요. 다른 화면이나 팝업으로 이동하지 않습니다.',reset,
       sections:()=>{
         const s=state.screen;
+        if(pendingList && (!pendingList.isConnected || provider.active!==initialFailure)){
+          pendingList=null;
+          if(provider.active===initialFailure)provider.active='default';
+        }
         if(s==='menu'||s==='plan-features'||s==='asset-feature'||s==='asset-plan-guide')return[featureCases()];
         if(s==='asset-detail'){
           const groups=tab()==='history'?historyCases():tab()==='info'?detailCases().filter(g=>g.title!=='연결된 자산'):detailCases();
-          return [...groups,group('상단 헤더',[
+          return [...groups,group('자산 상세 조회',[
+            item('detail-reload-fail','재조회 실패 · 현재 정보 유지',shared(2)+' · Case 4',detailError)
+          ]),group('상단 헤더',[
             item('share-asset','자산 링크 공유',shared(2)+' · 1-2번',()=>document.querySelector('#app [data-asset-share]')?.click()),
             item('summary-long','긴 품목명·고유관리번호',shared(2)+' · 3번',()=>{
               const a=asset();a.product='LG 그램 16 울트라슬림 노트북 (2024년형 화이트 에디션)';
@@ -546,6 +566,13 @@
         if(search)sections.push(group('검색 결과',[
           item('search-none','검색 결과 없음',provider.reference+' · 검색',()=>setInput(document.getElementById('app'),'[data-mapp-search],[data-worksite-search],.mapp-directory-search input','검색결과없는조건')),
           item('search-clear','검색어 없음',provider.reference+' · 검색',()=>setInput(document.getElementById('app'),'[data-mapp-search],[data-worksite-search],.mapp-directory-search input',''))]));
+        if(document.querySelector('#app [data-asset-card],#app [data-directory-asset]')){
+          sections.push(group('자산 상세 조회',[
+            item(initialFailure,'다음 자산 선택 시 최초 조회 실패 · 1회',shared(2)+' · Case 3',()=>{
+              pendingList=document.querySelector('#app .mapp-screen');
+            })
+          ]));
+        }
         return sections;
       }};
     api.pageReference=()=>descriptor()[1];

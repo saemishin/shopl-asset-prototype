@@ -595,6 +595,8 @@
     window.AssetMemo.mountTextarea(noteInput);
     const saveBtn = back.querySelector("#areg-save");
     let selectedProductId = opts.asset?.productId || null;
+    // 모의 응답에서 거절된 품목은 이 등록 초안의 검색 결과에서만 제외한다.
+    let rejectedProductId = null;
     let initialEditValues = null,
       savedNumberError = null,
       savedNameError = null;
@@ -706,7 +708,8 @@
     function openProdMenu() {
       if (nameInput.readOnly) return;
       closeProdMenu();
-      const options = window.AssetProducts.search(nameInput.value, findCat(catValue));
+      const options = window.AssetProducts.search(nameInput.value, findCat(catValue))
+        .filter(p => p.id !== rejectedProductId);
       prodMenu = document.createElement("div");
       prodMenu.className = "dropdown-menu";
       prodHi = 0;
@@ -1407,7 +1410,7 @@
     let registrationReview;
     if(window.DashboardCases){
       const samplePhoto=i=>({id:'design-photo-'+i,color:['#d8e7ff','#ffe6d5','#def4e5'][i%3],at:'2026-09-01 10:00',by:'dana'});
-      const fill=()=>{const product=window.AssetProducts.search('',findCat(catValue))[0];if(product)pickProduct(product);};
+      const fill=()=>{const product=window.AssetProducts.search('',findCat(catValue)).find(p=>p.id!==rejectedProductId);if(product)pickProduct(product);};
       const ref=opts.asset?'Web09':'Web06';
       const cases = [
         ['product-no-result','품목 검색 결과 없음',opts.asset?'2번':'3번',()=>{nameInput.focus();nameInput.value='검색 결과 없음 999';nameInput.dispatchEvent(new Event('input',{bubbles:true}));}],
@@ -1453,6 +1456,9 @@
           }]);
         }
       } else {
+        cases.push(['product-lost','저장 시 품목 삭제 · 다시 선택','Case 14-7',() => {
+          if (!selectedProductId) fill();
+        }]);
         cases.push(['save-response-lost','고유관리번호 미입력 · 저장 시 응답 유실','Case 14-6',() => {
           fill();
           assetNoInput.value = '';
@@ -1492,6 +1498,17 @@
       if (opts.asset && !target) return;
       checkValid();
       if (saveBtn.disabled || photos.some(photo=>photo.upload)) return;
+      if (!opts.asset && registrationReview?.active === 'product-lost') {
+        registrationReview.active = '';
+        rejectedProductId = selectedProductId;
+        selectedProductId = null;
+        checkValid();
+        window.PrototypeCases.refresh();
+        toast("저장에 실패했습니다. 다시 시도해 주세요.");
+        // 저장 클릭의 바깥 영역 처리 후 포커스를 옮겨 최신 후보를 연다.
+        requestAnimationFrame(() => { if (nameInput.isConnected) nameInput.focus(); });
+        return;
+      }
       if (opts.asset) {
         const { asset, cat } = target;
         if(assetNoDup(assetNoInput.value.trim())) {

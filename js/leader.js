@@ -1699,15 +1699,19 @@
         save.focus();
         return;
       }
-      selected.forEach(a => {
-        const record = { ...target, since: dateIso };
-        (a.assignments ||= []).push(record);
-        a.status = "assigned";
-        logActivity(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(dateIso) });
-      });
+      // 응답을 받지 못한 두 상황은 모의 서버의 반영 여부만 다르고 화면 처리는 같다.
+      const unknown = outcome === "unknown-saved" || outcome === "unknown-unsaved";
+      if (outcome === "success" || outcome === "unknown-saved") {
+        selected.forEach(a => {
+          const record = { ...target, since: dateIso };
+          (a.assignments ||= []).push(record);
+          a.status = "assigned";
+          logActivity(a, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(dateIso) });
+        });
+      }
       back.remove();
-      toast("배정되었습니다.");
       onDone();
+      toast(unknown ? "저장 결과를 확인할 수 없습니다. 입력한 내용이 반영되었는지 확인해 주세요." : "배정되었습니다.");
     }
     save.onclick = () => {
       if (save.disabled || back.inert) return;
@@ -1741,7 +1745,9 @@
         id:"leader-assign-confirm", title:"배정 확인", reference:"App(L)04 · 6-1번",
         summary:"결과를 선택하고 [확인]을 누르세요. 취소하면 작성값이 유지됩니다.",
         sections:[{ title:"배정 결과", items:[
-          ["success","정상 배정","6-1-1"], ["changed","설정 변경 · 전체 미반영","6-1-2"], ["error","시스템 오류 · 작성값 유지","6-1-3"]
+          ["success","정상 배정","6-1-1"], ["changed","설정 변경 · 전체 미반영","6-1-2"], ["error","배정 실패 확인 · 작성값 유지","6-1-3"],
+          ["unknown-saved","응답 유실 · 실제 배정 완료","6-1-4"],
+          ["unknown-unsaved","응답 유실 · 실제 미반영","6-1-4"]
         ].map(([key,label,no])=>({id:"ma-"+key, label, reference:"Case "+no, run(){outcome=key;}})) }]
       });
     };
@@ -2117,12 +2123,12 @@
       if (root.querySelectorAll("[data-directory-asset]").forEach(row => row.onclick = () => {
         const kind = ["member-profile","directory-member-assets"].includes(state.screen) ? "member" : "worksite",
           a = assets.find(asset => asset.id === row.dataset.directoryAsset);
-        !a || !directoryAssetAvailable(kind) || !directoryCanViewAsset(a, kind) || (state.detailTarget = directoryTarget(kind), state.directoryDetailFrom = state.screen, state.listScroll = root.querySelector(".mapp-screen").scrollTop, state.detailAssetId = a.id, state.screen = "asset-detail", state.holderQuery = "", state.holderCategory = "employee", state.holderPage = 1, draw());
+        !a || !directoryAssetAvailable(kind) || !directoryCanViewAsset(a, kind) || window.MobileCases?.failDetailOnce?.() || (state.detailTarget = directoryTarget(kind), state.directoryDetailFrom = state.screen, state.listScroll = root.querySelector(".mapp-screen").scrollTop, state.detailAssetId = a.id, state.screen = "asset-detail", state.holderQuery = "", state.holderCategory = "employee", state.holderPage = 1, draw());
       }), root.querySelectorAll("[data-asset-card]").forEach(card => {
         card.setAttribute("role", "button"), card.tabIndex = 0;
         const open = () => {
           const a = assets.find(x => x.id === card.dataset.assetId);
-          !a || !hasViewPermission(a) || (state.listScroll = root.querySelector(".mapp-screen").scrollTop, delete state.directoryDetailFrom, state.detailTarget = null, state.detailAssetId = a.id, state.screen = "asset-detail", state.holderQuery = "", state.holderCategory = "employee", state.holderPage = 1, draw());
+          !a || !hasViewPermission(a) || window.MobileCases?.failDetailOnce?.() || (state.listScroll = root.querySelector(".mapp-screen").scrollTop, delete state.directoryDetailFrom, state.detailTarget = null, state.detailAssetId = a.id, state.screen = "asset-detail", state.holderQuery = "", state.holderCategory = "employee", state.holderPage = 1, draw());
         };
         card.onclick = open, card.onkeydown = e => {
           (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open());
@@ -2304,7 +2310,8 @@
           },
           renderProductMenu2 = function () {
             if(productInput.readOnly)return;
-            const options = window.AssetProducts.search(productInput.value, addCategory(draft));
+            const options = window.AssetProducts.search(productInput.value, addCategory(draft))
+              .filter(p => p.id !== draft.rejectedProductId);
             productMenu.innerHTML = options.map(p => `<button type="button" data-add-product-pick="${esc(p.id)}">${esc(p.name)}</button>`).join("") || '<div class="mapp-add-suggest-empty">검색 결과가 없습니다.</div>';
             productMenu.hidden = false;
             productMenu.querySelectorAll("button").forEach((button,i) => button.onclick = () => {
@@ -2380,7 +2387,18 @@
         const save = root.querySelector("[data-add-save]");
         save && (save.onclick = () => {
           syncAddDraft2();
+          // 공통 검증에서 한 번만 소비하는 모의 응답을 확인한다.
+          const productRejected = !draft.editingId && draft.saveCase === 'product-lost';
           if(MappAssetForm.blocked({draft,category:addCategory(draft),me:ME,exit:exitForm,toast,validate:updateAddValidity2,root}))return;
+          if (productRejected) {
+            draft.rejectedProductId = draft.productId;
+            draft.productId = null;
+            updateAddValidity2();
+            toast("저장에 실패했습니다. 다시 시도해 주세요.");
+            productInput.scrollIntoView({block:'center',behavior:'instant'});
+            requestAnimationFrame(() => { if (productInput.isConnected) productInput.focus({preventScroll:true}); });
+            return;
+          }
           updateAddValidity2();
           if(!addDraftValid(draft, field('note')) || !editDirty(draft))return;
           if (draft.editingId) {
@@ -2421,9 +2439,8 @@
           }
           state.screen = "sub-detail", state.subGroup = cat.group, state.sub = cat.sub, state.addDraft = null, state.addOrigin = null, state.statusFilter = "all", state.popupFilters = MappAssetFilter.empty(), state.subSearch = "", draw();
           const addedCard = root.querySelector(`[data-asset-id="${asset.id}"]`);
-          addedCard && (addedCard.scrollIntoView({
-            block: "nearest"
-          }), addedCard.classList.add("mapp-card-added")), toast("자산이 추가되었습니다.");
+          addedCard?.scrollIntoView({ block: "nearest" });
+          toast("자산이 추가되었습니다.");
         }), updateAddValidity2();
       }
       if (state.screen === "asset-add-category") {
@@ -2546,7 +2563,7 @@
         }, updateTagManageValidity2();
       }
     }
-    window.MobileCases?.bind({mode:'leader',state,draw,me:ME,directoryTarget,worksitePhotos,setDirectory(value) {
+    window.MobileCases?.bind({mode:'leader',state,draw,toast,me:ME,directoryTarget,worksitePhotos,setDirectory(value) {
       DIRECTORY_CASE = value;
       DEMO_DIRECTORY_MEMBER = value === "retired" ? "오세훈" : value === "self" ? ME : value === "other" ? (ME === "이서연" ? "김민수" : "이서연") : "김민수";
       DEMO_DIRECTORY_WORKSITE = value === "fixed" ? myWorksites(ME).fixed : "강남점";
