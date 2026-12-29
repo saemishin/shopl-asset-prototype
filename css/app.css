@@ -2229,11 +2229,6 @@ button.dthumb:hover { filter: brightness(0.94); }
 .tag-manage-name-field { flex: 1; min-width: 0; }
 .tag-manage-name-field > input { width: 100%; }
 .mapp-add-tag-manage-row, .tag-manage-list .cat-manage-row { align-items: flex-start; }
-/* 등록 후 정렬을 유지하면서 새 자산을 잠시 강조한다. */
-.mapp-card-added { animation: mapp-card-added 2s ease-out; }
-@keyframes mapp-card-added { from { background: var(--primary-weak); box-shadow: inset 0 0 0 1px var(--primary); } to { background: #fff; box-shadow: none; } }
-@media (prefers-reduced-motion: reduce) { .mapp-card-added { animation: none; } }
-
 /* 리더 상세: 모바일 정보 레이아웃 + 자산 전체 배정/보유 관리 */
 .mapp-leader-detail-body .dhead-id > div:last-child { min-width:0; }
 .mapp-leader-detail-body h1 { overflow-wrap:anywhere; }
