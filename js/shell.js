@@ -5,6 +5,8 @@
   const ASSET_MGMT_FLAG_KEY = "shopl_proto_assetMgmtUse";
   // 앱과 동일: 자산 관리는 Pro 이상(무료 체험 Pro 수준), 최초 ON. 사용자가 저장한 OFF는 유지.
   function assetMgmtOn() {
+    // 기능 설정 패널의 임시 사용값은 해당 화면의 메뉴에만 반영한다.
+    if (window.FeatureSettingsScreen?.assetMgmtOn) return window.FeatureSettingsScreen.assetMgmtOn();
     const plan = localStorage.getItem("shopl_proto_companyPlan") || "Enterprise";
     return ["Pro", "Enterprise", "Trial"].includes(plan) && localStorage.getItem(ASSET_MGMT_FLAG_KEY) !== "0";
   }

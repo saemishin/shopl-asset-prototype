@@ -985,9 +985,9 @@
     const cb = document.createElement("div");
     cb.className = "modal-back", cb.style.zIndex = 340, cb.innerHTML = `
       <div class="modal" style="width:380px">
-        <h3>삭제하시겠습니까?</h3>
+        <h3>자산을 삭제하시겠습니까?</h3>
         <div class="body">
-          <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.</span></div>
+          <div class="danger-note">${WARN_ICON}<span>삭제한 자산은 복구할 수 없으며, 다른 자산과의 연결도 모두 해제됩니다.</span></div>
           <div class="field" style="margin-top:14px;margin-bottom:0">
             <input type="text" data-del-input placeholder="입력">
           </div>
@@ -2130,7 +2130,6 @@
         box.checked = draft[group].has(box.dataset.v);
         if (box.checked) checked++;
       }
-      all.disabled = visible.length === 0;
       all.checked = checked > 0 && checked === visible.length;
       all.indeterminate = checked > 0 && checked < visible.length;
       let count = 0, total = 0;
@@ -2155,6 +2154,8 @@
       search.hidden = group !== "labels" || !source.length;
       find(".picker-toolbar").hidden = !source.length;
       const q = search.hidden ? "" : search.value.trim().toLowerCase();
+      all.closest(".picker-check").hidden = !!q;
+      all.disabled = !!q || !source.length;
       const matches = source.filter(([, label]) => label.toLowerCase().includes(q));
       list.innerHTML = matches.length ? matches.map(([v, label]) =>
         `<label class="opt"><input type="checkbox" data-v="${esc(v)}">${esc(label)}</label>`
@@ -2217,10 +2218,10 @@
         ["expiry-partial", "유효기한 부분 선택", "1·3·5번", () => preview("expiry", ["over", "soon"])],
         ["memo-has", "메모 있음", "3·5번", () => preview("note", ["has"])],
         ...(tags.length ? [
-          ["search-clear", "태그 검색어 지우기", "2번", () => { options.labels = tags; show("labels"); }],
-          ["search-hit", "태그 검색 결과", "2·3번", () => preview("labels", [], hit)],
+          ["search-clear", "태그 검색어 지우기 · 전체 다시 표시", "2·3번", () => { options.labels = tags; show("labels"); }],
+          ["search-hit", "태그 검색 결과 · 전체 숨김", "2·3·5번", () => preview("labels", [], hit)],
           ["search-hidden", "검색 밖 선택 유지", "1~4·6번", () => preview("labels", [first, outside].filter(Boolean), hit)],
-          ["search-empty", "태그 검색 결과 없음", "2~4번", () => preview("labels", [first], "일치하는 결과 없음 999")]
+          ["search-empty", "태그 검색 결과 없음 · 전체 숨김", "2~4·8번", () => preview("labels", [first], "일치하는 결과 없음 999")]
         ] : []),
         ["tags-empty", "등록 태그 없음", "5·6번", () => preview("labels", [], "", true)]
       ]
@@ -2417,78 +2418,205 @@
     }), back.querySelectorAll("[data-close]").forEach(b => b.onclick = () => back.remove()), document.body.appendChild(back), back;
   }
   function openQrDownloadModal() {
-    const list = getFiltered().sort((a, b) => a.product.localeCompare(b.product, "ko")),
-      PAGE_SIZE = 20;
-    let query = "",
-      page = 1;
-    const sel = /* @__PURE__ */new Set();
-    function filteredList() {
-      const q = query.trim().toLowerCase();
-      return q ? list.filter(a => `${a.product} ${a.assetNo || ""}`.toLowerCase().includes(q)) : list;
-    }
+    const PAGE_SIZE = 100, LIMIT = 2000;
+    let pending = false, failure = "";
+    const source = getFiltered().slice().sort((a, b) => a.product.localeCompare(b.product, "ko"));
+    const format = window.formatAssetCount;
+    const selected = new Set();
+    let list = source, page = 1, pageItems = [], notice;
     const m = modal(`
-      <div class="modal lg">
-        <h3>QR 다운로드</h3>
-        <div class="body" style="display:flex;flex-direction:column;max-height:56vh">
-          <input type="text" class="picker-search" id="qr-search" placeholder="고유관리번호/품목명">
+      <div class="modal qr-download-modal" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+        <h3 id="qr-title">QR 다운로드</h3>
+        <div class="body">
+          <input type="search" class="picker-search" id="qr-search" aria-label="고유관리번호 또는 품목명 검색" placeholder="고유관리번호/품목명">
           <div class="picker-toolbar">
             <label class="picker-check"><input type="checkbox" id="qr-page-all"><span>현재 페이지 전체 선택</span></label>
           </div>
-          <div id="qr-rows" style="flex:1;min-height:0;overflow-y:auto"></div>
-          <div class="pager" id="qr-pager" style="padding-top:10px"></div>
+          <div id="qr-rows"></div>
+          <div class="pager" id="qr-pager"></div>
         </div>
-        <div class="foot" style="flex-direction:column;align-items:stretch;gap:8px">
-          <span class="sum" id="qr-sum">선택됨 0</span>
-          <div style="display:flex;justify-content:flex-end;gap:8px">
-            <button class="btn" data-close>취소</button>
-            <button class="btn primary" id="qr-go" disabled>다운로드</button>
-          </div>
+        <div class="sum" id="qr-sum" aria-live="polite"></div>
+        <div class="foot">
+          <button class="btn" data-close>취소</button>
+          <button class="btn primary" id="qr-go" disabled>다운로드</button>
         </div>
       </div>`);
-    m.querySelector("#qr-search").oninput = e => {
-      query = e.target.value, page = 1, renderList();
-    };
-    function renderList() {
-      const fl = filteredList(),
-        totalPages = Math.max(1, Math.ceil(fl.length / PAGE_SIZE));
-      page > totalPages && (page = totalPages);
-      const pageItems = fl.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-        rowsEl = m.querySelector("#qr-rows");
-      rowsEl.innerHTML = pageItems.map(a => `<label class="picker-member-row">
-        <input type="checkbox" data-id="${a.id}" ${sel.has(a.id) ? "checked" : ""}>
-        <span class="picker-member-info" style="flex:1">
-          <b>${a.product}</b><span>${a.assetNo || "—"}</span>
-        </span>
-        <span class="muted">${a.group} › ${a.sub}</span>
-      </label>`).join("") || '<p class="muted" style="padding:16px 0">대상 자산이 없습니다.</p>';
-      const pageAllChecked = pageItems.length > 0 && pageItems.every(a => sel.has(a.id));
-      m.querySelector("#qr-page-all").checked = pageAllChecked, m.querySelector("#qr-page-all").onchange = e => {
-        pageItems.forEach(a => e.target.checked ? sel.add(a.id) : sel.delete(a.id)), renderList();
-      }, rowsEl.querySelectorAll("input[data-id]").forEach(cb => cb.onchange = () => {
-        cb.checked ? sel.add(cb.dataset.id) : sel.delete(cb.dataset.id), renderList();
-      }), m.querySelector("#qr-pager").innerHTML = `
-        <button data-qp="prev" ${page === 1 ? "disabled" : ""}>‹</button>
-        ${pageNumbers(page, totalPages).map(n => `<button data-qp="${n}" class="${n === page ? 'active' : ''}" ${n === page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
-        <button data-qp="next" ${page === totalPages ? "disabled" : ""}>›</button>
-      `, m.querySelectorAll("[data-qp]").forEach(b => b.onclick = () => {
-        const target = b.dataset.qp;
-        page = target === "prev" ? page - 1 : target === "next" ? page + 1 : Number(target);
-        renderList();
-      }), m.querySelector("#qr-sum").textContent = `선택됨 ${sel.size}`, m.querySelector("#qr-go").disabled = sel.size === 0;
+    const find = selector => m.querySelector(selector);
+    const search = find("#qr-search"), pageAll = find("#qr-page-all");
+    const rows = find("#qr-rows"), pager = find("#qr-pager"), go = find("#qr-go");
+    function updateSelection() {
+      const full = selected.size >= LIMIT;
+      let checked = 0;
+      for (const input of rows.querySelectorAll("input[data-id]")) {
+        input.checked = selected.has(input.dataset.id);
+        if (input.checked) checked++;
+        input.disabled = full && !input.checked;
+        input.parentElement.classList.toggle("is-disabled", input.disabled);
+      }
+      pageAll.checked = checked > 0 && checked === pageItems.length;
+      pageAll.indeterminate = checked > 0 && checked < pageItems.length;
+      pageAll.disabled = !pageItems.length || (full && !checked);
+      pageAll.parentElement.classList.toggle("is-disabled", pageAll.disabled);
+      pageAll.setAttribute("aria-label", pageAll.checked || (full && checked)
+        ? "현재 페이지의 선택 해제" : "현재 페이지 전체 선택");
+      find("#qr-sum").innerHTML = `선택됨 <strong>${format(selected.size)} / ${format(LIMIT)}</strong>`;
+      go.disabled = pending || selected.size === 0 || selected.size > LIMIT;
     }
-    m.querySelector("#qr-go").onclick = () => {
-      const items = list.filter(a => sel.has(a.id)),
-        d = /* @__PURE__ */new Date(),
-        p2 = n => String(n).padStart(2, "0"),
-        ts = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-      if (items.length === 1) {
-        const a = [...items].sort((a2, b) => String(a2.assetNo || "").localeCompare(String(b.assetNo || ""))).find(a2 => window.assetPhotos(a2).length) || items[0],
-          label = a.assetNo || a.id,
-          fileName = window.assetDownloadFileName(`QR_${label}_${ts}.png`);
-        toast(`"${fileName}" 다운로드 (프로토타입 — 반영 없음)`);
-      } else toast(`"Asset_QR_${ts}.zip" (${items.length}건) 다운로드 (프로토타입 — 반영 없음)`);
-      m.remove();
-    }, renderList();
+    function renderPage() {
+      const q = search.value.trim().toLowerCase();
+      const filtered = q ? list.filter(a => [a.product, a.assetNo].some(v =>
+        String(v || "").toLowerCase().includes(q))) : list;
+      const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      page = Math.min(pages, Math.max(1, page));
+      pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+      rows.innerHTML = pageItems.map(a => `<label class="picker-member-row">
+        <input type="checkbox" data-id="${bulkEsc(a.id)}">
+        <span class="picker-member-info">
+          <b>${bulkEsc(a.product)}</b><span>${bulkEsc(a.assetNo || "-")}</span>
+        </span>
+        <span class="muted">${bulkEsc(a.group)} › ${bulkEsc(a.sub)}</span>
+      </label>`).join("") || '<p class="muted">대상 자산이 없습니다.</p>';
+      rows.scrollTop = 0;
+      pager.innerHTML = `
+        <button data-qp="prev" aria-label="이전 페이지" ${page === 1 ? "disabled" : ""}>‹</button>
+        ${pageNumbers(page, pages).map(n => `<button data-qp="${n}" class="${n === page ? 'active' : ''}" ${n === page ? 'aria-current="page"' : ''}>${n}</button>`).join("")}
+        <button data-qp="next" aria-label="다음 페이지" ${page === pages ? "disabled" : ""}>›</button>`;
+      updateSelection();
+    }
+    search.oninput = () => { page = 1; renderPage(); };
+    pager.onclick = e => {
+      const target = e.target.dataset.qp;
+      if (!target) return;
+      page = target === "prev" ? page - 1 : target === "next" ? page + 1 : Number(target);
+      renderPage();
+    };
+    rows.onchange = e => {
+      const cb = e.target;
+      if (!cb.dataset.id) return;
+      if (!cb.checked) selected.delete(cb.dataset.id);
+      else if (selected.size < LIMIT) selected.add(cb.dataset.id);
+      updateSelection();
+    };
+    pageAll.onchange = () => {
+      const ids = pageItems.map(a => String(a.id));
+      const missing = ids.filter(id => !selected.has(id));
+      const available = LIMIT - selected.size;
+      if (!missing.length || available === 0) {
+        ids.forEach(id => selected.delete(id));
+      } else {
+        missing.slice(0, available).forEach(id => selected.add(id));
+        if (missing.length > available) {
+          // 공통 cm_maxselect_fe
+          notice?.remove();
+          notice = document.createElement("div");
+          notice.className = "qr-limit-toast";
+          notice.setAttribute("role", "status");
+          notice.textContent = `최대 ${format(LIMIT)}개까지 선택 가능합니다.`;
+          m.appendChild(notice);
+          const current = notice;
+          setTimeout(() => current.remove(), 2500);
+        }
+      }
+      updateSelection();
+    };
+    go.onclick = () => {
+      if (pending || !selected.size || selected.size > LIMIT) return;
+      const items = list.filter(a => selected.has(String(a.id)));
+      const d = new Date(), p2 = n => String(n).padStart(2, "0");
+      const ts = `${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+      const file = items.length === 1
+        ? window.assetDownloadFileName(`QR_${items[0].assetNo || items[0].id}_${ts}.png`)
+        : `Asset_QR_${ts}.zip`;
+      pending = true;
+      go.disabled = true;
+      const trial = failure;
+      failure = "";
+      window.setTimeout(() => {
+        if (!m.isConnected) return;
+        pending = false;
+        if (trial === "request") {
+          updateSelection();
+          toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+          return;
+        }
+        m.remove();
+        showQrDownload(file, items.length, trial === "generate");
+      }, 350);
+    };
+    // 시제품의 파일 생성 상태 예시. 네트워크 요청이나 실제 파일 저장은 하지 않는다.
+    function showQrDownload(file, count, fail) {
+      let panel = document.getElementById("qr-status-panel");
+      if (!panel) {
+        panel = document.createElement("aside");
+        panel.id = "qr-status-panel";
+        panel.setAttribute("aria-label", "다운로드");
+        panel.innerHTML = '<header><strong>다운로드</strong><button class="btn" aria-label="닫기">닫기</button></header><div class="muted">프로토타입 예시 · 실제 파일은 생성되지 않습니다.</div><div aria-live="polite"></div>';
+        document.body.appendChild(panel);
+        panel.querySelector("button").onclick = () => { panel.hidden = true; };
+      }
+      panel.hidden = false;
+      const entry = document.createElement("div");
+      const name = document.createElement("span"), status = document.createElement("span");
+      name.textContent = file + " (" + format(count) + "건)";
+      status.textContent = "파일 생성 중";
+      entry.append(name, status);
+      panel.lastElementChild.prepend(entry);
+      window.setTimeout(() => {
+        status.textContent = fail ? "파일 생성 실패" : "다운로드 가능";
+        if (!fail) {
+          const action = document.createElement("button");
+          action.className = "btn";
+          action.textContent = "다운로드";
+          action.onclick = () => { status.textContent = "다운로드 예시 확인 완료"; };
+          entry.append(action);
+        }
+      }, 1500);
+    }
+    // 검토용 예시 자산은 이 팝업 안에서만 사용한다.
+    function preview(count = 0, query = "그램", inPage = 0) {
+      failure = "";
+      notice?.remove();
+      selected.clear();
+      const demo = (n, match) => ({
+        id: (match ? "IT-" : "OFF-") + n,
+        product: match ? "그램 16 (2024)" : "모니터 27",
+        assetNo: (match ? "IT-2024-" : "OFF-2024-") + String(n).padStart(4, "0"),
+        group: "전자기기류", sub: match ? "노트북" : "모니터"
+      });
+      const matches = Array.from({length: 120}, (_, i) => demo(i + 1, true));
+      const outside = Array.from({length: count - inPage}, (_, i) => demo(i + 1, false));
+      list = [...matches, ...outside];
+      outside.forEach(a => selected.add(a.id));
+      matches.slice(0, inPage).forEach(a => selected.add(a.id));
+      page = 1;
+      search.value = query;
+      renderPage();
+    }
+    function reset() {
+      failure = "";
+      notice?.remove();
+      selected.clear();
+      list = source;
+      page = 1;
+      search.value = "";
+      renderPage();
+    }
+    renderPage();
+    window.DashboardCases?.attach(m, {
+      title: "QR 다운로드", reference: "Web02 · 17번", handlesSelection: true, handlesSearch: true,
+      summary: "예시에서 ‘현재 페이지 전체 선택’을 눌러 보세요. 검색 결과 밖의 선택도 2,000개 한도에 포함됩니다.",
+      reset, cases: [
+        ["qr-partial", "1,990개 선택 · 10개만 추가", "Web02 · Case 17-2-2", () => preview(1990)],
+        ["qr-exact", "1,900개 선택 · 정확히 100개 추가", "Web02 · Case 17-2-1", () => preview(1900)],
+        ["qr-limit", "2,000개 선택 · 해제 후 다시 선택", "Web02 · Case 17-2-3", () => preview(2000, "그램", 10)],
+        ["qr-none", "선택 없음 · 페이지 이동", "Web02 · 17-4, 17-7", () => preview(0, "")],
+        ["qr-empty", "검색 결과 없음 · 선택 유지", "Web02 · 17-1, 17-3", () => preview(1990, "검색 결과 없음")],
+        ["qr-accepted", "요청 접수 후 파일 생성", "Web02 · Case 17-7-1, 17-7-3", () => preview(1, "그램", 1)],
+        ["qr-retry", "접수 실패 후 재시도", "Web02 · Case 17-7-2", () => { preview(2, "그램", 2); failure = "request"; }],
+        ["qr-generate-error", "요청 접수 후 생성 실패", "Web02 · Case 17-7-3", () => { preview(2, "그램", 2); failure = "generate"; }],
+        ["qr-reset", "현황 목록 기준으로 초기화", "Web02 · 17번", reset]
+      ]
+    });
   }
   function toast(msg) {
     const t = document.createElement("div");

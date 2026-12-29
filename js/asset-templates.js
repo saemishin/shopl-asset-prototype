@@ -28,7 +28,6 @@
     cb.querySelector("[data-no]").onclick = () => cb.remove();
     cb.querySelector("[data-ok]").onclick = () => { cb.remove(), onOk(); };
   }
-  const productsOf = (sub,group) => window.AssetProducts.all().filter(p=>p.sub===sub&&(!group||p.group===group)).map(p=>p.name).sort((p,q)=>p.localeCompare(q,"ko"));
   const totalOf = t => 1 + t.items.reduce((n, x) => n + (+x.count || 0), 0);
   const itemKey = x => x.sub + "\u0000" + x.product;
   // 공통06 단일 분류 · Web25 등록 품목 · 공통09/10 배정 대상
@@ -44,32 +43,77 @@
     backs.length && (backs[backs.length - 1].style.zIndex = 390);
   }
   function productFieldHtml(x, attr, placeholder) {
-    return `<div class="tpl-prod"><input type="text" maxlength="50" placeholder="${esc(placeholder ?? (x.sub ? "품목명 입력" : "소분류를 먼저 선택"))}" value="${esc(x._text ?? x.product)}" ${attr}${x.sub ? "" : " disabled"}></div>`;
+    return `<div class="tpl-prod"><input type="text" maxlength="50" placeholder="${esc(placeholder ?? "검색")}" value="${esc(x._text ?? x.product)}" ${attr}${x.sub ? "" : " disabled"}></div>`;
   }
-  function wireProductInput(input, x, onPick, onType) {
-    let menu = null;
-    const close = () => { menu && (menu.remove(), menu = null); };
-    const open = () => {
+  // Web06과 같은 검색 결과를 사용한다. 입력값은 검색어이고 후보를 선택해야 ID가 생긴다.
+  function wireProductInput(input, row, onPick, onType) {
+    let menu = null, active = -1;
+    const close = () => { menu?.remove(); menu = null; active = -1; };
+    const show = () => {
       close();
-      const q = input.value.trim().toLowerCase(), list = productsOf(x.sub,x.group).filter(p => !q || p.toLowerCase().includes(q));
+      if (input.disabled || !row.sub) return;
+      const results = window.AssetProducts.search(input.value, row);
+      const r = input.getBoundingClientRect();
       menu = document.createElement("div");
       menu.className = "dropdown-menu tpl-prod-menu";
-      menu.innerHTML = list.length ? list.map(p => `<button type="button" data-prod="${esc(p)}">${esc(p)}</button>`).join("") : '<p class="muted" style="padding:8px 12px;margin:0">등록된 품목이 없습니다.</p>';
-      const r = input.getBoundingClientRect();
-      menu.style.cssText = `position:fixed;top:${r.bottom + 4}px;left:${r.left}px;width:${r.width}px;max-height:220px;overflow-y:auto;z-index:400`;
+      menu.style.cssText = `position:fixed;top:${r.bottom + 4}px;left:${r.left}px;width:${r.width}px;max-height:240px;overflow-y:auto;z-index:400`;
+      if (!results.length) menu.innerHTML = '<p class="muted" style="padding:8px 12px;text-align:center">결과가 없습니다.</p>';
+      results.forEach((product, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = product.name;
+        btn.dataset.productId = product.id;
+        if (!index) { active = 0; btn.classList.add("active"); }
+        btn.onmousedown = event => event.preventDefault();
+        btn.onclick = () => {
+          if (!window.AssetProducts.matches(product.id, product.name, row)) return show();
+          Object.assign(row, {product: product.name, productId: product.id, _text: undefined});
+          close();
+          onPick();
+        };
+        menu.appendChild(btn);
+      });
       document.body.appendChild(menu);
-      menu.querySelectorAll("[data-prod]").forEach(b => b.onmousedown = e => { e.preventDefault(), x.product = b.dataset.prod, x.productId = window.AssetProducts.all().find(p=>p.group===x.group&&p.sub===x.sub&&p.name===x.product)?.id, x._text = undefined, close(), onPick(); });
     };
-    input.addEventListener("focus", open);
-    input.addEventListener("input", () => { x._text = input.value, x.product = productsOf(x.sub,x.group).includes(input.value.trim()) ? input.value.trim() : "", x.productId = window.AssetProducts.all().find(p=>p.group===x.group&&p.sub===x.sub&&p.name===x.product)?.id || null, open(), onType(); });
-    input.addEventListener("blur", () => setTimeout(close, 120));
+    input.addEventListener("focus", show);
+    input.addEventListener("input", () => {
+      Object.assign(row, { _text: input.value, product: "", productId: null });
+      onType();
+      show();
+    });
+    input.addEventListener("keydown", event => {
+      if (!menu || event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") { close(); return; }
+      const buttons = menu.querySelectorAll("button");
+      if (event.key === "Enter") { event.preventDefault(); buttons[active]?.click(); return; }
+      if (!buttons.length || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+      event.preventDefault();
+      buttons[active]?.classList.remove("active");
+      active = Math.max(0, Math.min(buttons.length - 1, active + (event.key === "ArrowDown" ? 1 : -1)));
+      buttons[active].classList.add("active");
+      buttons[active].scrollIntoView({block:"nearest"});
+    });
+    input.addEventListener("blur", close);
+  }
+
+  function previewProductSearch(row, root, selector, redraw, empty = false, allowed = () => true) {
+    const catalog = window.AssetProducts.all().filter(allowed);
+    const sample = catalog.find(p => p.group === row.group && p.sub === row.sub && p.name === row.product)
+      || catalog.find(p => p.group === row.group && p.sub === row.sub) || catalog[0];
+    if (!sample) return;
+    Object.assign(row, { group: sample.group, sub: sample.sub, product: "", productId: null, _text: "" });
+    redraw();
+    const input = root.querySelector(selector);
+    input.focus();
+    input.value = empty ? "검색 결과 없음 99999" : sample.name;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function openTargetPicker(kind, initial, initialId, onApply) {
     window.TargetPicker.open({ kind, initialId, worksites: WS_CODE, initial, onApply });
   }
 
   // 새25 관리와 새13 선택에서 같은 자산 그룹 구성을 표시한다.
-  const templateSummaryHtml = t => `<div class="tpl-card-main"><b>${esc(t.name)}</b><span class="muted">전체 ${totalOf(t)}개</span><div class="tpl-card-items">${[t.base, ...t.items].map((x, i) => `<span class="tpl-chip${i ? "" : " base"}"><span class="tpl-chip-role">${i ? "연결 자산" : "기준"}</span><span class="tpl-chip-divider" aria-hidden="true">│</span><span class="tpl-chip-value">${esc(x.product)}${i ? `(${x.count}개)` : ""}</span></span>`).join("")}</div></div>`;
+  const templateSummaryHtml = t => `<div class="tpl-card-main"><b>${esc(t.name)}</b><span class="muted">전체 ${totalOf(t)}개</span><div class="tpl-card-items">${[t.base, ...t.items].map((x, i) => `<span class="tpl-chip${i ? "" : " base"}"><span class="tpl-chip-role">${i ? "연결 자산" : "기준"}</span><span class="tpl-chip-divider" aria-hidden="true">│</span><span class="tpl-chip-value">${window.AssetProducts.rowExists(x) ? "" : "[삭제됨] "}${esc(x.product)}${i ? `(${x.count}개)` : ""}</span></span>`).join("")}</div></div>`;
   // 정적 목업의 시드 데이터를 20개씩 표시한다. 운영에서는 같은 경계로 다음 목록을 요청한다.
   function mountTemplatePages(scrollRoot, listEl, templates, cardHtml, onAppend = () => {}, current = "") {
     let shown = 0;
@@ -119,6 +163,17 @@
 
     if(window.DashboardCases){const source=JSON.parse(JSON.stringify(D.templates));const apply=rows=>{D.templates.splice(0,D.templates.length,...rows);draw();};window.DashboardCases.attach(back,{reference:'Web25',reset:()=>apply(JSON.parse(JSON.stringify(source))),cases:[
       ['templates-empty','등록된 자산 그룹 없음','2번',()=>apply([])],
+      ['templates-deleted','삭제된 연결·기준 품목 포함','Case 2-2',()=>{
+        const rows = JSON.parse(JSON.stringify(source));
+        const kit = rows.find(t => t.items.length);
+        if (kit) {
+          kit.items[0].productId = 'preview-removed-linked';
+          kit.items[0].count = 2;
+        }
+        const other = rows.find(t => t !== kit);
+        if (other) other.base.productId = 'preview-removed-base';
+        apply(rows);
+      }],
       ['templates-many','자산 그룹 45개·20개씩 추가 로드','2번',()=>apply(Array.from({length:45},(_,i)=>({...JSON.parse(JSON.stringify(source[0])),id:'design-template-'+i,name:'디자인 자산 그룹 '+String(i+1).padStart(2,'0')})))]
     ]});}
     draw();
@@ -159,18 +214,18 @@
         keys = rows.map(itemKey);
       return { dup: !!name && D.templates.some(t => t !== tpl && t.name.trim() === name), dupKeys: new Set(keys.filter((k, i) => keys.indexOf(k) !== i)), over: draft.items.reduce((n, x) => n + (+x.count || 0), 0) > MAX_ITEMS };
     };
-    const valid = () => { const e = errors(); return draft.name.trim() && !e.dup && !e.over && !e.dupKeys.size && window.AssetProducts.rowExists(draft.base) && draft.items.length && draft.items.every(x => window.AssetProducts.rowExists(x) && +x.count >= 1); };
+    const valid = () => { const e = errors(); return draft.name.trim() && !e.dup && !e.over && !e.dupKeys.size && draft.base.productId && validProduct(draft.base) && draft.items.length && draft.items.every(x => x.productId && validProduct(x) && +x.count >= 1); };
     const changed = () => tpl ? JSON.stringify({ name: draft.name, base: pick(draft.base), items: draft.items.map(pick) }) !== original : !!(draft.name.trim() || draft.base.sub || draft.items.length > 1 || draft.items.some(x => x.sub || x.product || x._text?.trim() || +x.count !== 1));
     const rowErr = x => {
       const e = errors();
-      if (x._text && !x.product || x.product && !window.AssetProducts.rowExists(x)) return "등록된 품목에서 선택해주세요.";
+      if (x.product && !window.AssetProducts.rowExists(x)) return "삭제된 품목입니다.";
       if (x.product && e.dupKeys.has(itemKey(x))) return "같은 품목이 이미 있습니다.";
       return "";
     };
     const rowHtml = (x, i) => `<div class="tpl-item tpl-editor-asset${i < 0 ? " base" : ""}">
         <div class="tpl-item-fields tpl-editor-fields">
           <div class="tpl-editor-field">${categoryFieldHtml(x, `data-cat="${i}" aria-label="소분류 선택"`, "선택")}</div>
-          <div class="tpl-editor-field">${productFieldHtml(x, `data-prod="${i}" aria-label="품목명"`, "입력")}<p class="field-err" data-row-err="${i}"${rowErr(x) ? "" : " hidden"}>${rowErr(x)}</p></div>
+          <div class="tpl-editor-field">${productFieldHtml(x, `data-prod="${i}" aria-label="품목명"`)}<p class="field-err" data-row-err="${i}"${rowErr(x) ? "" : " hidden"}>${rowErr(x)}</p></div>
           ${i < 0 ? "" : `<div class="tpl-editor-field"><div class="tpl-stepper"><button type="button" data-dec="${i}" aria-label="개수 줄이기"${x.count <= 1 ? " disabled" : ""}>−</button><span>${x.count}</span><button type="button" data-inc="${i}" aria-label="개수 늘리기"${itemCount() >= MAX_ITEMS ? " disabled" : ""}>＋</button></div></div>`}
         </div>
         ${i < 0 ? "" : `<button type="button" class="tpl-x" data-del="${i}" aria-label="자산 삭제"${draft.items.length === 1 ? " disabled" : ""}>${CLOSE_ICON}</button>`}
@@ -208,13 +263,23 @@
       else back.remove();
     };
     save.onclick = () => {
-      if (!valid()) return;
+      if (!valid() || !changed()) return;
       const data = { name: draft.name.trim(), base: pick(draft.base), items: draft.items.map(x => ({ ...pick(x), count: +x.count })) };
       tpl ? Object.assign(tpl, data) : D.templates.push({ id: "T" + Date.now(), ...data });
       back.remove(), toast("저장되었습니다."), onSaved();
     };
 
     if(window.DashboardCases){const seed=JSON.parse(JSON.stringify(draft));const reset=()=>{Object.assign(draft,JSON.parse(JSON.stringify(seed)));draw();};window.DashboardCases.attach(back,{reference:'Web25',reset,cases:[
+      ...(tpl ? [['editor-deleted','삭제된 품목 · 수정 진입 즉시 오류','Case 3-3-3',()=>{
+        Object.assign(draft,JSON.parse(JSON.stringify(seed)));
+        if ([draft.base,...draft.items].every(x => window.AssetProducts.rowExists(x))) {
+          draft.items[0].productId = 'preview-removed-linked';
+        }
+        draw();
+      }]] : []),
+      ['editor-base-search','기준 품목 검색 · 선택 전','3-2번',()=>previewProductSearch(draft.base, body, '[data-prod="-1"]', draw)],
+      ['editor-linked-search','연결 품목 검색 · 이름 일치, 선택 전','3-3번',()=>previewProductSearch(draft.items[0], body, '[data-prod="0"]', draw)],
+      ['editor-search-empty','품목 검색 결과 없음','3-3번',()=>previewProductSearch(draft.items[0], body, '[data-prod="0"]', draw, true)],
       ['editor-first','기본 연결 자산 1개·삭제 비활성','3번',()=>{draft.items=[{group:'',sub:'',product:'',count:1}];draw();}],
       ['editor-max','연결할 자산 합계 50개·추가 비활성','3번',()=>{draft.items=[{...(draft.items[0]||{}),count:50}];draw();}],
       ['editor-duplicate','기준·연결 품목 중복','3번',()=>{const t=D.templates[0];if(t){draft.base={...t.base};draft.items=[{...t.base,count:1}];draw();}}]
@@ -419,18 +484,18 @@
       const nr = { group: "", sub: "", product: "", count: 1, picked: [] };
       const pb = modal(`<h3>연결 자산 추가</h3><div class="body" data-ra></div><div class="foot"><button class="btn" data-no>취소</button><button class="btn primary" data-ok disabled>추가</button></div>`, "tpl-modal tpl-row-add", 360);
       const dup = () => !!nr.product && st.rows.some(r => itemKey(r) === itemKey(nr));
-      const canAdd = () => totalNeeded()<MAX_ITEMS && nr.product && validProduct(nr) && allowedCategory(categoryOf(nr)) && !dup();
+      const canAdd = () => totalNeeded()<MAX_ITEMS && nr.productId && validProduct(nr) && allowedCategory(categoryOf(nr)) && !dup();
       const drawR = () => {
         pb.querySelector("[data-ra]").innerHTML = `<div class="tpl-editor-fields">
           <div class="tpl-editor-field"><label>소분류</label>${categoryFieldHtml(nr, 'data-c aria-label="소분류 선택"', "선택")}</div>
-          <div class="tpl-editor-field"><label for="tpl-row-product">품목명</label>${productFieldHtml(nr, 'data-p id="tpl-row-product" aria-label="품목명"', "입력")}<p class="field-err" data-err hidden></p></div>
+          <div class="tpl-editor-field"><label for="tpl-row-product">품목명</label>${productFieldHtml(nr, 'data-p id="tpl-row-product" aria-label="품목명"')}<p class="field-err" data-err hidden></p></div>
         </div>`;
         pb.querySelector("[data-c]").onclick = () => pickCategory(nr, drawR, D.categories.filter(allowedCategory));
         wireProductInput(pb.querySelector("[data-p]"), nr, drawR, refreshR);
         refreshR();
       };
       const refreshR = () => {
-        const err = pb.querySelector("[data-err]"), msg = nr._text && !nr.product ? "등록된 품목에서 선택해주세요." : dup() ? "같은 품목이 이미 있습니다." : "";
+        const err = pb.querySelector("[data-err]"), msg = dup() ? "같은 품목이 이미 있습니다." : "";
         err.textContent = msg, err.hidden = !msg, pb.querySelector("[data-ok]").disabled = !canAdd();
       };
       pb.querySelector("[data-no]").onclick = () => pb.remove();
@@ -443,6 +508,8 @@
         body.querySelector('[data-row-pick="'+(st.rows.length-1)+'"]').scrollIntoView({block:'nearest'}); };
       drawR();
       window.DashboardCases?.attach(pb,{reference:'Web13 · 1-5번',cases:[
+        ['extra-search','품목 검색 · 이름 일치, 선택 전','1-5번',()=>previewProductSearch(nr, pb, '[data-p]', drawR, false, p=>allowedCategory(categoryOf(p)))],
+        ['extra-search-empty','품목 검색 결과 없음','1-5번',()=>previewProductSearch(nr, pb, '[data-p]', drawR, true, p=>allowedCategory(categoryOf(p)))],
         ['extra-duplicate','기존 품목 중복','1-5번',()=>{Object.assign(nr,{group:st.rows[0].group,sub:st.rows[0].sub,product:st.rows[0].product,productId:st.rows[0].productId,_text:undefined});drawR();}],
         ['extra-reset','연결 자산 추가 초기 상태','1-5번',()=>{Object.assign(nr,{group:"",sub:"",product:"",productId:null,_text:undefined});drawR();}]
       ]});

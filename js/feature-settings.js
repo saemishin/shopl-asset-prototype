@@ -127,7 +127,7 @@
           title: "자산 관리",
           help: !1,
           detail: !0,
-          planBadge: assetPlanEligible() ? "" : "Pro",
+          planBadge: ["Pro", "Enterprise"].includes(companyPlan()) ? "" : "Pro",
           desc: ["회사가 보유한 자산을 등록하고 배정 현황을 관리하는 기능입니다.", "자산을 분류하고, 구성원·근무지에 배정하거나 상태를 관리할 수 있습니다."]
         }, on, ' data-asset-mgmt-row="1"');
       }
@@ -181,14 +181,20 @@
       reviewUse = on;
       reviewCase = scenario;
       render();
+      Shell.refreshNav({ active: "features" });
     }
     window.PrototypeCases.fixture({id:'feature-settings',title:'기능 설정 > 자산',reference:'Web29',matches:()=>!!document.querySelector('[data-asset-mgmt-row]'),reset:()=>apply(null,null),cases:[
-      ['on','사용 가능 요금제·사용 중','2번',()=>apply('Enterprise',true)],['off','사용 가능 요금제·미사용','2번',()=>apply('Pro',false)],['lite','Lite 요금제·업그레이드 안내','2번',()=>apply('Lite',false)],['trial','Trial 요금제','2번',()=>apply('Trial',true)],
+      ['on','Enterprise · 상세 설정 활성','Case 2-1-3',()=>apply('Enterprise',true)],
+      ['off','Pro · 상세 설정 비활성','Case 2-1-2',()=>apply('Pro',false)],
+      ['lite','Lite · 업그레이드 안내','Case 2-1-1 · 2-2-1',()=>apply('Lite',false)],
+      ['trial','무료 체험 ON · Pro 배지','Case 2-1-4 · 2-2-3',()=>apply('Trial',true)],
+      ['trial-off','무료 체험 OFF · Pro 배지','Case 2-1-4 · 2-2-2',()=>apply('Trial',false)],
       ['leader','자산 관리 권한을 가진 리더','Policy02 · 3절',()=>apply('Enterprise',true,'leader')],
       ['save-error','사용 설정 저장 실패','Case 2-2-4',()=>apply('Pro',false,'save-error')]
     ]});
   }
   window.FeatureSettingsScreen = {
+    assetMgmtOn,
     render
   };
 })();

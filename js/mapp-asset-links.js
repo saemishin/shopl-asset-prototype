@@ -484,7 +484,7 @@
       <div class="mapp-fullpage-foot"><button type="button" class="btn primary" data-la-save disabled>저장</button></div>`;
     const body = p.querySelector("[data-la-body]"), save = p.querySelector("[data-la-save]");
     const chip = (val, openKey, clearKey) => val ? `<div class="aa-target-selected"><button type="button" class="perm-chip" ${openKey}>${esc(val)}</button><button type="button" class="aa-target-x" ${clearKey} aria-label="선택 해제">${CLOSE_ICON}</button></div>` : `<button type="button" class="perm-target-btn" ${openKey}><span class="muted">선택</span><span class="chev">›</span></button>`;
-    const canAssignAndLink = asset => asset && asset.id !== a.id && !asset.assignments?.length &&
+    const canAssignAndLink = asset => asset && asset.id !== a.id && !asset.deleted_at && !asset.assignments?.length &&
       ["stock", "lost", "repair"].includes(asset.status) && canState(asset, ctx.me) &&
       window.AssetAccess.canView(asset, ctx.me) && !L().linked(a.id, asset.id);
     const newAssignmentCandidates = () => window.DATA.assets.filter(canAssignAndLink);
@@ -525,8 +525,22 @@
       if (!(same.size || f.newIds.length || f.dateIso)) return p.remove();
       MappExit.confirm(() => p.remove());
     };
+    const demo = window.PrototypeCases?.linkChanges(a, () => {
+      if (!same.size && !f.newIds.length) {
+        const stock = newAssignmentCandidates()[0];
+        if (stock && targetActive(r)) f.newIds = [stock.id];
+        else {
+          const peer = L().candidates(a, ctx.me)[0];
+          if (peer) same.add(peer.id);
+        }
+      }
+      if (f.newIds.length && !f.dateIso) f.dateIso = "2026-09-01";
+      draw();
+    }, "App(E,L)04 · Case 6-6", ctx.scoped);
+    if (demo) window.MobileCases?.fixture(p, "자산 연결", "App(E,L)04 · 6-6번", demo.cases, demo.reset);
     save.onclick = () => {
       if (save.disabled) return;
+      demo?.beforeSave();
       const source = window.DATA.assets.find(asset => asset.id === a.id);
       if (!source || source.deleted_at || !window.AssetAccess.canView(source, ctx.me)) {
         p.remove();
@@ -536,25 +550,36 @@
       }
       const changed = "설정이 변경되었습니다. 잠시 후 다시 시도해주세요.";
       const target = L().targetKey(source);
+      const moved = target !== originalTarget;
+      const changedRecord = moved || r !== source.assignments?.[0];
       a = source;
-      r = target ? a.assignments[0] : null;
-      if (!canState(a, ctx.me) || !target || target !== originalTarget) {
-        originalTarget = target;
+      if (!target || (ctx.scoped && moved)) {
+        p.remove();
+        ctx.refreshDetail();
+        toast(changed);
+        return;
+      }
+      r = a.assignments[0];
+      originalTarget = target;
+      if (moved) f.newIds = [];
+      if (!canState(a, ctx.me)) {
         same.clear();
         f.newIds = [];
-        toast(changed);
-        ctx.after();
+        ctx.refreshDetail();
         draw();
+        toast(changed);
         return;
       }
 
       const count = same.size + f.newIds.length;
       const candidates = L().candidates(a, ctx.me);
-      const existing = candidates.filter(asset => same.has(asset.id) && L().count(asset.id) < L().MAX);
+      const eligible = new Map(candidates.map(b => [b.id, b]));
+      const existing = [...same].map(id => eligible.get(id)).filter(b => b && L().count(b.id) < L().MAX);
       const byId = new Map(window.DATA.assets.map(asset => [asset.id, asset]));
       const fresh = f.newIds.map(id => byId.get(id)).filter(asset =>
         targetActive(r) && canAssignAndLink(asset) && L().count(asset.id) < L().MAX);
-      if (existing.length + fresh.length !== count || count > room()) {
+      if (changedRecord || existing.length + fresh.length !== count || count > room()) {
+        if (changedRecord) ctx.refreshDetail();
         same.clear();
         existing.forEach(asset => same.add(asset.id));
         f.newIds = fresh.map(asset => asset.id);

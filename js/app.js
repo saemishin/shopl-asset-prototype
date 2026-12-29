@@ -937,7 +937,7 @@
  const party=`<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}${rec?`<div class="acard${manageActions(a,target).length?' has-actions':''}">${manageActions(a,target).length?`<button type="button" class="mapp-holder-more" data-card-more aria-label="배정 관리" aria-haspopup="menu">${MORE_ICON}</button>`:''}<div class="acard-id">${assignIdentity(rec, false)}</div><div class="acard-foot"><span class="acard-date">배정일 <b>${window.fmtDate(rec.since)}</b></span>${canManage(a)?`<button type="button" class="icon-edit acard-date-edit" data-date-edit aria-label="배정일 수정">${IC_EDIT}</button>`:''}</div></div>`:`<div class="assign-empty"><p class="mapp-party-empty">배정 대상이 없습니다.</p></div>`}</div>`;
  const badge = actions.length?`<button class="badge ${STATUS_LABEL[a.status][1]} clickable" data-status-open>${STATUS_LABEL[a.status][0]} ▾</button>`:`<span class="badge ${STATUS_LABEL[a.status][1]}">${STATUS_LABEL[a.status][0]}</span>`;
  const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, menuActions(a, target).length > 0);
- return `${header}<div class="mapp-body"><div data-detail-panel="assignment">${party}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${MappAssetDetail.historyPanelHtml()}</div></div>`;
+ return `${header}<div class="mapp-body"><div data-detail-panel="assignment">${party}${rec ? window.MappLinks.sectionHtml(a, ME) : ""}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${MappAssetDetail.historyPanelHtml()}</div></div>`;
 }
   const MENU_ICON_ASSET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></svg>';
   let DIRECTORY_CASE = new URLSearchParams(location.search).get("directory"),
@@ -1354,7 +1354,10 @@
         root.querySelector("[data-assign-open]")?.addEventListener("click", () => dispatchAction2("assign-add"));
         root.querySelector("[data-asset-share]").onclick = () => AssetShare.share(a);
         const qr=root.querySelector("[data-qr-open]");if(qr)qr.onclick=()=>MappAssetMedia.openQr(a, mediaContext());
-        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
+        window.MappLinks.wire(root, a, {
+          scoped: !!target,
+          refreshDetail: draw,
+          me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
         const heroBtn = root.querySelector("[data-hero-viewer]");
         heroBtn && (heroBtn.onclick = () => MappAssetMedia.openViewer(a, mediaContext(draw)));
         MappAssetDetail.bindHistory(root, a, target, activityLog, MEMBERS, ME, IC_WS);

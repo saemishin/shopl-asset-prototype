@@ -23,17 +23,18 @@
     const shown=()=>{const q=query.trim().toLowerCase();return [...groups].map(([group,subs])=>({group,subs:subs.filter(c=>!q||group.toLowerCase().includes(q)||c.sub.toLowerCase().includes(q))})).filter(g=>g.subs.length);};
     function draw(){
       if(!groups.size)return;
-      const rows=shown(),visibleKeys=rows.flatMap(g=>g.subs.map(c=>c.key)),all=visibleKeys.length&&visibleKeys.every(key=>draft.has(key));
+      const rows=shown(), searching=!!query.trim();
       const toggle=back.querySelector('[data-scope-all]');
-      toggle.disabled=!visibleKeys.length;
-      toggle.checked=!!all;
+      toggle.closest('.picker-check').hidden=searching;
+      toggle.disabled=searching;
+      toggle.checked=ordered.every(key=>draft.has(key));
       back.querySelector('[data-scope-list]').innerHTML=`${rows.map(({group,subs})=>`<label class="opt"><input type="checkbox" data-scope-group="${esc(group)}"${subs.every(c=>draft.has(c.key))?' checked':''}><b>${esc(group)}</b></label>${subs.map(c=>`<label class="opt child"><input type="checkbox" data-scope-key="${esc(c.key)}"${draft.has(c.key)?' checked':''}>${esc(c.sub)}</label>`).join('')}`).join('')||'<p class="muted">결과가 없습니다.</p>'}`;
       const syncPartial=(el,keys)=>{const n=keys.filter(key=>draft.has(key)).length;el.indeterminate=n>0&&n<keys.length;el.setAttribute('aria-checked',el.indeterminate?'mixed':String(el.checked));};
-      syncPartial(toggle,visibleKeys);
+      syncPartial(toggle,ordered);
       back.querySelectorAll('[data-scope-group]').forEach(el=>syncPartial(el,rows.find(g=>g.group===el.dataset.scopeGroup).subs.map(c=>c.key)));
       const setKeys=(keys,checked)=>keys.forEach(key=>checked?draft.add(key):draft.delete(key));
       const changed=()=>{activeCase='manual';draw();window.PrototypeCases?.refresh();};
-      toggle.onchange=()=>{setKeys(visibleKeys,toggle.checked);changed();};
+      toggle.onchange=()=>{setKeys(ordered,toggle.checked);changed();};
       back.querySelector('[data-scope-reset]').onclick=()=>{draft.clear();changed();};
       back.querySelectorAll('[data-scope-group]').forEach(el=>el.onchange=()=>{setKeys(rows.find(g=>g.group===el.dataset.scopeGroup).subs.map(c=>c.key),el.checked);changed();});
       back.querySelectorAll('[data-scope-key]').forEach(el=>el.onchange=()=>{setKeys([el.dataset.scopeKey],el.checked);changed();});
@@ -73,13 +74,21 @@
     body();
     if(window.PrototypeCases){
       function applyCase(key){
+        if(key==='search-clear'){
+          prepare(baseline);
+          query='';activeCase=key;
+          body();window.PrototypeCases.refresh();return;
+        }
         prepare(key==='no-candidates'?[]:baseline);draft.clear();query='';activeCase=key;
         if(key==='default')initial.forEach(k=>draft.add(k));
-        if(key==='all'||key==='search-group'||key==='search-sub')ordered.forEach(k=>draft.add(k));
+        if(key==='all')ordered.forEach(k=>draft.add(k));
         if(key==='partial')ordered.filter((key,i)=>i!==1).forEach(k=>draft.add(k));
         if(key==='one'&&ordered[0])draft.add(ordered[0]);
         if(key==='search-group')query=baseline[0]?.group||'';
         if(key==='search-sub')query=baseline[0]?.sub||'';
+        if(key==='search-group'||key==='search-sub'){
+          shown().forEach(g=>g.subs.forEach(c=>draft.add(c.key)));
+        }
         if(key==='no-results'||key==='hidden-selection')query='일치하지 않는 분류';
         if(key==='hidden-selection')draft.add(ordered[0]);
         body();window.PrototypeCases.refresh();
@@ -92,7 +101,13 @@
         reset:()=>applyCase('default'),
         sections:[
           {title:'선택 상태',items:[item('default','진입 시 선택값','명세 4·6',!baseline.length),item('none','선택 없음·초기화 후','명세 3·6',!baseline.length),item('one','소분류 1개 선택','명세 4',!baseline.length),item('partial','일부 선택·중간 체크','명세 2·4',baseline.length<2),item('all','전체 선택','명세 2·4·6',!baseline.length)]},
-          {title:'검색 결과',items:[item('search-group','대분류명 일치','명세 1',!baseline.length),item('search-sub','소분류명 일치','명세 1',!baseline.length),item('no-results','검색 결과 없음·전체 비활성','명세 1·2·6',!baseline.length),item('hidden-selection','검색 결과 없음·기존 선택 유지','명세 1·2·3·6',baseline.length<2)]},
+          {title:'검색 결과',items:[
+            item('search-group','대분류명 일치 · 전체 숨김','명세 1·2·4',!baseline.length),
+            item('search-sub','소분류명 일치 · 전체 숨김','명세 1·2·4',!baseline.length),
+            item('no-results','검색 결과 없음 · 전체 숨김','명세 1·2·3·6',!baseline.length),
+            item('hidden-selection','검색 결과 없음 · 기존 선택 유지','명세 1·2·3·6',baseline.length<2),
+            item('search-clear','검색어 지우기 · 전체 다시 표시','명세 1·2·4',!baseline.length)
+          ]},
           {title:'조회 범위',items:[item('no-candidates','조회 가능한 소분류 없음','Case 4-2')]}
         ]
       });

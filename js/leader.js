@@ -1905,7 +1905,7 @@
  const info=[['분류',categoryPath(a)],['태그',(a.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')||'—']].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')+window.AssetExtra.detailRows(a,manage,expiryBadge)+[['자산 등록일',window.fmtDate(a.createdAt)],['QR 라벨',MappAssetMedia.qrButton],['메모',`${window.AssetMemo.render(a.note)}${editable?`<button class="icon-edit" data-memoedit aria-label="메모 수정">${IC_EDIT}</button>`:''}`]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
  const assignments=target?scopedPartySectionHtml(a,target):`<div class="dsection">${MappAssetDetail.assignmentHeading(canManage(a) && !a.assignments?.length)}<div data-holder-list></div></div>`;
  const header = MappAssetDetail.header(a, photos, cardThumb(a), badge, MORE_ICON, editable || (manage && !target));
- return `${header}<div class="mapp-body mapp-leader-detail-body"><div data-detail-panel="assignment">${assignments}${window.MappLinks.sectionHtml(a, ME)}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${MappAssetDetail.historyPanelHtml()}</div></div>`;
+ return `${header}<div class="mapp-body mapp-leader-detail-body"><div data-detail-panel="assignment">${assignments}${!target || current ? window.MappLinks.sectionHtml(a, ME) : ""}</div><div data-detail-panel="info" hidden><div class="kv2">${info}</div>${window.AssetExtra.detailHtml(a,manage,expiryBadge)}</div><div data-detail-panel="history" hidden>${MappAssetDetail.historyPanelHtml()}</div></div>`;
 }
   function leaderHolderList(a, query, kind, requestedPage) {
     const q = (query || "").trim().toLowerCase(),
@@ -2266,7 +2266,10 @@
         const holderQuery = root.querySelector("[data-holder-query]"),
           holderCategory = root.querySelector("[data-holder-category]");
         drawHolders2();
-        window.MappLinks.wire(root, a, { me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
+        window.MappLinks.wire(root, a, {
+          scoped: !!target,
+          refreshDetail: draw,
+          me: ME, log: logActivity, after: afterMutate, identityInner: rec => assignIdentity(rec), pickDate: (iso, cb) => openDateSheet(iso, todayStr(), cb), identity: rec => `<div class="acard">${typeBadge(rec)}<div class="acard-id">${assignIdentity(rec)}</div></div>`, open: (id, restore) => MappLinks.openLinkedDetail(state, id, draw, restore, ME) });
       }
       if (state.screen === "asset-history") {
         const asset = assets.find(item => item.id === state.detailAssetId);

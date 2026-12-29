@@ -76,7 +76,42 @@
     }
     return [];
   }
+  // 자산 연결 폼에서 선택한 케이스는 다음 [저장] 한 번에만 적용한다.
+  function linkChanges(asset, seed, ref, scoped = false) {
+    const links = window.AssetLinks;
+    let pending = null;
+    function stage(action) {
+      pending = action;
+      seed();
+    }
+    return {
+      cases: [
+        ['link-move', '저장 직전 다른 대상에게 이동', ref + (scoped ? '-4' : '-2'), () => stage('move')],
+        ['link-return', '저장 직전 반납', ref + '-4', () => stage('return')],
+        ['link-renew', '저장 직전 같은 대상에게 재배정', ref + '-2', () => stage('renew')]
+      ],
+      reset() { pending = null; },
+      beforeSave() {
+        const action = pending;
+        pending = null;
+        if (!action || !links.targetKey(asset)) return;
+        const old = asset.assignments[0];
+        if (action === 'return') {
+          asset.assignments = [];
+          if (asset.status === 'assigned') asset.status = 'stock';
+        } else {
+          const other = window.DATA.assets.find(b => links.targetKey(b) && links.targetKey(b) !== links.targetKey(asset));
+          if (action === 'move' && !other) return;
+          asset.assignments = [{...(action === 'move' ? other.assignments[0] : old)}];
+        }
+        for (const b of links.partners(asset.id)) {
+          if (!links.targetKey(asset) || links.targetKey(asset) !== links.targetKey(b)) links.remove(asset,b);
+        }
+      }
+    };
+  }
   window.PrototypeCases={
+    linkChanges,
     categoryRevealPath, memoPasteCases,
     register(p){providers.set(p.id,p);schedule();},
     refresh:schedule,

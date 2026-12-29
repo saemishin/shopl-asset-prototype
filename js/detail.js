@@ -231,7 +231,7 @@
       <div class="modal" style="width:380px">
         <h3>자산을 삭제하시겠습니까?</h3>
         <div class="body">
-          <div class="danger-note">${WARN_ICON}<span>삭제하면 복구할 수 없으니 신중하게 결정해주세요.</span></div>
+          <div class="danger-note">${WARN_ICON}<span>삭제한 자산은 복구할 수 없으며, 다른 자산과의 연결도 모두 해제됩니다.</span></div>
           <div class="field" style="margin-top:14px;margin-bottom:0">
             <input type="text" data-del-input placeholder="입력">
           </div>
@@ -518,14 +518,25 @@
     const retired = ["retired", "resigned"].includes(window.DATA.targetStatuses?.employee?.[name]);
     const masked = retired && profile.masked !== false;
     const displayName = masked ? window.assetHistoryMaskedName(name) : name || "—";
+    const id = !retired && window.TargetPicker?.idFor(name);
+    // 이력 자체의 표시와 프로필 정보 조회 범위를 별도로 처리한다.
+    const inScope = !window.DATA.memberScopeIds || window.DATA.memberScopeIds.includes(id);
+    const member = id && inScope && profile.canViewDetail !== false && window.TargetPicker.getMember(id);
     return {
       label: retired ? `[퇴사] ${displayName}` : displayName,
-      photo: !masked && profile.canViewPhoto !== false ? profile.photo : null
+      team: member ? member.team : "",
+      detail: member ? member.name : "",
+      photo: !masked && inScope && profile.canViewPhoto !== false ? profile.photo : null
     };
   }
   function historyAvatar(person, className) {
     const photo = person.photo ? `<img src="${window.AssetExtra.esc(person.photo)}" alt="" onerror="this.remove()">` : "";
-    return `<span class="${className} history-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M3 23a9 9 0 0 1 18 0Z"/></svg>${photo}</span>`;
+    const esc = window.AssetExtra.esc;
+    const icon = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M3 23a9 9 0 0 1 18 0Z"/></svg>${photo}`;
+    if (person.label === "—") return `<span class="${className} history-avatar" aria-hidden="true">${icon}</span>`;
+    return `<button type="button" class="${className} history-avatar member-profile-trigger"
+      aria-label="${esc(person.label)} 프로필" aria-controls="history-profile" aria-haspopup="dialog" aria-expanded="false"
+      data-history-name="${esc(person.label)}" data-team="${esc(person.team)}" data-detail-name="${esc(person.detail)}">${icon}</button>`;
   }
   function historyTargetHtml(target, value) {
     if (!target || !value) return window.AssetExtra.esc(value || "없음");
@@ -572,6 +583,88 @@
       .slice().sort((x, y) => (historyDir === "asc" ? 1 : -1) * String(x.d).localeCompare(String(y.d)));
     body.innerHTML = '<div class="dtimeline"></div><div class="history-more" aria-hidden="true"></div>';
     const list = body.firstElementChild, sentinel = body.lastElementChild;
+    const profile = document.createElement("div");
+    profile.id = "history-profile";
+    profile.className = "member-profile-card";
+    profile.setAttribute("role", "dialog");
+    profile.tabIndex = -1;
+    profile.hidden = true;
+    body.appendChild(profile);
+    let dismiss;
+    list.addEventListener("click", event => {
+      const button = event.target.closest("[data-history-name]");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const wasOpen = button.getAttribute("aria-expanded") === "true";
+      dismiss?.();
+      if (wasOpen) return;
+      const {historyName, team, detailName} = button.dataset;
+      profile.setAttribute("aria-label", historyName + " 프로필");
+      const header = document.createElement("div");
+      header.className = "history-profile-heading";
+      const avatar = document.createElement("span");
+      avatar.className = "history-profile-photo";
+      avatar.append(button.querySelector("svg").cloneNode(true));
+      const photo = button.querySelector("img");
+      if (photo) {
+        const copy = photo.cloneNode(true);
+        copy.onerror = () => copy.remove();
+        avatar.append(copy);
+      }
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = historyName;
+      info.appendChild(title);
+      if (team) {
+        const group = document.createElement("div");
+        group.textContent = team;
+        info.appendChild(group);
+      }
+      header.append(avatar, info);
+      profile.replaceChildren(header);
+      if (detailName) {
+        const link = document.createElement("a");
+        link.href = "member-detail.html?name=" + encodeURIComponent(detailName);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.setAttribute("aria-label", detailName + " 구성원 정보");
+        link.append(button.querySelector("svg").cloneNode(true), document.createTextNode("정보"));
+        profile.appendChild(link);
+      }
+      profile.hidden = false;
+      if (!event.detail) profile.focus({preventScroll:true});
+      const box = button.getBoundingClientRect();
+      const w = profile.offsetWidth, h = profile.offsetHeight;
+      const x = Math.min(box.left + (box.width - w) / 2, innerWidth - w - 8);
+      const y = box.bottom + 4 + h <= innerHeight - 8 ? box.bottom + 4 : box.top - h - 4;
+      profile.style.left = Math.max(8, x) + "px";
+      profile.style.top = Math.max(8, y) + "px";
+      button.setAttribute("aria-expanded", "true");
+      const controller = new AbortController();
+      const opts = {signal:controller.signal, capture:true};
+      dismiss = () => {
+        controller.abort();
+        profile.hidden = true;
+        profile.replaceChildren();
+        profile.removeAttribute("aria-label");
+        button.setAttribute("aria-expanded", "false");
+        dismiss = null;
+      };
+      document.addEventListener("click", e => {
+        if (!button.contains(e.target) && !profile.contains(e.target)) dismiss?.();
+      }, opts);
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") { dismiss?.(); button.focus(); }
+      }, opts);
+      document.addEventListener("focusin", e => {
+        if (!button.contains(e.target) && !profile.contains(e.target)) dismiss?.();
+      }, opts);
+      window.addEventListener("resize", dismiss, opts);
+      window.addEventListener("scroll", e => {
+        if (!profile.contains(e.target instanceof Node ? e.target : null)) dismiss?.();
+      }, opts);
+    });
     let offset = 0, lastDay;
     function appendPage() {
       const page = entries.slice(offset, offset + 20);
@@ -791,8 +884,9 @@
   }
   // 현재 자산/배정 → 기존 배정 자산 연결 → 새 배정 및 연결
   function openLinkAddModal(a) {
-    const links = window.AssetLinks, originalTarget = links.targetKey(a);
-    const selected = { same: [], fresh: [] }, r = a.assignments[0];
+    const links = window.AssetLinks;
+    let originalTarget = links.targetKey(a), r = a.assignments[0];
+    const selected = { same: [], fresh: [] };
     const availableSlots = () => links.MAX - links.count(a.id);
     const canAssign = b => b.id !== a.id && !b.assignments?.length &&
       ["stock", "repair", "lost"].includes(b.status) && !b.deleted_at &&
@@ -823,7 +917,8 @@
     const section = kind => back.querySelector(`[data-link-section="${kind}"]`);
     const getDate = wireDateField(dateBox, todayStr(), () => refresh());
     function refresh() {
-      save.disabled = !(selected.same.length || selected.fresh.length) || (selected.fresh.length > 0 && !getDate());
+      const count = selected.same.length + selected.fresh.length;
+      save.disabled = !count || count > availableSlots() || (selected.fresh.length > 0 && !getDate());
     }
     function draw() {
       const hasSame = !previewEmpty && links.candidates(a).length > 0;
@@ -861,26 +956,57 @@
       };
       root.querySelector("[data-link-clear]").onclick = () => { selected[kind] = []; draw(); };
     }
+    const demo = window.PrototypeCases?.linkChanges(a, () => {
+      previewEmpty = false;
+      if (!selected.same.length && !selected.fresh.length) {
+        const stock = assets.find(canAssign);
+        if (stock && assignmentTargetActive(r)) selected.fresh = [stock];
+        else selected.same = links.candidates(a).slice(0, 1);
+      }
+      if (selected.fresh.length && !getDate()) dateBox.querySelector("[data-dtext]").value = "2026.09.01";
+      draw();
+    }, "Web11 · Case 5-7");
     window.DashboardCases?.attach(back, {
       reference: "Web11",
       cases: [["same-empty", "연결 가능 자산 없음", "5-2번", () => {
         previewEmpty = true; selected.same = []; draw();
-      }]],
-      reset: () => { previewEmpty = false; draw(); }
+      }], ...(demo?.cases || [])],
+      reset: () => { demo?.reset(); previewEmpty = false; draw(); }
     });
     back.querySelector("[data-close]").onclick = () => selected.same.length || selected.fresh.length || back.querySelector("[data-dtext]").value.trim() ? window.confirmAssetExit("create", () => back.remove()) : back.remove();
     save.onclick = () => {
+      if (save.disabled) return;
+      demo?.beforeSave();
+      a = findAsset(a.id) || a;
       if (!canCommit(a, "state", () => back.remove())) return;
-      const same = new Set(links.candidates(a)), fresh = new Set(selected.fresh);
-      const targets = [...selected.same, ...selected.fresh], d = getDate();
-      const stale = new Set(targets.filter(b => links.count(b.id) >= links.MAX ||
-        (fresh.has(b) ? !assignmentTargetActive(r) || !canAssign(b) : !same.has(b))));
-      if (stale.size || targets.length > availableSlots() || links.targetKey(a) !== originalTarget || !window.AssetAccess.canState(a)) {
-        for (const kind of Object.keys(selected)) selected[kind] = selected[kind].filter(b => !stale.has(b));
-        toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
-        draw();
+      const target = links.targetKey(a);
+      const changed = "설정이 변경되었습니다. 잠시 후 다시 시도해주세요.";
+      if (!target) {
+        back.remove();
+        render();
+        toast(changed);
         return;
       }
+      const moved = target !== originalTarget;
+      const changedRecord = moved || r !== a.assignments[0];
+      const previousCount = selected.same.length + selected.fresh.length;
+      originalTarget = target;
+      r = a.assignments[0];
+      const eligible = new Map(links.candidates(a).map(b => [b.id, b]));
+      selected.same = selected.same.map(b => eligible.get(b.id)).filter(b => b && links.count(b.id) < links.MAX);
+      selected.fresh = moved || !assignmentTargetActive(r) ? [] :
+        selected.fresh.map(b => findAsset(b.id)).filter(b => b && canAssign(b) && links.count(b.id) < links.MAX);
+      const targets = [...selected.same, ...selected.fresh];
+      if (changedRecord || previousCount !== targets.length || targets.length > availableSlots()) {
+        if (changedRecord) {
+          render();
+          back.querySelector("[data-current-asset-assignment]").outerHTML = assetAssignmentSummaryHtml(a, r, "photo");
+        }
+        draw();
+        toast(changed);
+        return;
+      }
+      const fresh = new Set(selected.fresh), d = getDate();
       const record = r.employee ? { employee: r.employee, employeeId: r.employeeId, worksite: null, since: d } : { employee: null, worksite: r.worksite, worksiteId: window.TargetPicker.worksiteIdFor(r.worksite, r.worksiteId), since: d };
       targets.forEach(b => {
         if (fresh.has(b)) {
@@ -1566,6 +1692,14 @@
         }));
         a._activityLog = [...events, registration];
       }
+      if (key === "history-profile" || key === "history-profile-limited") {
+        if (key === "history-profile-limited") {
+          D.historyProfiles["김민수"] = {canViewDetail:false, canViewPhoto:false};
+        }
+        a._activityLog = [{d:"2026-09-02 17:00", who:"박지훈", script:"배정 관리: 이동", assignmentMove:true,
+          previousTarget:{employee:"김민수",since:"2026-08-20"}, nextTarget:{employee:"이서연",since:"2026-09-02"},
+          before:"김민수", after:"이서연"}, registration];
+      }
       if (key === "history-retired") {
         D.targetStatuses.employee["김민수"] = "retired";
         a._activityLog = [{d:"2026-09-02 17:00", who:"김민수", script:"배정 관리: 반납",
@@ -1595,7 +1729,7 @@
       else toast("이전·다음 자산이 있는 목록에서 확인해주세요.");
     }
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-return','links-mixed','links-excluded','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-return','links-mixed','links-excluded','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-profile','history-profile-limited','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
       ['detail-deleted','상세 진입 · 삭제·미존재','Web 공통05 · Case 1-1',()=>render('deleted')],
       ['detail-view-lost','상세 진입 · 조회 권한 상실','Web 공통05 · Case 1-2',()=>render('view')],
       ['move-deleted','이전·다음 이동 · 자산 삭제','Web08 · Case 2-5 / 공통05 · Case 1-1',()=>demoMove('deleted')],
@@ -1604,6 +1738,8 @@
       ...[['manage','자산 관리'],['view','조회만'],['info','정보 수정만'],['state','배정 및 상태 관리만'],['both','정보 수정·배정 및 상태 관리'],['private','비공개 정보 숨김']].map(([s,l])=>make(s,l+' 권한','Web08 · 4~9번')),
       make('photos-none','사진 없음','Web08 · 3번'),make('photos-many','사진 10장·대표 사진','Web08 · 3번'),make('memo-none','메모 없음','Web08 · 9번'),make('extra-none','추가 정보 없음','Web08 · 7번'),
       make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-return','반납·이동 · 배정 중·수리/점검 중·분실 함께 처리','Web 공통12 · 1-3번 / 공통13 · 1-6번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / 공통12 · 1-4번 / 공통13 · 1-7번'),make('links-excluded','반납·이동 · 연결이 끊어질 자산만 있음','Web 공통12 · Case 1-4-1 / 공통13 · Case 1-7-1'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
+      make('history-profile','수행자·배정 대상 아바타 클릭 · 프로필 팝오버','Web12 · 2-1번'),
+      make('history-profile-limited','김민수 · 프로필 상세 조회 제한','Web12 · 2-1번'),
       make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 함께 이동·반납 및 연결·해제','Web12 · Case 2-1-2·2-1-6')
     ]});
   }
