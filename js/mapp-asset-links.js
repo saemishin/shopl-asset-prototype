@@ -438,6 +438,7 @@
     draw();
   }
   function commitLinkBatch(origin, existing, fresh, record, log) {
+    log = window.assetSaveHistory(log);
     const targets = [...existing, ...fresh];
     const snapshots = [origin, ...targets].map(asset => ({
       asset, assignments: asset.assignments, status: asset.status, history: asset._activityLog?.slice()
@@ -525,7 +526,8 @@
       if (!(same.size || f.newIds.length || f.dateIso)) return p.remove();
       MappExit.confirm(() => p.remove());
     };
-    const demo = window.PrototypeCases?.linkChanges(a, () => {
+    const demo = window.PrototypeCases?.linkChanges(a, sample => {
+      if (sample) { same.clear(); same.add(sample.same.id); f.newIds = [sample.fresh.id]; }
       if (!same.size && !f.newIds.length) {
         const stock = newAssignmentCandidates()[0];
         if (stock && targetActive(r)) f.newIds = [stock.id];
@@ -536,7 +538,7 @@
       }
       if (f.newIds.length && !f.dateIso) f.dateIso = "2026-09-01";
       draw();
-    }, "App(E,L)04 · Case 6-6", ctx.scoped);
+    }, "App(E,L)04 · Case 6-6", ctx.scoped, targetActive(r));
     if (demo) window.MobileCases?.fixture(p, "자산 연결", "App(E,L)04 · 6-6번", demo.cases, demo.reset);
     save.onclick = () => {
       if (save.disabled) return;
@@ -663,18 +665,25 @@
     s.querySelector("[data-close]").onclick = () => s.remove();
     s.querySelector("[data-save]").onclick = () => confirm("반납하시겠습니까?", "현재 배정을 종료합니다.", () => {
       if (!canState(a, me) || !a.assignments?.length || hasLinks !== (L().count(a.id) > 0) || !choice.valid()) { s.remove(); toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."); onStale?.(); return; }
+      if (s.dataset.returnFailure === "once") {
+        delete s.dataset.returnFailure;
+        toast("일시적인 에러가 발생했습니다. 다시 시도해 보세요.");
+        return;
+      }
       s.remove(); onRun(choice.mode, choice.plan);
     });
   }
   // 함께 처리 실행: 이동은 같은 기록을 모두에 적용하고 경계 연결을 끊는다.
   function runReassign(a, mode, plan, record, log, name) {
+    log = window.assetSaveHistory(log);
     const items = mode === "all" ? plan.move : [a];
     // Initialize original activity snapshots before the atomic record transition.
     window.AssetMoves.moveBatch(items,record,"2026-09-04",name,log,a);
-    if (mode === "all") plan.cutPairs.forEach(([x,y]) => L().remove({id:x},{id:y}));
+    // 이동 대상과 기존 대상의 연결은 prune에서 해제하며 양쪽에 이력을 남긴다.
     prune(log, "이동");
   }
   function runReturn(a, mode, plan, log, nextStatus) {
+    log = window.assetSaveHistory(log);
     const one = (x, note) => {
       const rec = x.assignments[0];
       x.assignments = [];
@@ -686,6 +695,7 @@
   }
   // 이력 계산과 원인 작업이 성공해야 실제 연결 및 상대 자산의 이력을 변경한다.
   function detachAll(asset, log, cause, complete) {
+    log = window.assetSaveHistory(log);
     const copyWithLog = item => ({ ...item, _activityLog: item._activityLog?.slice() });
     const source = copyWithLog(asset);
     const script = '자산 연결: 연결 해제(' + cause + ')';

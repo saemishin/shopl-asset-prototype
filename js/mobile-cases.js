@@ -1,4 +1,4 @@
-/* 앱 리더·직원 디자인 검토용. 자산 상세 조회 실패는 현재 화면에서 공통 오류 Toast로 확인한다. */
+/* 앱 리더·직원 디자인 검토용. 일시 오류와 기능 사용 불가를 구분해 상세 진입·재조회·수정 실패를 확인한다. */
 (() => {
   const D=window.DATA, clone=x=>JSON.parse(JSON.stringify(x)), attached=new WeakMap(), activeByRoot=new WeakMap();
   const baseline=clone({assets:D.assets,categories:D.categories,emptyGroups:D.emptyGroups,links:D.links,tags:D.tags,extraFields:D.extraFields});
@@ -40,6 +40,7 @@
     ['member-roles','관리자·리더 배지','3번',()=>run('roles')],
     ['member-unregistered','등록된 구성원 없음','Case 3-1',()=>run('unregistered')],
     ['member-excluded','제외 조건 적용 후 후보 없음','Case 3-2',()=>run('excluded')],
+    ['member-expire','다음 선택 직전 조회 범위 축소 · 남은 후보 0명','3번 · Case 3-2',()=>run('selection-lost')],
     ['member-noresult','검색 결과 없음','Case 3-2',()=>run('search')]
   ],()=>run(''));
   api.worksitePicker=(root,run)=>api.fixture(root,'근무지 선택',common(4),[
@@ -56,7 +57,7 @@
     ['ws-excluded','제외 조건 적용 후 후보 없음','Case 3-2',()=>run('excluded')],
     ['ws-noresult','검색 결과 없음','Case 3-2',()=>run('search')]
   ],()=>run(''));
-  api.calendar=(root,{title,monthly,limited,choose,today,currentMonth,reset,week,jump})=>{
+  api.calendar=(root,{title,monthly,limited,choose,today,currentMonth,reset,week,jump,min,beforeMin})=>{
     const rows=[['date-empty','선택 전 · 확인 비활성','3·5번',()=>choose('')]];
     if (monthly) {
       rows.push(['month-picked','현재 연월 선택','2·3·5번',()=>choose(currentMonth)],
@@ -66,6 +67,8 @@
         ['date-jump','연·월 이동','1-1번',jump],
         ['date-monday','월요일 시작','1-2번',()=>week(1)],
         ['date-sunday','일요일 시작','1-2번',()=>week(0)]);
+      if(min)rows.push(['date-min','배정일 시작일 선택','1-2·5번',()=>choose(min)],
+        ['date-before-min','시작일 이전 달 · 선택 불가','1-2·5번',beforeMin]);
       if(limited)rows.push(['date-future','미래 날짜 비활성','1-2번',()=>choose('')]);
       else rows.push(['date-expiry-future','미래 유효기한 선택','1-2·3번',()=>choose('2027-03-10')]);
     }
@@ -80,12 +83,17 @@
     const detailError=()=>toast('에러가 발생하였습니다. 잠시 후 다시 시도해보세요.');
     // 목록에서 다음 상세 진입 한 번만 실패시킨다. 목록을 다시 그리지 않아 검색 조건과 스크롤이 유지된다.
     const initialFailure='detail-first-fail';
+    const featureDenied='detail-first-unavailable';
+    const firstRequestArmed=()=>provider.active===initialFailure || provider.active===featureDenied;
+    const armFirstRequest=()=>{pendingList=document.querySelector('#app .mapp-screen');};
     let pendingList=null;
     api.failDetailOnce=()=>{
-      if(provider.active!==initialFailure || !pendingList?.isConnected)return false;
+      if(!firstRequestArmed() || !pendingList?.isConnected)return false;
+      const denied=provider.active===featureDenied;
       pendingList=null;
       provider.active='default';
-      detailError();
+      if(denied) window.AssetShare.showAccessError(false);
+      else detailError();
       window.PrototypeCases.refresh();
       return true;
     };
@@ -305,6 +313,7 @@
         }))
       ]),group('저장 시점',[
         ...(d.editingId?[
+          item('form-save-unavailable','수정 후 다음 저장 시 기능 사용 불가 · 1회',shared(1)+' · 14번 / '+shared(2)+' · 5번',()=>{d.saveCase='feature-unavailable';}),
           item('form-info-lost','정보 수정 권한 상실',shared(1)+' · 14-5번',()=>arm('info-lost')),
           item('form-disposed','자산 폐기',shared(1)+' · 14-5번',()=>arm('disposed')),
           item('form-deleted','자산 삭제',shared(1)+' · 14-6번',()=>arm('deleted')),
@@ -312,6 +321,15 @@
         ]:[item('form-manage-lost','자산 관리 권한 상실',shared(1)+' · 14-4번',()=>arm('manage-lost'))]),
         item('form-category-lost','소분류 삭제',shared(1)+' · 14-5번',()=>arm('category-lost')),
         item('form-save-error','일시 오류 · 재시도',shared(1)+' · 14-7번',()=>arm('error')),
+        ...(d.editingId && canSearch ? [item('form-product-lost','새로 고른 품목 무효 · 저장 후 재선택',shared(1)+' · Case 14-11',()=>{
+          d.saveCase='product-lost';
+          const original=D.assets.find(a=>a.id===d.editingId)?.productId;
+          if(d.productId && d.productId!==original)return;
+          const category=D.categories.find(c=>c.group+'|'+c.sub===d.category);
+          const other=category && AssetProducts.search('',category).find(p=>p.id!==original && p.id!==d.rejectedProductId);
+          if(other){d.productId=other.id;d.product=other.name;render();}
+          else document.querySelector(productField)?.focus();
+        })] : []),
         ...(!d.editingId ? [item('form-product-lost','저장 시 품목 삭제 · 다시 선택',shared(1)+' · Case 14-9',()=>arm('product-lost'))] : [])
       ])];
     }
@@ -349,13 +367,13 @@
         D.historyProfiles[who]={team:'영업팀',photo:'images/member-profile-sample.png'};
         a._activityLog=[{d:'2026-08-20 14:30',who,script:'배정 관리: 신규 배정',target:{worksite:site},before:'',after:'2026.08.20'},registration(a)];redraw();
       }),
-      item('history-hidden','조회 불가 자산 · 함께 처리와 연결 해제',shared(7)+' · Case 2-1-2·3·7',()=>{
+      item('history-hidden','조회 불가 자산 · 이동 → 연결 해제',shared(7)+' · 1번 · Case 2-1-2·3·7 / 정책09 4.1절',()=>{
         const a=asset(), who='김하나', name='검토용 자산 · CASE-07', id='MCASE-HISTORY-UNAVAILABLE';
         const target={employee:'박지훈',since:'2026-08-01'}, next={worksite:'본사',since:'2026-08-20'};
         a._activityLog=[
           {d:'2026-08-21 10:30',who,script:'배정 관리: 반납 ('+name+'과 함께)',originAssetId:id,target:next,before:'2026.08.20',after:''},
           {d:'2026-08-20 14:30',who,script:'배정 관리: 이동 ('+name+'과 함께)',originAssetId:id,assignmentMove:true,previousTarget:target,nextTarget:next,before:'2026.08.01',after:'2026.08.20'},
-          {d:'2026-08-19 12:00',who,script:'자산 연결: 연결 해제(이동)',relatedAssetId:id,before:name,after:''},registration(a)];
+          {d:'2026-08-20 14:30',who,script:'자산 연결: 연결 해제(이동)',relatedAssetId:id,before:name,after:''},registration(a)];
         redraw();
       }),
       item('history-photo','사진 변경과 대표 사진 변경',shared(7)+' · Case 2-1-6',()=>{
@@ -445,15 +463,16 @@
       summary:'현재 화면에서 확인할 조건을 선택하세요. 다른 화면이나 팝업으로 이동하지 않습니다.',reset,
       sections:()=>{
         const s=state.screen;
-        if(pendingList && (!pendingList.isConnected || provider.active!==initialFailure)){
+        if(pendingList && (!pendingList.isConnected || !firstRequestArmed())){
           pendingList=null;
-          if(provider.active===initialFailure)provider.active='default';
+          if(firstRequestArmed())provider.active='default';
         }
         if(s==='menu'||s==='plan-features'||s==='asset-feature'||s==='asset-plan-guide')return[featureCases()];
         if(s==='asset-detail'){
           const groups=tab()==='history'?historyCases():tab()==='info'?detailCases().filter(g=>g.title!=='연결된 자산'):detailCases();
           return [...groups,group('자산 상세 조회',[
-            item('detail-reload-fail','재조회 실패 · 현재 정보 유지',shared(2)+' · Case 4',detailError)
+            item('detail-reload-fail','일시적인 재조회 실패 · 현재 정보 유지',shared(2)+' · Case 4',detailError),
+            item('detail-reload-unavailable','재조회 시 기능 사용 불가 · 화면 유지',shared(2)+' · 5번 상세 표시 후',()=>toast(MappAssetForm.featureUnavailable))
           ]),group('상단 헤더',[
             item('share-asset','자산 링크 공유',shared(2)+' · 1-2번',()=>document.querySelector('#app [data-asset-share]')?.click()),
             item('summary-long','긴 품목명·고유관리번호',shared(2)+' · 3번',()=>{
@@ -471,7 +490,8 @@
         const listRef=directory?shared(member?8:9)+' · '+(member?'4·6번':'4·5번'):s==='assets'?ref(mode,2)+' · '+(mode==='leader'?'2·3번':state.assetTab==='mine'?'3번':'4번'):ref(mode,3)+' · '+(mode==='leader'?'5·6번':'6번');
         const hub=mode==='leader'&&s==='assets';
         const sections=[group(hub?'분류 트리 데이터':'목록 데이터',[
-          item('list-empty',hub?'자산 0건 · 분류별 건수 0':'표시할 자산 없음',listRef,()=>listData(false)),
+          item('list-empty',hub?'자산 0건 · 분류별 건수 0':s==='directory-member-assets'?'마지막 배정 종료 · 검색창과 건수 숨김':'표시할 자산 없음',
+            s==='directory-member-assets'?shared(8)+' · 6-3번':listRef,()=>listData(false)),
           ...(hub ? [item('no-categories','등록된 분류 없음',ref(mode,2)+' · Case 2-4',()=>{
             D.categories.splice(0);D.emptyGroups.splice(0);redraw();
           })] : []),
@@ -568,9 +588,8 @@
           item('search-clear','검색어 없음',provider.reference+' · 검색',()=>setInput(document.getElementById('app'),'[data-mapp-search],[data-worksite-search],.mapp-directory-search input',''))]));
         if(document.querySelector('#app [data-asset-card],#app [data-directory-asset]')){
           sections.push(group('자산 상세 조회',[
-            item(initialFailure,'다음 자산 선택 시 최초 조회 실패 · 1회',shared(2)+' · Case 3',()=>{
-              pendingList=document.querySelector('#app .mapp-screen');
-            })
+            item(initialFailure,'다음 자산 선택 시 최초 조회 실패 · 1회',shared(2)+' · Case 3',armFirstRequest),
+            item(featureDenied,'다음 상세 진입 시 기능 사용 불가 · 1회',shared(2)+' · Case 5-1',armFirstRequest)
           ]));
         }
         return sections;
@@ -591,7 +610,11 @@
     let title=(root.querySelector('.mapp-fullpage-head-title,.mapp-topbar-title,.mapp-sheet-head,h2,h3')?.textContent||root.querySelector('[role="dialog"]')?.getAttribute('aria-label')||root.querySelector('.body p')?.textContent||'확인').trim();
     let reference=api.pageReference?.()||shared(2),summary='열려 있는 팝업을 실제 화면의 버튼으로 조작해 확인하세요.';
     const cases=[],add=(...c)=>cases.push(item(...c));
-    if(title==='자산 추가·배정')reference=api.pageReference()+' · '+(api.pageReference().includes('03')?'7번':'4번');
+    if(root.querySelector('[data-qr-ok]')){
+      title='접근 불가 팝업';
+      reference=shared(2)+(root.textContent.includes(MappAssetForm.featureUnavailable)?' · Case 5-1':' · Case 5-2');
+    }
+    else if(title==='자산 추가·배정')reference=api.pageReference()+' · '+(api.pageReference().includes('03')?'7번':'4번');
     else if(root.querySelector('[data-ma-back]'))reference=ref('leader',4);
     else if(root.querySelector('.picker-search')?.placeholder.includes('이름/사번')){title='구성원 선택';reference=common(3);}
     else if(root.querySelector('[data-ws-filter]')){title='근무지 선택';reference=common(4);}
@@ -634,6 +657,7 @@
     }
     if (root.dataset.returnView) {
       reference = shared(3) + ' · 5-1번';
+      add('return-system','다음 반납 실패 · 선택 유지 후 재시도',reference,()=>{root.dataset.returnFailure='once';});
       summary = root.dataset.returnView === 'page' ? '연결 자산이 있어 반납 전체 화면을 표시합니다.' : '연결 자산이 없어 중앙 반납 팝업을 표시합니다.';
     }
     const search=root.querySelector('input[type="search"],.picker-search');

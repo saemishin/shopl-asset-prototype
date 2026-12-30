@@ -77,15 +77,36 @@
     return [];
   }
   // 자산 연결 폼에서 선택한 케이스는 다음 [저장] 한 번에만 적용한다.
-  function linkChanges(asset, seed, ref, scoped = false) {
+  function linkChanges(asset, seed, ref, scoped = false, allowFresh = false) {
     const links = window.AssetLinks;
     let pending = null;
+    // A fixture local to the prototype. Keep actual asset IDs and assignments intact.
+    const prefix = 'CASE-CAP-' + asset.id + '-';
+    function example(key, product, assigned = true) {
+      const id = prefix + key, existing = window.DATA.assets.find(b => b.id === id);
+      if (existing) return existing;
+      const b = {...JSON.parse(JSON.stringify(asset)), id, assetNo: id, product,
+        status: assigned ? 'assigned' : 'stock', _activityLog: []};
+      if (!assigned) b.assignments = [];
+      window.DATA.assets.push(b);
+      return b;
+    }
+    function stageLimit() {
+      const extra = window.DATA.assets.find(b => b.id === prefix + 'other');
+      if (extra && links.linked(asset.id, extra.id)) links.remove(asset, extra);
+      const slots = links.MAX - links.count(asset.id);
+      for (let i = 0; i < slots - 2; i++) links.add(asset, example(i, '연결 예시 ' + (i+1)));
+      pending = 'limit';
+      seed({same: example('same', '배정 중인 모니터'), fresh: example('fresh', '새로 배정할 충전기', false)});
+    }
     function stage(action) {
       pending = action;
       seed();
     }
     return {
       cases: [
+        ...(allowFresh && links.count(asset.id) <= links.MAX - 2
+          ? [['link-limit-changed', '저장 직전 연결 48→49개 · 선택 2개 유지', ref + '-2', stageLimit]] : []),
         ['link-move', '저장 직전 다른 대상에게 이동', ref + (scoped ? '-4' : '-2'), () => stage('move')],
         ['link-return', '저장 직전 반납', ref + '-4', () => stage('return')],
         ['link-renew', '저장 직전 같은 대상에게 재배정', ref + '-2', () => stage('renew')]
@@ -95,6 +116,10 @@
         const action = pending;
         pending = null;
         if (!action || !links.targetKey(asset)) return;
+        if (action === 'limit') {
+          links.add(asset, example('other', '다른 관리자가 연결한 자산'));
+          return;
+        }
         const old = asset.assignments[0];
         if (action === 'return') {
           asset.assignments = [];

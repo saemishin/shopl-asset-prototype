@@ -2387,18 +2387,7 @@
         const save = root.querySelector("[data-add-save]");
         save && (save.onclick = () => {
           syncAddDraft2();
-          // 공통 검증에서 한 번만 소비하는 모의 응답을 확인한다.
-          const productRejected = !draft.editingId && draft.saveCase === 'product-lost';
           if(MappAssetForm.blocked({draft,category:addCategory(draft),me:ME,exit:exitForm,toast,validate:updateAddValidity2,root}))return;
-          if (productRejected) {
-            draft.rejectedProductId = draft.productId;
-            draft.productId = null;
-            updateAddValidity2();
-            toast("저장에 실패했습니다. 다시 시도해 주세요.");
-            productInput.scrollIntoView({block:'center',behavior:'instant'});
-            requestAnimationFrame(() => { if (productInput.isConnected) productInput.focus({preventScroll:true}); });
-            return;
-          }
           updateAddValidity2();
           if(!addDraftValid(draft, field('note')) || !editDirty(draft))return;
           if (draft.editingId) {

@@ -1450,6 +1450,13 @@
               }
             }]);
           }
+          cases.push(['product-lost','새로 고른 품목 무효 · 저장 후 재선택','Case 13-8',()=>{
+            if (selectedProductId && selectedProductId !== initialEditValues.productId) return;
+            const other = window.AssetProducts.search('',findCat(catValue))
+              .find(p => p.id !== initialEditValues.productId && p.id !== rejectedProductId);
+            if (other) pickProduct(other);
+            else nameInput.focus();
+          }]);
           cases.push(['edit-category-removed','저장 시 이동할 소분류 삭제','Case 13-4',()=>{
             const product = window.AssetProducts.search('').find(p => `${p.group}|${p.sub}` !== initialEditValues.category);
             if (product) pickProduct(product);
@@ -1459,11 +1466,14 @@
         cases.push(['product-lost','저장 시 품목 삭제 · 다시 선택','Case 14-7',() => {
           if (!selectedProductId) fill();
         }]);
-        cases.push(['save-response-lost','고유관리번호 미입력 · 저장 시 응답 유실','Case 14-6',() => {
-          fill();
-          assetNoInput.value = '';
-          checkValid();
-        }]);
+        for (const manual of [false, true]) {
+          cases.push([manual ? 'save-response-lost-manual' : 'save-response-lost',
+            '고유관리번호 '+(manual ? '직접 입력' : '미입력')+' · 저장 시 응답 유실','Case 14-6',() => {
+              fill();
+              assetNoInput.value = manual ? 'QA-' + Date.now() : '';
+              checkValid();
+            }]);
+        }
       }
       const managerOnly = new Set(['product-no-result','form-minimum','duplicate-on-save']);
       window.DashboardCases.attach(back, {
@@ -1498,7 +1508,7 @@
       if (opts.asset && !target) return;
       checkValid();
       if (saveBtn.disabled || photos.some(photo=>photo.upload)) return;
-      if (!opts.asset && registrationReview?.active === 'product-lost') {
+      if (registrationReview?.active === 'product-lost' && (!opts.asset || selectedProductId !== initialEditValues.productId)) {
         registrationReview.active = '';
         rejectedProductId = selectedProductId;
         selectedProductId = null;
@@ -1589,7 +1599,7 @@
             photo: photos[primaryIdx]?.color,
             photoCount: photos.length
           };
-        const simulateLostResponse = registrationReview?.active === 'save-response-lost' && !draft.assetNo;
+        const simulateLostResponse = ['save-response-lost','save-response-lost-manual'].includes(registrationReview?.active);
         try {
           window.AssetRegistration.registerBatch([draft]);
         } catch (error) {

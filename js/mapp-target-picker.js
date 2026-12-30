@@ -67,6 +67,7 @@
     }
 
     function reset(example) {
+      if(kind==='member' && example==='selection-lost'){state.loseOnPick=true;return;}
       clearTimeout(timer);
       state=fixture(example);
       submitted=input.value=state.query || '';
@@ -119,7 +120,8 @@
       const row=e.target.closest('[data-pick]');
       if(!row)return;
       const item=results.find(x=>key(x)===row.dataset.pick);
-      if(!item || !valid(item)){refresh(); toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.'); return;}
+      if(state.loseOnPick){state.loseOnPick=false;state.include=()=>false;}
+      if(!item || !valid(item) || (kind==='member' && state.include && !state.include(item))){refresh(); toast('설정이 변경되었습니다. 잠시 후 다시 시도해주세요.'); return;}
       close(); onApply(item);
     };
     reset('');

@@ -22,13 +22,19 @@
   let failNext = null;
   const byId = id => PermissionMembers.directory.find(m => m.userId === id);
   const changed = (a,b) => a.length !== b.length || a.some(id => !b.includes(id));
-  const candidates = permission => PermissionMembers.directory.filter(m =>
-    m.account !== '계정 탈퇴' && TargetPicker.available(m.name,m.userId) &&
-    (m.role === 'admin' || (m.role === 'leader' && (permission.leaderMode === 'all' ||
-       (permission.leaderMode === 'specific' && permission.leaderTargets.includes(m.name))))));
+  const currentMember = m => m && m.account !== '계정 탈퇴' && TargetPicker.available(m.name,m.userId);
+  const inLeaderScope = (m,permission) => permission.leaderMode === 'all' ||
+    (permission.leaderMode === 'specific' && permission.leaderTargets.includes(m.name));
+  const canReceive = (m,permission) => currentMember(m) &&
+    (m.role === 'admin' || (m.role === 'leader' && inLeaderScope(m,permission)));
+  const candidates = permission => PermissionMembers.directory.filter(m=>canReceive(m,permission));
+  // Web26 Case 8-3. 직원으로 변경된 기존 수신자는 지정만 유지한다. 새 후보·발송 대상에서는 제외한다.
   function validRecipients(ids,permission) {
-    const eligible = new Set(candidates(permission).map(m=>m.userId));
-    return ids.filter(id=>eligible.has(id));
+    return ids.filter(id=>{
+      const m=byId(id);
+      return canReceive(m,permission) || (currentMember(m) && m.role==='staff' &&
+        savedRecipients.includes(id) && inLeaderScope(m,permission));
+    });
   }
   function fail(kind) {
     if(failNext!==kind)return false;
@@ -245,8 +251,35 @@
 
   if(window.PrototypeCases){
     const restore=()=>{draft=structuredClone(saved);recipients=[...savedRecipients];failNext=null;renderBody();};
-    const apply=key=>{draft={leaderMode:key,leaderTargets:key==='specific'?['이서연']:[]};failNext=null;renderBody();};
+    // 두 패널 항목 사이에는 저장한 변경을 유지하고 다른 사례로 전환하면 가상 지위 변경을 되돌린다.
+    const roleMember=byId('staff-02');
+    let beforeRoleCase=null;
+    function leaveRoleCase(){
+      if(!beforeRoleCase)return;
+      roleMember.role=beforeRoleCase.role;
+      saved=beforeRoleCase.permission;
+      savedRecipients=beforeRoleCase.ids;
+      recipients=[...savedRecipients];
+      beforeRoleCase=null;
+    }
+    function roleCase(role){
+      if(!beforeRoleCase){
+        beforeRoleCase={role:roleMember.role,permission:structuredClone(saved),ids:[...savedRecipients]};
+        saved={leaderMode:'all',leaderTargets:[]};
+        savedRecipients=['staff-01',roleMember.userId];
+      }
+      roleMember.role=role;
+      restore();
+    }
+    function roleSummary(){
+      if(!beforeRoleCase)return '';
+      const designation=savedRecipients.includes(roleMember.userId);
+      const state=!designation?'수신자 지정 해제':canReceive(roleMember,saved)?'다음 정기 발송 대상':'지정 유지 · 발송 중단';
+      return roleMember.name+' ('+(roleMember.role==='leader'?'리더':'직원')+') · '+state;
+    }
+    const apply=key=>{leaveRoleCase();draft={leaderMode:key,leaderTargets:key==='specific'?['이서연']:[]};failNext=null;renderBody();};
     const sample=key=>{
+      leaveRoleCase();
       const leader=['selected','revoke','clear'].includes(key);
       saved={leaderMode:leader?'specific':'none',leaderTargets:leader?['이서연']:[]};
       savedRecipients=leader?['staff-01','staff-02']:[];
@@ -259,15 +292,17 @@
       }
       renderBody();
     };
-    window.PrototypeCases.fixture({id:'asset-settings',title:'설정 > 자산 관리',reference:'Web26',matches:()=>true,reset:restore,cases:[
+    window.PrototypeCases.fixture({id:'asset-settings',title:'설정 > 자산 관리',reference:'Web26',matches:()=>true,summary:roleSummary,reset:()=>{leaveRoleCase();restore();},cases:[
       ['recipients-empty','수신자 없음 · 관리자만 후보','Case 8-1',()=>sample('empty')],
       ['recipients-selected','관리자·권한 리더 수신','Case 8-2',()=>sample('selected')],
+      ['recipients-paused','이서연 직원 전환 · 수신자 지정 유지','Case 8-3',()=>roleCase('staff')],
+      ['recipients-resumed','이서연 리더 복귀 · 수신 자격 재확인','Case 8-3',()=>roleCase('leader')],
       ['recipients-both','두 영역 변경 · 개별 저장','6·9번',()=>sample('both')],
       ['recipients-revoke','권한 회수 · 저장 시 수신자 제외','Case 6-3',()=>sample('revoke')],
       ['recipients-clear','전체 해제 · 저장 가능','Case 9-1',()=>sample('clear')],
       ['permission-error','권한 저장 실패 · 저장 클릭','Case 6-2',()=>sample('permission-error')],
       ['mail-error','수신자 저장 실패 · 저장 클릭','Case 9-2',()=>sample('mail-error')],
-      ['none','관리자만','4·5번',()=>apply('none')],['all','모든 리더 포함','5-1번',()=>apply('all')],['specific','특정 리더 선택 완료','5-2번',()=>apply('specific')],['empty','특정 리더 선택 없음·저장 비활성','5-2·6번',()=>{draft={leaderMode:'specific',leaderTargets:[]};renderBody();}]
+      ['none','관리자만','4·5번',()=>apply('none')],['all','모든 리더 포함','5-1번',()=>apply('all')],['specific','특정 리더 선택 완료','5-2번',()=>apply('specific')],['empty','특정 리더 선택 없음·저장 비활성','5-2·6번',()=>{leaveRoleCase();draft={leaderMode:'specific',leaderTargets:[]};renderBody();}]
     ]});
   }
   window.SettingsScreen = { render };

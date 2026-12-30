@@ -210,6 +210,13 @@
         trial = '';
         confirm.remove();
         if (fixedAsset && !checkAccess(() => back.remove(), example === 'deleted' || example === 'view' ? example : null)) return;
+        if (!fixedAsset && example === 'unknown') {
+          // Preview the caller refresh without assuming an assignment outcome.
+          back.remove();
+          onChanged();
+          toast('저장 결과를 확인할 수 없습니다. 입력한 내용이 반영되었는지 확인해 주세요.');
+          return;
+        }
         try {
           const t = targets[kind];
           if (example === 'changed' || !chosen.every(unchanged) || !validTarget()) throw new Error('ASSET_CHANGED');
@@ -236,8 +243,9 @@
       const cases = [
         ['assign-success','배정 성공','Web 공통15 · Case 2-2-1',()=>{trial='';}],
         ['assign-changed','저장 전 다른 배정·소분류 변경','Web 공통15 · Case 2-2-3',()=>{trial='changed';}],
-        ['assign-system','시스템 오류 후 재시도','Web 공통15 · Case 2-2-4',()=>{trial='system';}]
+        ['assign-system','배정 실패 확인 · 작성값 유지 후 재시도','Web 공통15 · Case 2-2-4',()=>{trial='system';}]
       ];
+      if (!fixedAsset) cases.push(['assign-unknown','응답 유실 · 배정 결과 불명','Web 공통15 · Case 2-2-5',()=>{trial='unknown';}]);
       if (fixedAsset) cases.splice(1,0,
         ['assign-deleted','현재 자산 삭제','Web 공통15 · Case 2-2-2',()=>{trial='deleted';}],
         ['assign-view','현재 자산 조회 권한 상실','Web 공통15 · Case 2-2-2',()=>{trial='view';}]);

@@ -352,7 +352,8 @@
       ['permission', '저장 시 자산 관리 권한 상실', editing ? '8-4' : '8-3'],
       ['system', '저장 시 일시적인 시스템 오류', '8-5'],
       ['deleted', editing ? '수정 중 소분류 삭제' : '작성 중 기존 대분류 삭제', editing ? '8-3' : '8-6'],
-      ...(!editing ? [['limit', '저장 시 회사 소분류 상한 초과', '8-4']] : [])
+      ...(!editing ? [['limit', '저장 시 회사 소분류 상한 초과', '8-4']] : []),
+      ...(!editing && !opts.existingGroup ? [['group-limit', '신규 대분류와 함께 저장 · 대분류 30개 초과', '8-4']] : [])
     ].filter(([id]) => id !== 'deleted' || editing || opts.existingGroup);
     window.DashboardCases?.attach(caseRoot,{reference:editing?'Web22':'Web21',when:()=>!!container.getClientRects().length,cases:[
       ...saveCases.map(([id, label, ref]) => ['save-'+id, label, 'Case '+ref, () => {
@@ -481,8 +482,19 @@
         members: []
       };
       if(isView){
-        state.view=picked;state.viewTarget=appliedTarget;
-        for(const key of ['edit','assign']){state[key]=ASSIGN_BY_VIEW[picked].default;state[key+'Target']={groups:[],jobTitles:[],members:[]};}
+        const changed = state.view !== picked || Object.keys(appliedTarget).some(key => {
+          const before = new Set(state.viewTarget[key]);
+          const after = new Set(appliedTarget[key]);
+          return before.size !== after.size || [...after].some(value => !before.has(value));
+        });
+        if (changed) {
+          state.view = picked;
+          state.viewTarget = appliedTarget;
+          for (const key of ['edit','assign']) {
+            state[key] = ASSIGN_BY_VIEW[picked].default;
+            state[key+'Target'] = {groups:[],jobTitles:[],members:[]};
+          }
+        }
       }else{state[kind]=picked;state[kind+'Target']=appliedTarget;}
       p.remove();onApply();
     };
@@ -1060,7 +1072,10 @@ function openManagementMenu(button,sel) {
       }
       const removed = parent.origName && !categories.some(c => c.group === parent.origName)
         && !window.DATA.emptyGroups.includes(parent.origName);
-      if (subSaveFailure(back, scenario, removed, categories.length >= categoryLimit().sub)) return;
+      // 저장 전 목록에서만 지운 대분류는 회사의 저장된 개수에 포함한다.
+      const savedGroups = new Set([...categories.map(c => c.group), ...window.DATA.emptyGroups]);
+      const groupFull = !parent.origName && (scenario === 'group-limit' || savedGroups.size >= categoryLimit().group);
+      if (subSaveFailure(back, scenario, removed, groupFull || categories.length >= categoryLimit().sub)) return;
       if (scenario === 'duplicate' || categories.some(c => c.group === (parent.origName || parent.name) && categoryName(c.sub) === name)) {
         createEl.querySelector('[data-f-name]').classList.add('has-err');
         createEl.querySelector('[data-f-name-err]').hidden = false;

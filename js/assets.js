@@ -42,6 +42,9 @@
     BULK_REGISTER_SHEET_LINKS = {
       individual: "https://docs.google.com/spreadsheets/d/1bmjjq4zuGAcxDv80f03V52GbNEs6y05nIwzei9boABc/edit?usp=drive_link"
     },
+    BULK_EXCEL_MAX_MB = 340,
+    BULK_EXCEL_MAX_BYTES = BULK_EXCEL_MAX_MB * 1024 * 1024,
+    BULK_EXCEL_NOTICE = `XLSX 형식의 ${BULK_EXCEL_MAX_MB}MB 이하 파일만 업로드할 수 있습니다.`,
     BULK_AI_MAX_PHOTOS = 100,
     BULK_AI_MAX_GROUP_PHOTOS = window.ASSET_PHOTO_MAX_COUNT || 10,
     WS_CODE = {
@@ -326,7 +329,7 @@
       method: "company",
       type: "individual",
       fileName: "",
-      file: null, reader: null, fileApplied: false,
+      file: null, reader: null, fileApplied: false, fileExample: null,
       groups: [],
       selectedPhotos: /* @__PURE__ */new Set(),
       lastSelectedPhoto: null,
@@ -975,8 +978,25 @@
         cb.checked = checkAll.checked, checkAll.checked ? selected.add(cb.dataset.id) : selected.delete(cb.dataset.id);
       }), deleteBtn.disabled = selected.size === 0, checkAll.indeterminate = !1;
     })), deleteBtn.onclick = () => {
-      selected.size && openBulkDeleteAssetModal(() => {
-        assets.filter(a => selected.has(a.id)).forEach(a => window.archiveDeletedAsset(a, "dana")), selected.clear(), toast("삭제되었습니다."), render();
+      if (!selected.size) return;
+      const ids = [...selected];
+      // Web02 15-4: recheck the same IDs before opening and before committing.
+      function targets(missing) {
+        if (missing) unavailableIds.add(ids[0]); // Simulate another administrator's deletion.
+        const byId = new Map(viewableAssets().map(asset => [asset.id, asset]));
+        const rows = ids.map(id => byId.get(id));
+        if (rows.every(Boolean)) return rows;
+        render(); // Clears selection, preserves the current list controls.
+        toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요.");
+        return null;
+      }
+      if (!targets(deleteBtn.dataset.previewMissing === "1")) return;
+      openBulkDeleteAssetModal(simulateMissing => {
+        const rows = targets(simulateMissing);
+        if (!rows) return;
+        rows.forEach(asset => window.archiveDeletedAsset(asset, "dana"));
+        toast("삭제되었습니다.");
+        render();
       });
     };
   }
@@ -1003,9 +1023,23 @@
       confirmed = () => input.value.trim().toUpperCase() === "DELETE";
     input.addEventListener("input", () => {
       okBtn.disabled = !confirmed();
-    }), okBtn.onclick = () => {
-      confirmed() && (cb.remove(), onConfirm());
-    }, document.body.appendChild(cb), input.focus();
+    });
+    let simulateMissing = false;
+    okBtn.onclick = () => {
+      if (!confirmed() || !cb.isConnected) return;
+      cb.remove();
+      onConfirm(simulateMissing);
+    };
+    document.body.appendChild(cb);
+    input.focus();
+    window.DashboardCases?.attach(cb, {
+      reference: 'Web02 · 15번',
+      summary: '확인 문자열을 입력한 뒤 [삭제]를 누르면 선택한 자산 전체에 대한 처리 결과를 확인할 수 있습니다.',
+      cases: [
+        ['delete-confirm-missing', '삭제 확정 시 한 건이 이미 삭제됨', 'Web02 · Case 15-4', () => { simulateMissing = true; }],
+        ['delete-confirm-normal', '선택한 자산 모두 삭제 가능', 'Web02 · Case 15-1', () => { simulateMissing = false; }]
+      ]
+    });
   }
   function render() {
     if (!qaBulkInitialized) {
@@ -1282,6 +1316,7 @@
     bulkRegister.reader?.terminate();
     bulkRegister.reader = null;
     bulkRegister.file = null;
+    bulkRegister.fileExample = null;
     bulkRegister.fileApplied = false;
     designBulkHold=false;
     bulkRegister.groups.flatMap(g => g.photos).forEach(p => {
@@ -1453,7 +1488,7 @@
     bulkRegister.errorsOnly = false;
     bulkRegister.hasAnalyzed = false;
   }
-  function showExcelRows(rows) {
+  function showExcelRows(rows, simulateFailure = false) {
     clearFileResults();
     const registered = new Set(window.DATA.tags || []);
     bulkRegister.groups = rows.map((row,index) => {
@@ -1463,6 +1498,7 @@
         if (!bulkFieldEnabled(result,field==="price"?"purchasePrice":field)) delete result[field];
       }
       bulkRegister.results.set(id,result);
+      if (simulateFailure && index === 0) throw new Error("표 교체 중 오류 예시");
       return {id,photos:[]};
     });
     bulkRegister.hasAnalyzed = true;
@@ -1478,30 +1514,70 @@
     ).join("\n") + "✓";
     showExcelRows([{category:"전자기기류/노트북",product:"MacBook Pro 14",note}]);
   }
+  function finishExcelApply({rows, error}, simulateFailure = false) {
+    // Reading and structural validation precede the replacement boundary.
+    if (error || !Array.isArray(rows)) {
+      renderBulkRegister();
+      toast(error === "rows" ? "한 번에 등록 가능한 데이터를 초과했습니다. 엑셀의 라인 수를 줄여서 등록해 보세요." : "엑셀 양식을 확인하고 다시 업로드 해주세요.");
+      return;
+    }
+    try {
+      showExcelRows(rows, simulateFailure);
+      renderBulkRegister();
+    } catch (cause) {
+      if (!simulateFailure) console.error(cause);
+      clearFileResults();
+      bulkRegister.fileApplied = false;
+      renderBulkRegister();
+      toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
+    }
+  }
   function applyWorkbook() {
-    if (bulkRegister.reader || bulkRegister.fileApplied || !bulkRegister.fileName) return;
-    // The panel's file fixture follows the same mapping as a selected workbook.
+    if (bulkRegister.reader || !bulkRegister.fileName) return;
+    bulkRegister.fileApplied = false;
+    const example = bulkRegister.fileExample;
+    if (example?.unmatchedRowCount) {
+      // Panel preview immediately after choosing direct entry in Web14 Case 6-6.
+      showExcelRows(Array.from({length: example.unmatchedRowCount}, () => ({})));
+      bulkRegister.errorsOnly = false;
+      renderBulkRegister();
+      toast("오류가 있는 라인이 있습니다. 오류를 수정하거나, 해당 라인을 삭제해주세요.");
+      return;
+    }
+    if (example) {
+      const failure = example.failure;
+      example.failure = null;
+      finishExcelApply(failure === "before" ? {error:"file"} : {rows:example.rows}, failure === "during");
+      return;
+    }
     if (!bulkRegister.file) {
       memoExample(bulkRegister.method);
       renderBulkRegister();
       return;
     }
-    clearFileResults();
-    const worker = new Worker("js/asset-bulk-excel.js?v=20261215memo1");
+    let worker;
+    try {
+      worker = new Worker("js/asset-bulk-excel.js?v=20261215memo1");
+    } catch {
+      finishExcelApply({error:"file"});
+      return;
+    }
     bulkRegister.reader = worker;
     renderBulkRegister();
-    function finish({rows,error}) {
+    function finish(data) {
       if (worker !== bulkRegister.reader) return;
       worker.terminate();
       bulkRegister.reader = null;
-      if (!error) showExcelRows(rows);
-      renderBulkRegister();
-      if (error) toast(error==="rows" ? "한 번에 최대 3,000개까지 등록할 수 있습니다." : "파일을 읽을 수 없습니다. 양식을 확인해 주세요.");
+      finishExcelApply(data);
     }
     worker.onmessage = event => finish(event.data);
     worker.onerror = () => finish({error:"file"});
     const extras = window.DATA.extraFields.filter(f=>!f.deleted).map(({id,name})=>({id,name}));
-    worker.postMessage({file:bulkRegister.file,method:bulkRegister.method,extras});
+    try {
+      worker.postMessage({file:bulkRegister.file,method:bulkRegister.method,extras});
+    } catch {
+      finish({error:"file"});
+    }
   }
   function bulkTags(result, registered) {
     const tags = String(result?.tags || "").split("|")
@@ -1643,6 +1719,7 @@
     return bulkActiveGroups().filter(g => bulkRegister.results.has(g.id) && bulkResultHasError(bulkRegister.results.get(g.id), g.id)).length;
   }
   function bulkCanSave() {
+    if (bulkRegister.reader) return false;
     const groups = bulkActiveGroups();
     return groups.length > 0 && groups.every(g => bulkRegister.results.has(g.id) && !bulkRegister.dirtyGroups.has(g.id) && !bulkResultHasError(bulkRegister.results.get(g.id), g.id));
   }
@@ -1713,6 +1790,20 @@
       <div class="pager"><button class="btn" data-result-delete ${bulkRegister.selectedRows.size ? "" : "disabled"}>삭제</button><button class="btn" data-result-prev ${bulkRegister.page <= 1 ? "disabled" : ""}>‹</button><span>${bulkRegister.page} / ${pages}</span><button class="btn" data-result-next ${bulkRegister.page >= pages ? "disabled" : ""}>›</button><select data-result-size aria-label="페이지당 행 수">${[100, 200, 300].map(n => `<option ${n === bulkRegister.pageSize ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     </section>`;
   }
+  function selectBulkExcelFile(files) {
+    if (bulkRegister.reader || !files.length) return;
+    const file = files[0];
+    if (files.length !== 1 || !/\.xlsx$/i.test(file.name) || file.size > BULK_EXCEL_MAX_BYTES) {
+      toast(BULK_EXCEL_NOTICE);
+      return;
+    }
+    bulkRegister.file = file;
+    bulkRegister.fileExample = null;
+    bulkRegister.fileApplied = false;
+    bulkRegister.fileName = file.name;
+    renderBulkRegister();
+    toast("파일 업로드가 완료되었습니다.");
+  }
   function bulkMethodPanelHtml() {
     if (bulkRegister.method !== "ai") {
       const hasFile = !!bulkRegister.fileName;
@@ -1722,10 +1813,10 @@
         <p data-memo-guide>메모는 최대 500자까지 등록할 수 있으며, 초과한 내용은 제외됩니다.</p>
         ${bulkRegister.method === "template" ? '<button class="btn" type="button" data-open-template>양식 열기 ↗</button>' : ""}
         <label class="bulk-file-drop ${hasFile ? "has-file" : ""}" data-file-drop>
-          <input type="file" accept=".xlsx,.xls" data-bulk-file hidden ${bulkRegister.reader ? "disabled" : ""}>
-          ${hasFile ? `<b>✓ 파일 업로드가 완료되었습니다.</b><span>${bulkEsc(bulkRegister.fileName)}</span>` : "<b>파일을 끌어 넣거나 찾아보기로 선택해 주세요.</b><span>엑셀 XLSX, XLS 형식의 파일을 지원합니다.</span>"}
+          <input type="file" accept=".xlsx" data-bulk-file hidden ${bulkRegister.reader ? "disabled" : ""}>
+          ${hasFile ? `<b>✓ 파일 업로드가 완료되었습니다.</b><span>${bulkEsc(bulkRegister.fileName)}</span>` : `<b>파일을 끌어 넣거나 찾아보기로 선택해 주세요.</b><span>${BULK_EXCEL_NOTICE}</span>`}
         </label>
-        <div class="bulk-panel-actions"><button class="btn" type="button" data-find-file>찾아보기</button><button class="btn primary" type="button" data-apply-file ${hasFile && !bulkRegister.fileApplied && !bulkRegister.reader ? "" : "disabled"}>${bulkRegister.reader ? "적용 중…" : "적용"}</button></div>
+        <div class="bulk-panel-actions"><button class="btn" type="button" data-find-file>찾아보기</button><button class="btn primary" type="button" data-apply-file ${hasFile && !bulkRegister.reader ? "" : "disabled"}>${bulkRegister.reader ? "적용 중…" : "적용"}</button></div>
       </div>`;
     }
     const selected2 = bulkRegister.selectedPhotos.size,
@@ -1770,6 +1861,9 @@
       </details>
       ${bulkResultTableHtml()}
     </div>`, content.querySelector("[data-bulk-back]").onclick = leaveBulkRegister;
+    if (bulkRegister.reader) {
+      content.querySelectorAll('input[name="bulk-method"], [data-find-file]').forEach(el => el.disabled = true);
+    }
     const resetAnalysis = content.querySelector("[data-reset-analysis]");
     if (resetAnalysis && (resetAnalysis.onclick = () => openBulkDiscardConfirm(() => openBulkAnalyzeLoading(!0), {
       title: "다시 분석하시겠습니까?",
@@ -1845,26 +1939,17 @@
         body: "입력한 내용은 저장되지 않습니다."
       }), renderBulkRegister()) : change();
     }), bulkRegister.method !== "ai") {
-      const fileInput = content.querySelector("[data-bulk-file]"),
-        applyFile = files => {
-          const file = [...files][0];
-          if (!file || !/\.xlsx?$/i.test(file.name) || file.size > 500 * 1024 * 1024) {
-            toast("XLSX, XLS 형식의 500MB 이하의 파일만 업로드할 수 있습니다.");
-            return;
-          }
-          if (bulkRegister.reader) return;
-          bulkRegister.file = file;
-          bulkRegister.fileApplied = false;
-          bulkRegister.fileName = file.name;
-          renderBulkRegister();
-          toast("파일 업로드가 완료되었습니다.");
-        };
-      content.querySelector("[data-find-file]").onclick = () => fileInput.click(), fileInput.onchange = () => applyFile(fileInput.files);
+      const fileInput = content.querySelector("[data-bulk-file]");
+      content.querySelector("[data-find-file]").onclick = () => fileInput.click();
+      fileInput.onchange = () => {
+        selectBulkExcelFile(fileInput.files);
+        fileInput.value = "";
+      };
       const drop = content.querySelector("[data-file-drop]");
       drop.ondragover = event => {
         event.preventDefault(), drop.classList.add("dragover");
       }, drop.ondragleave = () => drop.classList.remove("dragover"), drop.ondrop = event => {
-        event.preventDefault(), drop.classList.remove("dragover"), applyFile(event.dataTransfer.files);
+        event.preventDefault(), drop.classList.remove("dragover"), selectBulkExcelFile(event.dataTransfer.files);
       }, content.querySelector("[data-apply-file]").onclick = applyWorkbook;
       bindBulkResultInputs(content);
       const templateButton = content.querySelector("[data-open-template]");
@@ -2658,6 +2743,13 @@
         rows.forEach((a,i)=>{a.updatedAt=`2099-01-0${9-i}`;a.photo=null;a.photos=[];a._photos=[];a.labels=i===0?['본사','개발팀','신규','중요','공용','테스트','IT','업무용','보안','확인']:[];a.note=i===0?'디자인 확인용 메모':'';a.expiry=['2026-10-01','2026-09-08','2026-09-01','',null][i];});
       }
       render();
+      if(key==='delete-preview-missing'){
+        const button=document.querySelector('#btn-bulk-delete');
+        if(button){
+          [...document.querySelectorAll('tbody [data-check]')].slice(0,2).forEach(box=>box.click());
+          button.dataset.previewMissing='1';
+        }
+      }
       if(key==='selected-one')document.querySelector('tbody [data-check]')?.click();
       if(key==='selected-all')document.querySelector('[data-check-all]')?.click();
       if(key==='search-focus')document.querySelector('#search-input')?.focus();
@@ -2674,7 +2766,7 @@
         {title:'데이터·빈 상태',items:[item('default','기본 데이터','명세 5·6·14'),item('no-assets','등록된 자산 없음','Case 14-2'),item('no-results','검색 결과 없음','Case 14-3'),item('filter-chips','필터 적용·선택값 칩','명세 10'),item('many-rows','다수 데이터·페이지네이션','명세 16')]},
         {title:'권한에 따른 표시',items:[item('state-only','조회·배정 및 상태 관리 가능','추가·삭제 숨김 / 배정 가능'),item('view-only','조회만 가능','추가·배정·일괄 작업·삭제 숨김'),item('partial-view','일부 소분류만 조회 가능','조회 범위·통계·목록 축소'),item('no-view','조회 가능한 소분류 없음','Case 14-1'),item('private-expiry','유효기한 비공개·조회 제한','명세 6·14-2')]},
         {title:'목록의 상태·정보 표현',items:[...Object.entries(STATUS_LABEL).map(([key,value])=>item(`status:${key}`,`${value[0]} 자산만 표시`,'명세 14-2 상태')),...[['valid','유효'],['soon','만료 예정'],['over','만료'],['none','미설정']].map(([key,label])=>item(`expiry:${key}`,`유효기한: ${label}`,'명세 6·14-2')),item('row-variants','사진 없음·태그 넘침·메모 유무','명세 14-2')]},
-        {title:'선택·입력 상태',items:[item('selected-one','자산 1개 선택·부분 체크','명세 14-2·15'),item('selected-all','현재 페이지 전체 선택','명세 14-2·15'),item('search-focus','검색창 포커스·확장','명세 11')]}
+        {title:'선택·입력 상태',items:[item('selected-one','자산 1개 선택·부분 체크','명세 14-2·15'),item('selected-all','현재 페이지 전체 선택','명세 14-2·15'),item('delete-preview-missing','[삭제] 클릭 시 한 건이 이미 삭제됨','Case 15-4'),item('search-focus','검색창 포커스·확장','명세 11')]}
       ]
     };
     window.PrototypeCases.register(provider);
@@ -2728,7 +2820,32 @@
     }
     const bulk=key=>{
       resetBulkRegister();
+      if (key === 'excel-format' || key === 'excel-size') {
+        renderBulkRegister();
+        // 실제 대용량 파일 없이 파일 선택과 같은 검사를 거친다.
+        selectBulkExcelFile([key === 'excel-format'
+          ? {name:'자산목록.xls',size:1024}
+          : {name:'자산목록.xlsx',size:BULK_EXCEL_MAX_BYTES + 1}]);
+        return;
+      }
       if(key==='file')bulkRegister.fileName='디자인_확인.xlsx';
+      if(key==='excel-unmatched'){
+        bulkRegister.fileName = '회사_자산목록.xlsx';
+        bulkRegister.fileExample = {unmatchedRowCount:2};
+        applyWorkbook();
+        return;
+      }
+      if(key==='excel-before'||key==='excel-during'){
+        bulkRegister.method = key==='excel-before' ? 'company' : 'template';
+        const base = {category:'전자기기류/노트북', product:'MacBook Pro 14'};
+        showExcelRows([{...base,note:'기존 표 수정값'}]);
+        bulkRegister.fileApplied = false;
+        bulkRegister.fileName = '교체할_자산.xlsx';
+        bulkRegister.fileExample = {
+          failure:key==='excel-before' ? 'before' : 'during',
+          rows:[{...base,note:'새 파일 1'},{...base,note:'새 파일 2'}]
+        };
+      }
       if(key==='memo-company'||key==='memo-template')memoExample(key==='memo-template'?'template':'company');
       if(key.startsWith('ai')){
         designBulkHold=true;bulkRegister.method='ai';addBulkQaPhotos();
@@ -2740,8 +2857,14 @@
       }
       renderBulkRegister();
     };
-    P.fixture({id:'bulk-add',title:'일괄 작업 > 일괄 추가',reference:'Web14·15',matches:()=>activeScreen==='bulk-register',reset:()=>bulk('default'),summary:'메모 예시에서 메모 셀을 눌러 앞 500자만 반영됐는지 확인하세요. 실제 엑셀은 브라우저에서 읽으며 회사 양식은 열 제목으로 매칭합니다.',cases:[
-      ['default','파일 선택 전','Web14 · 3~5번',()=>bulk('default')],['file','파일 선택 완료','Web14 · 5번',()=>bulk('file')],
+    P.fixture({id:'bulk-add',title:'일괄 작업 > 일괄 추가',reference:'Web14·15',matches:()=>activeScreen==='bulk-register',reset:()=>bulk('default'),summary:'표 교체 예시는 첫 [적용]에서 실패하고 같은 파일로 다시 [적용]하면 성공합니다. 메모 예시에서 메모 셀을 눌러 앞 500자만 반영됐는지 확인하세요. 실제 엑셀은 브라우저에서 읽으며 회사 양식은 열 제목으로 매칭합니다.',cases:[
+      ['default',`파일 선택 전 · XLSX ${BULK_EXCEL_MAX_MB}MB 이하`,'Web14 · Case 5-1',()=>bulk('default')],
+      ['excel-format','XLS 형식 차단','Web14 · Case 5-1',()=>bulk('excel-format')],
+      ['excel-size',`XLSX ${BULK_EXCEL_MAX_MB}MB 초과 차단`,'Web14 · Case 5-1',()=>bulk('excel-size')],
+      ['file','파일 선택 완료','Web14 · Case 5-1',()=>bulk('file')],
+      ['excel-unmatched','회사 양식 · 인식한 열 0개 · 화면에서 바로 입력 선택 후 2행','Web14 · 5-1-2, 6-6 / Web15 · 11, 12-2-1',()=>bulk('excel-unmatched')],
+      ['excel-before','회사 양식 · 표 교체 전 검증 실패','Web14 · 5번',()=>bulk('excel-before')],
+      ['excel-during','Shopl 양식 · 표 교체 중 시스템 오류','Web14 · 5번 / Web15 · 11번',()=>bulk('excel-during')],
       ['memo-company','회사 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-company')],
       ['memo-template','Shopl 양식 · 메모 501자 → 500자','Web14 · 5번 / Web15 · 15번',()=>bulk('memo-template')],
       ...(window.ASSET_PHOTO_AI_ENABLED ? [

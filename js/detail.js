@@ -155,11 +155,12 @@
       if (!confirmed() || !canCommit(a, "manage", () => cb.remove())) return;
       if(!window.hasPrototypeAssetManagePermission()){cb.remove();toast("자산 관리 권한이 없습니다.");return;}
       const before = STATUS_LABEL[a.status][0];
-      a.status = "disposed", a.assignments = [], logActivity(a, {
+      const recordActivity = window.assetSaveHistory(logActivity);
+      a.status = "disposed", a.assignments = [], recordActivity(a, {
         script: "상태 변경: 폐기 처리",
         before,
         after: STATUS_LABEL[a.status][0]
-      }), pruneLinks("폐기"), cb.remove(), toast("폐기 처리되었습니다."), after();
+      }), pruneLinks("폐기", recordActivity), cb.remove(), toast("폐기 처리되었습니다."), after();
     }, document.body.appendChild(cb), input.focus();
   }
   const STATUS_ACTION_HANDLERS = {
@@ -272,9 +273,12 @@
     if (history.state?.overviewOrder && history.length > 1) history.back();
     else location.replace("assets.html");
   }
+  // 검토 패널의 본인 구성원 상세에서 연 예시 한 건에만 적용한다.
+  let selfPreview = null;
   function unavailableReason(asset) {
     if (!asset || asset.deleted_at) return "deleted";
     if (window.AssetAccess.canView(asset)) return null;
+    if (asset === selfPreview && asset.assignments?.some(r => r.employee === "김민수")) return null;
     // Only the original asset opened from one's own member page has the personal view exception.
     const ref = document.referrer && new URL(document.referrer);
     if (ref && ref.origin === location.origin && ref.pathname.endsWith("/member-detail.html")) {
@@ -286,10 +290,12 @@
   }
   const initialId = currentId();
   let defaultOrder;
-  function navigationOrder() {
+  function navigationOrder(current) {
+    // 본인 배정 예외는 상세에만 적용하고 현황 순서에는 포함하지 않는다.
+    if (!window.AssetAccess.canView(current)) return [];
     if (history.state?.overviewOrder) return history.state.overviewOrder;
     // Snapshot the visible order once. Access to each destination is checked again before rendering.
-    return defaultOrder ??= assets.filter(a => !unavailableReason(a))
+    return defaultOrder ??= assets.filter(a => window.AssetAccess.canView(a))
       .sort((a,b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""), "ko") ||
                      String(a.id).localeCompare(String(b.id))).map(a => a.id);
   }
@@ -727,6 +733,7 @@
     const text = scope.querySelector("[data-dtext]"),
       native = scope.querySelector("[data-dnative]");
     native.max = maxIso;
+    native.min = (Number(maxIso.slice(0, 4)) - 100) + "-01-01";
     const digitsOf = v => v.replace(/\D/g, "").slice(0, 8),
       format = d => d.length > 6 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : d.length > 4 ? `${d.slice(0, 4)}.${d.slice(4)}` : d,
       getValue = () => {
@@ -735,7 +742,7 @@
         const y = d.slice(0, 4),
           m = d.slice(4, 6),
           dd = d.slice(6, 8),
-          curYear = TODAY.getFullYear();
+          curYear = Number(maxIso.slice(0, 4));
         if (+y < curYear - 100 || +y > curYear || +m < 1 || +m > 12 || +dd < 1 || +dd > 31) return null;
         const dt = new Date(+y, +m - 1, +dd);
         if (dt.getMonth() !== +m - 1 || dt.getDate() !== +dd) return null;
@@ -845,10 +852,10 @@
     </div>`;
   }
   // 대상이 달라지거나 배정이 없어진 연결을 해제하고 양쪽 이력에 원인과 함께 남긴다.
-  function pruneLinks(cause) {
+  function pruneLinks(cause, recordActivity) {
     window.AssetLinks.prune().forEach(([x, y]) => {
-      logActivity(x, { script: `자산 연결: 연결 해제(${cause})`, relatedAssetId:y.id, before: linkLabel(y), after: "" });
-      logActivity(y, { script: `자산 연결: 연결 해제(${cause})`, relatedAssetId:x.id, before: linkLabel(x), after: "" });
+      recordActivity(x, { script: `자산 연결: 연결 해제(${cause})`, relatedAssetId:y.id, before: linkLabel(y), after: "" });
+      recordActivity(y, { script: `자산 연결: 연결 해제(${cause})`, relatedAssetId:x.id, before: linkLabel(x), after: "" });
     });
   }
   function wireLinks(scope, a) {
@@ -872,10 +879,29 @@
         <div class="body"><div class="link-cut-pair">${assetSummaryHtml(a)}${assetSummaryHtml(b)}</div><p class="muted">배정은 바뀌지 않습니다.</p></div>
         <div class="foot"><button class="btn" data-cclose>취소</button><button class="btn primary" data-cok>확인</button></div>
       </div>`, document.body.appendChild(cb);
+    let cutExample = '';
+    window.DashboardCases?.attach(cb,{
+      title:'연결 해제 확인', reference:'Web11 · 6-3번',
+      summary:'결과를 선택하고 [확인]을 누르세요. 응답 유실 예시는 재조회 후에도 결과를 확인할 수 없는 경우입니다.',
+      cases:[
+        ['unlink-success','연결 해제 성공','Web11 · Case 6-3-1',()=>{cutExample='';}],
+        ['unlink-system','실패 확인 · 확인 창 유지 후 재시도','Web11 · Case 6-3-3',()=>{cutExample='system';}],
+        ['unlink-unknown','응답 유실 · 재조회 후에도 결과 불명','Web11 · Case 6-3-4',()=>{cutExample='unknown';}]
+      ]
+    });
     cb.querySelector("[data-cclose]").onclick = () => cb.remove();
     cb.querySelector("[data-cok]").onclick = () => {
+      if (!canCommit(a, "state", () => cb.remove())) return;
+      const result = cutExample;
+      cutExample = '';
+      if (result === 'system') return toast("에러가 발생하였습니다. 잠시 후 다시 시도해보세요.");
       cb.remove();
-      if (!canCommit(a, "state")) return;
+      if (result === 'unknown') {
+        // Render the current snapshot without inventing a removal or an activity.
+        after();
+        toast("연결 해제 결과를 확인할 수 없습니다. 잠시 후 다시 확인해 주세요.");
+        return;
+      }
       if (!window.AssetAccess.canState(b) || !window.AssetLinks.remove(a, b)) return toast("설정이 변경되었습니다. 잠시 후 다시 시도해주세요."), after();
       logActivity(a, { script: "자산 연결: 연결 해제", relatedAssetId:b.id, before: linkLabel(b), after: "" });
       logActivity(b, { script: "자산 연결: 연결 해제", relatedAssetId:a.id, before: linkLabel(a), after: "" });
@@ -956,8 +982,9 @@
       };
       root.querySelector("[data-link-clear]").onclick = () => { selected[kind] = []; draw(); };
     }
-    const demo = window.PrototypeCases?.linkChanges(a, () => {
+    const demo = window.PrototypeCases?.linkChanges(a, sample => {
       previewEmpty = false;
+      if (sample) { selected.same = [sample.same]; selected.fresh = [sample.fresh]; }
       if (!selected.same.length && !selected.fresh.length) {
         const stock = assets.find(canAssign);
         if (stock && assignmentTargetActive(r)) selected.fresh = [stock];
@@ -965,7 +992,7 @@
       }
       if (selected.fresh.length && !getDate()) dateBox.querySelector("[data-dtext]").value = "2026.09.01";
       draw();
-    }, "Web11 · Case 5-7");
+    }, "Web11 · Case 5-7", false, assignmentTargetActive(r));
     window.DashboardCases?.attach(back, {
       reference: "Web11",
       cases: [["same-empty", "연결 가능 자산 없음", "5-2번", () => {
@@ -1006,17 +1033,18 @@
         toast(changed);
         return;
       }
+      const recordActivity = window.assetSaveHistory(logActivity);
       const fresh = new Set(selected.fresh), d = getDate();
       const record = r.employee ? { employee: r.employee, employeeId: r.employeeId, worksite: null, since: d } : { employee: null, worksite: r.worksite, worksiteId: window.TargetPicker.worksiteIdFor(r.worksite, r.worksiteId), since: d };
       targets.forEach(b => {
         if (fresh.has(b)) {
           b.assignments = [{ ...record }];
           if (b.status === "stock") b.status = "assigned";
-          logActivity(b, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(d) });
+          recordActivity(b, { script: "배정 관리: 신규 배정", target: record, before: "", after: window.fmtDate(d) });
         }
         window.AssetLinks.add(a, b);
-        logActivity(a, { script: "자산 연결: 연결", relatedAssetId:b.id, before: "", after: linkLabel(b) });
-        logActivity(b, { script: "자산 연결: 연결", relatedAssetId:a.id, before: "", after: linkLabel(a) });
+        recordActivity(a, { script: "자산 연결: 연결", relatedAssetId:b.id, before: "", after: linkLabel(b) });
+        recordActivity(b, { script: "자산 연결: 연결", relatedAssetId:a.id, before: "", after: linkLabel(a) });
       });
       back.remove(), toast("저장되었습니다."), render();
     };
@@ -1055,6 +1083,7 @@
   }
 
   function applyAssignment(scope, origin, destination) {
+    const recordActivity = window.assetSaveHistory(logActivity);
     // 이력이 모두 준비된 뒤에만 배정·상태·이력·연결을 한 번에 교체한다.
     const drafts = new Map();
     function draft(asset) {
@@ -1063,12 +1092,12 @@
     }
     if (destination) {
       const targets = scope.assigned.map(({asset}) => draft(asset));
-      window.AssetMoves.moveBatch(targets, destination, todayStr(), undefined, logActivity, draft(origin));
+      window.AssetMoves.moveBatch(targets, destination, todayStr(), undefined, recordActivity, draft(origin));
     } else for (const {asset, record} of scope.assigned) {
       const next = draft(asset);
       next.assignments = [];
       if (next.status === "assigned") next.status = "stock";
-      logActivity(next, {
+      recordActivity(next, {
         script: "배정 관리: 반납" + (asset === origin ? "" : ` (${origin.product} · ${origin.assetNo}과 함께)`),
         ...(asset === origin ? {} : { originAssetId: origin.id }),
         target: { ...record }, before: window.fmtDate(record.since), after: ""
@@ -1081,7 +1110,7 @@
       const x = findAsset(left), y = findAsset(right);
       if (!x || !y) throw new Error("연결된 자산을 찾을 수 없습니다.");
       for (const [asset, partner] of [[x,y],[y,x]]) {
-        logActivity(draft(asset), { script: `자산 연결: 연결 해제(${destination ? "이동" : "반납"})`, relatedAssetId: partner.id, before: linkLabel(partner), after: "" });
+        recordActivity(draft(asset), { script: `자산 연결: 연결 해제(${destination ? "이동" : "반납"})`, relatedAssetId: partner.id, before: linkLabel(partner), after: "" });
       }
     }
     const links = window.DATA.links;
@@ -1147,7 +1176,6 @@
     date.placeholder = "입력";
     date.setAttribute("aria-describedby", err.id = "move-date-error");
     native.setAttribute("aria-label", "새 배정일 달력");
-    native.min = (TODAY.getFullYear() - 100) + "-01-01";
     let kind = null;
     const field = document.createElement("div");
     field.className = "move-target";
@@ -1499,7 +1527,7 @@
     const reason = unavailableReason(a) || simulatedReason;
     if (reason) return showUnavailable(reason);
     if (document.querySelector("[data-confirm-unavailable]")) return;
-    const order = navigationOrder(), idx = order.indexOf(id),
+    const order = navigationOrder(a), idx = order.indexOf(id),
       c = document.getElementById("content"),
       isIndiv = !0,
       prevId = idx > 0 ? order[idx - 1] : null,
@@ -1507,7 +1535,7 @@
       navLink = (target, label, icon) => {
         if (!target) return `<a role="link" aria-label="${label}" aria-disabled="true">${icon}</a>`;
         const asset = findAsset(target);
-        const tip = unavailableReason(asset) ? "" : `data-tip="${esc(asset.product)}"`;
+        const tip = !window.AssetAccess.canView(asset) || !asset.product ? "" : `data-tip="${esc(asset.product)}"`;
         const url = new URL(location.href);
         url.searchParams.set("id", target);
         return `<a href="${esc(url.pathname + url.search)}" data-detail-id="${esc(target)}" aria-label="${label}" ${tip}>${icon}</a>`;
@@ -1653,6 +1681,8 @@
     const apply=next=>{
       if(next==='default')Object.keys(axes).forEach(k=>axes[k]=null);
       else{const axis=next.startsWith('status:')?'status':['manage','view','info','state','both','private'].includes(next)?'permission':next.startsWith('links-')||['retired','inactive'].includes(next)?'links':next.startsWith('photos-')?'photos':next.startsWith('history-')?'history':next.startsWith('extra-')?'extra':'memo';axes[axis]=next;if(['links-return','links-mixed','links-excluded','history-counterpart'].includes(next))axes.permission='state';if(['retired','inactive','links-return','links-mixed','links-excluded','links-many'].includes(next))axes.status='status:assigned';if(['status:stock','status:disposed'].includes(next))axes.links='links-none';}
+      selfPreview=null;
+      defaultOrder=null;
       C.restore();const a=current();if(!a)return;
       if(next.startsWith('history-'))detailTab='history';
       for(const key of Object.values(axes).filter(Boolean)){
@@ -1712,8 +1742,8 @@
         const label = linkLabel(other), date = window.fmtDate("2026-08-20");
         const previousTarget = {worksite:"본사", since:"2026-08-20"}, nextTarget = {employee:"김민수", since:"2026-09-01"};
         a._activityLog = [
-          {d:"2026-09-04 11:00", who:"dana", script:"자산 연결: 연결 해제(반납)", relatedAssetId:other.id, before:label, after:""},
           {d:"2026-09-04 11:00", who:"dana", script:`배정 관리: 반납 (${label}과 함께)`, originAssetId:other.id, target:nextTarget, before:window.fmtDate(nextTarget.since), after:""},
+          {d:"2026-09-04 11:00", who:"dana", script:"자산 연결: 연결 해제(반납)", relatedAssetId:other.id, before:label, after:""},
           {d:"2026-09-01 13:00", who:"dana", script:`배정 관리: 이동 (${label}과 함께)`, originAssetId:other.id, assignmentMove:true, previousTarget, nextTarget, before:date, after:window.fmtDate(nextTarget.since)},
           {d:"2026-08-29 15:00", who:"dana", script:"자산 연결: 연결", relatedAssetId:other.id, before:"", after:label},
           registration
@@ -1722,6 +1752,21 @@
       }
       render();
     };
+    function previewSelfOnly() {
+      C.restore();
+      const a=current();
+      if(!a)return;
+      Object.keys(axes).forEach(k=>axes[k]=null);
+      axes.permission='view';
+      C.access('view');
+      window.AssetExtra.category(a).view='특정 관리자/리더';
+      window.AssetExtra.category(a).viewTarget={members:[]};
+      a.status='assigned';
+      a.assignments=[{employee:'김민수',worksite:null,since:'2026-09-01'}];
+      selfPreview=a;
+      defaultOrder=null;
+      render();
+    }
     function demoMove(reason) {
       const nav = document.querySelector(".navbtns [aria-label='다음 자산'][data-detail-id]") ||
         document.querySelector(".navbtns [data-detail-id]");
@@ -1729,7 +1774,8 @@
       else toast("이전·다음 자산이 있는 목록에서 확인해주세요.");
     }
     const make=(id,label,reference)=>[id,label,reference,()=>apply(id)];
-    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-return','links-mixed','links-excluded','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-profile','history-profile-limited','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+    window.PrototypeCases.fixture({id:'asset-detail',title:'자산 상세',reference:'Web08·10·11·12',matches:()=>!!current(),summary:()=>`상태: ${STATUS_LABEL[current().status][0]} · 권한: ${{manage:'자산 관리',view:'조회만',info:'정보 수정만',state:'배정 및 상태 관리만',both:'정보 수정·배정 및 상태 관리',private:'비공개 숨김'}[axes.permission]||'기본'} · 연결: ${window.AssetLinks.count(current().id)}건`,groups:[['이전·다음 자산',['self-only-nav']],['조회 불가 안내',['detail-deleted','detail-view-lost','move-deleted','move-view-lost']],['자산 상태',['default',...Object.keys(STATUS_LABEL).map(k=>'status:'+k)]],['권한',['manage','view','info','state','both','private']],['사진·정보',['photos-none','photos-many','memo-none','extra-none']],['연결·배정 대상',['links-none','links-return','links-mixed','links-excluded','links-many','retired','inactive']],['이력',['history-registration','history-many','history-memo','history-profile','history-profile-limited','history-retired','history-counterpart']]],reset:()=>apply('default'),cases:[
+      ['self-only-nav','본인 배정 예외 · 이전·다음 비활성','Web08 · Case 2-6 / Web27 · 8번',previewSelfOnly],
       ['detail-deleted','상세 진입 · 삭제·미존재','Web 공통05 · Case 1-1',()=>render('deleted')],
       ['detail-view-lost','상세 진입 · 조회 권한 상실','Web 공통05 · Case 1-2',()=>render('view')],
       ['move-deleted','이전·다음 이동 · 자산 삭제','Web08 · Case 2-5 / 공통05 · Case 1-1',()=>demoMove('deleted')],
@@ -1740,7 +1786,7 @@
       make('links-none','연결된 자산 없음','Web11 · 1~3번'),make('links-return','반납·이동 · 배정 중·수리/점검 중·분실 함께 처리','Web 공통12 · 1-3번 / 공통13 · 1-6번'),make('links-mixed','연결 자산 조회·배정 및 상태 관리 권한 혼합','Web11 · 3·4번 / 공통12 · 1-4번 / 공통13 · 1-7번'),make('links-excluded','반납·이동 · 연결이 끊어질 자산만 있음','Web 공통12 · Case 1-4-1 / 공통13 · Case 1-7-1'),make('links-many','연결 자산 50개 상한','Web11 · 2번'),make('retired','퇴사 구성원 배정·추가 연결 숨김','Web11 · 5번'),make('inactive','비활성 근무지 배정·추가 연결 숨김','Web11 · 5번'),make('history-registration','자산 등록 이력 1건','Web12 · Case 2-1-1'),make('history-memo','메모 변경 전후 · 본문과 링크','Web12 · Case 2-1-4'),make('history-many','같은 날짜의 이력 20건 초과','Web12 · 1·2번'),
       make('history-profile','수행자·배정 대상 아바타 클릭 · 프로필 팝오버','Web12 · 2-1번'),
       make('history-profile-limited','김민수 · 프로필 상세 조회 제한','Web12 · 2-1번'),
-      make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 함께 이동·반납 및 연결·해제','Web12 · Case 2-1-2·2-1-6')
+      make('history-retired','퇴사 수행자 · 기본 아바타','Web12 · 2-1번'),make('history-counterpart','조회 불가 자산 · 반납 → 연결 해제','Web12 · 1번 · Case 2-1-2·2-1-6 / 정책09 4.1절')
     ]});
   }
   window.DetailScreen = {

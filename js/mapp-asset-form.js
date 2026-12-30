@@ -1,6 +1,7 @@
 // DC01 — shared employee and leader form behavior. No writes to saved photos until Save.
 window.MappAssetForm = (() => {
   const data = window.DATA;
+  const featureUnavailable = '자산 관리 기능을 사용할 수 없습니다.';
   const settings = '설정이 변경되었습니다. 잠시 후 다시 시도해주세요.';
   const denied = '자산 관리 권한이 없습니다.';
   const retry = '에러가 발생하였습니다. 잠시 후 다시 시도해보세요.';
@@ -33,6 +34,7 @@ window.MappAssetForm = (() => {
     const a = d.editingId && data.assets.find(item => item.id === d.editingId);
     if (!d.editingId && (!AssetAccess.managed() || scenario === 'manage-lost')) return 'manage-lost';
     if (d.editingId && (!a || a.deleted_at || scenario === 'deleted' || scenario === 'view-lost')) return 'access';
+    if (d.editingId && scenario === 'feature-unavailable') return scenario;
     if (!category || scenario === 'category-lost') return 'settings';
     if (a) {
       if (!AssetAccess.canView(a,me)) return 'access';
@@ -40,6 +42,7 @@ window.MappAssetForm = (() => {
       if (!AssetAccess.managed() && (d.managedAtOpen || d.category !== a.group+'|'+a.sub || d.product !== a.product || d.assetNo !== a.assetNo)) return 'settings';
     }
     if (scenario === 'error') return 'error';
+    if (scenario === 'product-lost' && (!a || d.productId !== a.productId)) return scenario;
     const number = d.assetNo.trim();
     if (number && data.assets.some(x => !x.deleted_at && x.id !== d.editingId && x.assetNo === number)) {
       d.assetNoDupValue = number;
@@ -50,10 +53,20 @@ window.MappAssetForm = (() => {
   function blocked({draft,category,me,exit,toast,validate,root}) {
     const problem = checkSave(draft, category, me);
     if (!problem) return false;
-    if (problem === 'duplicate') {
+    if (problem === 'product-lost') {
+      // Preserve the displayed text as the search query, clearing only the invalid selection.
+      draft.rejectedProductId = draft.productId;
+      draft.productId = null;
+      validate();
+      toast('저장에 실패했습니다. 다시 시도해 주세요.');
+      const input = root.querySelector('[data-add-field="product"]');
+      input.scrollIntoView({block:'center',behavior:'instant'});
+      requestAnimationFrame(() => { if (input.isConnected) input.focus({preventScroll:true}); });
+    } else if (problem === 'duplicate') {
       validate();
       root.querySelector('[data-add-field="assetNo"]').focus();
-    } else if (problem === 'error') toast(retry);
+    } else if (problem === 'feature-unavailable') toast(featureUnavailable);
+    else if (problem === 'error') toast(retry);
     else exit(problem);
     return true;
   }
@@ -562,5 +575,5 @@ window.MappAssetForm = (() => {
     });
   }
 
-  return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindProductPopup,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
+  return {changeEditCategory,effectiveEditDraft,bindPhotoPicker,tagChipsHtml,bindTagPicker,bindProductPopup,bindCategories,openProducts,expiryLabel,matchAi,photoImage,photoStatus,uploadFailure,gear,settings,denied,retry,featureUnavailable,month,pending,blocked,tagCheck,syncTags,tiles,bindPhotos};
 })();

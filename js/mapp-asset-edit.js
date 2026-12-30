@@ -367,7 +367,8 @@
           },
           renderProductMenu2 = function () {
             if(productInput.readOnly)return;
-            const options = window.AssetProducts.search(productInput.value, addCategory(draft));
+            const options = window.AssetProducts.search(productInput.value, addCategory(draft))
+              .filter(p => p.id !== draft.rejectedProductId);
             productMenu.innerHTML = options.map(p => `<button type="button" data-add-product-pick="${esc(p.id)}">${esc(p.name)}</button>`).join("") || '<div class="mapp-add-suggest-empty">검색 결과가 없습니다.</div>';
             productMenu.hidden = false;
             productMenu.querySelectorAll("button").forEach((button,i) => button.onclick = () => {

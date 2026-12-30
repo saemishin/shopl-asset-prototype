@@ -135,6 +135,12 @@
       add('assignment-date-empty','배정일 미입력',dateRef,()=>input(root,sel,''));
       add('assignment-date-valid','유효한 배정일 입력',dateRef,()=>input(root,sel,'20260901'));
       add('assignment-date-invalid','배정일 오류',dateRef,()=>input(root,sel,'20260230'));
+      if(date.matches('[data-assignment-date],[data-dtext]') && window.AssetAssignment){
+        const firstYear=Number(AssetAssignment.TODAY.slice(0,4))-100;
+        const ref=dateRef==='배정일'?'Policy07 · 2절':dateRef;
+        add('assignment-date-min','배정일 시작일',ref,()=>input(root,sel,firstYear+'0101'));
+        add('assignment-date-before-min','시작일 하루 전 · 오류',ref,()=>input(root,sel,(firstYear-1)+'1231'));
+      }
     }
     if(root.querySelector('[name="tg-mode"]')){
       add('together-all','연결된 자산과 함께',info.title==='반납'?'Web 공통12 · Case 1-2-1':'Web 공통13 · Case 1-5-1',()=>click(root,'[name="tg-mode"][value="all"]'));

@@ -44,7 +44,7 @@ window.MappCalendar = (() => {
     });
   }
 
-  function daysGrid(year, month, weekStart, selected, max) {
+  function daysGrid(year, month, weekStart, selected, max, min) {
     const start = new Date(year, month - 1, 1);
     const offset = (start.getDay() + 7 - weekStart) % 7;
     const weekdays = Array.from({length:7}, (_, i) => `<span>${'일월화수목금토'[(i + weekStart) % 7]}</span>`);
@@ -54,7 +54,7 @@ window.MappCalendar = (() => {
       if (d.getMonth() !== month - 1) return `<span class="mapp-cal-cell adjacent" aria-hidden="true">${day}</span>`;
       const iso = ym(year, month) + '-' + pad(day);
       return `<button type="button" class="mapp-cal-cell${iso === selected ? ' sel' : iso === today ? ' today' : ''}" data-cal-day="${iso}"
-        aria-label="${display(iso)}" aria-pressed="${iso === selected}"${iso === today ? ' aria-current="date"' : ''}${max && iso > max ? ' disabled' : ''}>${day}</button>`;
+        aria-label="${display(iso)}" aria-pressed="${iso === selected}"${iso === today ? ' aria-current="date"' : ''}${(min && iso < min) || (max && iso > max) ? ' disabled' : ''}>${day}</button>`;
     });
     return `<div class="mapp-cal-wd">${weekdays.join('')}</div><div class="mapp-cal-grid">${days.join('')}</div>`;
   }
@@ -102,6 +102,8 @@ window.MappCalendar = (() => {
 
   function open(overlay, title, initial, max, apply) {
     const monthly = max?.length === 7;
+    // 일 단위 상한이 있는 배정일에만 적용한다. 유효기한과 연월 선택은 별도다.
+    const min = !monthly && max ? (Number(max.slice(0,4)) - 100) + '-01-01' : null;
     const firstDay = window.DATA.settings?.weekStart ?? window.DATA.weekStart ?? 1;
     let weekStart = firstDay, selected = initial || '', jumping = false;
     let year, month;
@@ -162,11 +164,11 @@ window.MappCalendar = (() => {
         body.append(wheels);
         years.align(); months.align();
       } else {
-        body.insertAdjacentHTML('beforeend', monthly ? monthsGrid(year,selected,max) : daysGrid(year,month,weekStart,selected,max));
+        body.insertAdjacentHTML('beforeend', monthly ? monthsGrid(year,selected,max) : daysGrid(year,month,weekStart,selected,max,min));
       }
       summary.textContent = display(selected);
       summary.classList.toggle('is-empty', !selected);
-      ok.disabled = !selected || !!(max && selected > max);
+      ok.disabled = !selected || !!(min && selected < min) || !!(max && selected > max);
     }
 
     body.onclick = e => {
@@ -205,7 +207,8 @@ window.MappCalendar = (() => {
     });
     const reset = () => { weekStart=firstDay; choose(initial || ''); };
     reset();
-    window.MobileCases?.calendar(back, {title,monthly,limited:!!max,choose,today,currentMonth,reset,
+    window.MobileCases?.calendar(back, {title,monthly,limited:!!max,choose,today,currentMonth,reset,min,
+      beforeMin: () => { if(min){ selected=''; jumping=false; show(min); shift(-1); } },
       week: n => { weekStart=n; jumping=false; draw(); },
       jump: () => { jumping=true; draw(); }
     });
